@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-native",
+    "outDir": "lib/typescript",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "attest-toolkit",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "pnpm build && changeset publish",
+    "demo:server": "pnpm --filter bank-server start",
+    "stop:demo": "node scripts/kill-demo-port.mjs 3001",
+    "demo:metro": "pnpm --filter bank-host start",
+    "demo:pod-install": "node scripts/pod-install-bank-host.mjs",
+    "demo:ios": "pnpm run demo:pod-install && pnpm --filter bank-host ios",
+    "demo:android": "pnpm --filter bank-host android",
+    "postinstall": "node scripts/patch-hermes-podspec.mjs && node scripts/patch-simulator-open.mjs"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.27.10",
+    "prettier": "^3.4.2",
+    "tsup": "^8.3.5",
+    "tsx": "^4.19.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

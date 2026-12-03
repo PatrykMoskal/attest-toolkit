@@ -1,0 +1,6 @@
+appId: com.example.bank
+---
+- launchApp
+- tapOn: "Setup attest"
+- tapOn: "Send transfer"
+- assertVisible: "Verdict debug panel"

@@ -1,0 +1,23 @@
+{
+  "name": "bank-app-legacy",
+  "private": true,
+  "version": "0.0.1",
+  "scripts": {
+    "build": "echo 'bank-app ships with Metro; no compile step'",
+    "test": "echo 'no unit tests'",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start": "echo 'Use examples/bank-host instead'",
+    "android": "echo 'Use pnpm --filter bank-host android'",
+    "ios": "echo 'Use pnpm --filter bank-host ios'"
+  },
+  "dependencies": {
+    "attest-native": "workspace:*",
+    "react": "18.3.1",
+    "react-native": "0.76.3"
+  },
+  "devDependencies": {
+    "@react-native/babel-preset": "0.76.3",
+    "@react-native/metro-config": "0.76.3",
+    "typescript": "^5.7.2"
+  }
+}

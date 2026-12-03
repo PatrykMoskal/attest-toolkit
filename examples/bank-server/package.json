@@ -1,0 +1,24 @@
+{
+  "name": "bank-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prestart": "node ../../scripts/ensure-bank-deps.mjs",
+    "dev": "node ../../scripts/run-tsx.mjs src/index.ts --watch",
+    "build": "node ../../scripts/run-tsup.mjs src/index.ts --format esm --clean",
+    "start": "node ../../scripts/run-tsx.mjs src/index.ts",
+    "start:compiled": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "attest-core": "workspace:*",
+    "attest-middleware-express": "workspace:*",
+    "attest-store-memory": "workspace:*",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

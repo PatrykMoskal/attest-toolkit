@@ -1,0 +1,19 @@
+node_modules
+dist
+lib
+.turbo
+*.log
+.DS_Store
+coverage
+.env
+*.local
+.venv-pdf/
+.gradle/
+
+# React Native host
+examples/bank-host/ios/Pods/
+examples/bank-host/ios/build/
+examples/bank-host/android/.gradle/
+examples/bank-host/android/app/build/
+examples/bank-host/android/build/
+examples/bank-host/.metro-health-check*

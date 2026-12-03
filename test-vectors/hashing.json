@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "id": "empty-body",
+      "method": "post",
+      "path": "/transfer",
+      "nonce": "n1",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "6b3b614128ed07f5c8d44da6ae4fb5d4233febaacd92fa0148ef614ba38e6830"
+    },
+    {
+      "id": "get-no-body",
+      "method": "GET",
+      "path": "/",
+      "nonce": "abc",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "840a415f54ec56ae04dfc3b8367e07fd5baa7cf5960f39609d461eb80ca32f16"
+    },
+    {
+      "id": "unicode-path",
+      "method": "post",
+      "path": "/pay/ café",
+      "nonce": "x",
+      "body": "{}",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "1254d3459fb8f9b65e7089e4b372bc99f0868a0e53395d4c4a5fc2255af46380"
+    },
+    {
+      "id": "query-string",
+      "method": "POST",
+      "path": "/api?a=1&b=2",
+      "nonce": "q",
+      "body": "x",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "d15aec961f42ed335c388423808187bd5678c16c8493c35a9ef41fdb9e392fab"
+    },
+    {
+      "id": "binary-body",
+      "method": "PUT",
+      "path": "/bin",
+      "nonce": "b",
+      "body": "AAEC",
+      "bodyEncoding": "base64",
+      "expectedSha256Hex": "f78ee786deb196b6fa6f3cacab92cb1bd69da24bf3f287edfdb1629055f99eea"
+    },
+    {
+      "id": "long-nonce",
+      "method": "patch",
+      "path": "/r",
+      "nonce": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "f8f500e832f1fe59983cf9a0d41c9ef2ca595574166945d2b50dff6357b2f879"
+    },
+    {
+      "id": "json-spaces",
+      "method": "post",
+      "path": "/transfer",
+      "nonce": "n2",
+      "body": "{\"a\":1}",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "a1d9816b25076fa9cc6eef610d16817f7a452f8c4f975ed96416e4b266ecab46"
+    },
+    {
+      "id": "method-lowercase-input",
+      "method": "delete",
+      "path": "/item/1",
+      "nonce": "d1",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "73b66da136896cda33cc12307618aafc182084f49bc682c8fe5057718e131112"
+    },
+    {
+      "id": "path-root",
+      "method": "POST",
+      "path": "/",
+      "nonce": "root",
+      "body": "hello",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "ed1d220ed2083c9324d88887ba2439109facf36e247327cd78a91803c3e7f2fb"
+    },
+    {
+      "id": "emoji-body",
+      "method": "POST",
+      "path": "/emoji",
+      "nonce": "e1",
+      "body": "🔐",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "90c590cd955d9deef7dfe3bd144fe0cb637af6242290ec809748f9c573c0fea0"
+    },
+    {
+      "id": "path-question",
+      "method": "GET",
+      "path": "/search?q=hello%20world",
+      "nonce": "s1",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "32faf88d4165e885a95def2edfebd9d7a356d6b6435fc5c1cc1a359f806838ba"
+    },
+    {
+      "id": "large-body",
+      "method": "POST",
+      "path": "/bulk",
+      "nonce": "lb",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "5a290f39f6b416c2d5e4c6271f5a49f4f0bda4f6bfe4e75fa10b865239184c6e"
+    },
+    {
+      "id": "nonce-uuid",
+      "method": "POST",
+      "path": "/transfer",
+      "nonce": "550e8400-e29b-41d4-a716-446655440000",
+      "body": "{\"amount\":100}",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "beb5c7dc4caf2406ddbf5364fd1e74e3ca8287f591d05914eb2e8cf177cc91c5"
+    },
+    {
+      "id": "path-encoded",
+      "method": "GET",
+      "path": "/files/%2Fetc%2Fpasswd",
+      "nonce": "p1",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "f00fd197cd5321cce69b096c422b95248af9f7c5346bf1f14f9632e093dcc568"
+    },
+    {
+      "id": "body-newlines",
+      "method": "POST",
+      "path": "/text",
+      "nonce": "nl",
+      "body": "a\nb\nc",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "11f6059f9e1c9a9238578109d0e44a66524a42da0a6a1aff14c210cfebdd94b5"
+    },
+    {
+      "id": "method-options",
+      "method": "options",
+      "path": "/preflight",
+      "nonce": "opt",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "19db7237f3c35c9186d4bbb13397ba87af69864786e53d8b26d11434f60acd09"
+    },
+    {
+      "id": "path-dot",
+      "method": "POST",
+      "path": "/./transfer",
+      "nonce": "dot",
+      "body": "0",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "7d76e70da346e1e876206bc2ca5c2a9b06d865a651ae1998c14f8597725f7941"
+    },
+    {
+      "id": "zero-byte-body-base64",
+      "method": "POST",
+      "path": "/empty",
+      "nonce": "z",
+      "body": "",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "c60e079ae2b7d2a26174bf903438d2d58416d38e9db870d5dddee00815105662"
+    },
+    {
+      "id": "nonce-special",
+      "method": "POST",
+      "path": "/x",
+      "nonce": "a:b/c",
+      "body": "1",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "44e22d28df4e56696c2566a6660618f183937a866a95093d6c253c419e95f353"
+    },
+    {
+      "id": "path-ampersand",
+      "method": "POST",
+      "path": "/a&b",
+      "nonce": "amp",
+      "body": "2",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "5a1f95388750bbdb14707a7221469d2a085bef312601cdeadd2669295ba33b00"
+    },
+    {
+      "id": "hex-body",
+      "method": "POST",
+      "path": "/raw",
+      "nonce": "h",
+      "body": "deadbeef",
+      "bodyEncoding": "hex",
+      "expectedSha256Hex": "379e7b67bcc660de8be171db4342410895571669c58ff8ab43ab0071acf1d5ac"
+    }
+  ]
+}

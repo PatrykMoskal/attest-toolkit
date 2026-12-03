@@ -1,0 +1,5 @@
+source "https://rubygems.org"
+
+# React Native 0.76+ normally wants CocoaPods 1.15+ (Hermes visionos).
+# scripts/patch-hermes-podspec.mjs strips visionos when using older pods.
+gem "cocoapods", ">= 1.14.0"

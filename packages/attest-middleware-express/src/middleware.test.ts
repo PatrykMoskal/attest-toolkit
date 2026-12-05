@@ -67,6 +67,42 @@ describe("attest middleware", () => {
     expect(res.status).toBe(200);
   });
 
+  it("rejects invalid mock verdict header", async () => {
+    const store = new MemoryAttestStore();
+    const deps = {
+      store,
+      config: {
+        mode: "mock" as const,
+        nonceTtlSec: 300,
+        allowDevelopmentEnvironment: true,
+      },
+    };
+    const app = express();
+    app.use(createAttestRouter(deps));
+    app.post(
+      "/transfer",
+      ...attest(deps, {
+        policy: require({ app: "genuine" })
+          .onUnverified("deny")
+          .onFail("deny")
+          .build(),
+      }),
+      (_req, res) => res.json({ ok: true }),
+    );
+
+    const challenge = await request(app).get("/attest/challenge");
+    const res = await request(app)
+      .post("/transfer")
+      .set("X-Attest-Platform", "ios")
+      .set("X-Attest-Nonce", challenge.body.nonce)
+      .set("X-Attest-Mock-Verdict", "not-json")
+      .send("{}");
+    expect(res.status).toBe(403);
+    expect(res.body.verdict.trusted).toBe(false);
+    expect(res.body.reasons.length).toBeGreaterThan(0);
+    expect(res.body.reasons).toContain("SIGNATURE_INVALID");
+  });
+
   it("rejects reused nonce", async () => {
     const store = new MemoryAttestStore();
     const deps = {

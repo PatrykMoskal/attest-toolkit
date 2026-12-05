@@ -2,6 +2,7 @@ import {
   ATTEST_HEADERS,
   evaluatePolicy,
   unverifiedVerdict,
+  verdictSchema,
   type AttestStore,
   type PolicyConfig,
   type ReasonCode,
@@ -164,23 +165,20 @@ function failVerdict(
 }
 
 function parseMockVerdict(platform: string, raw: string): Verdict {
+  let json: unknown;
   try {
-    const parsed = JSON.parse(raw) as Verdict;
-    return {
-      ...parsed,
-      platform: platform === "android" ? "android" : "ios",
-    };
+    json = JSON.parse(raw);
   } catch {
-    return {
-      trusted: true,
-      platform: platform === "android" ? "android" : "ios",
-      app: "genuine",
-      device: "strong",
-      risk: "low",
-      reasons: [],
-      raw: { mock: true },
-    };
+    return failVerdict(platform, "SIGNATURE_INVALID");
   }
+  const parsed = verdictSchema.safeParse(json);
+  if (!parsed.success) {
+    return failVerdict(platform, "SIGNATURE_INVALID");
+  }
+  return {
+    ...parsed.data,
+    platform: platform === "android" ? "android" : "ios",
+  };
 }
 
 export function applyPolicy(

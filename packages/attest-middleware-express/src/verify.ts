@@ -109,11 +109,16 @@ export async function verifyAttestedRequest(
           failVerdict("ios", result.reason, keyId),
       };
     }
-    await deps.store.compareAndSetCounter(
+    const updated = await deps.store.compareAndSetCounter(
       keyId,
       key.counter,
       result.nextCounter,
     );
+    if (!updated) {
+      return {
+        verdict: failVerdict("ios", "COUNTER_REGRESSED", keyId),
+      };
+    }
     return {
       verdict: { ...result.verdict, keyId },
     };

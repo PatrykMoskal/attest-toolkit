@@ -1,7 +1,7 @@
 package com.attestnative
 
+import android.util.Base64
 import java.security.MessageDigest
-import java.util.Base64
 
 object AttestHashing {
   fun computeClientHashHex(
@@ -27,6 +27,6 @@ object AttestHashing {
 
   fun encodeClientHashBase64(method: String, path: String, nonce: String, body: ByteArray): String {
     val hash = MessageDigest.getInstance("SHA-256").digest(concatPayload(method.uppercase(), path, nonce, body))
-    return Base64.getEncoder().encodeToString(hash)
+    return Base64.encodeToString(hash, Base64.NO_WRAP)
   }
 }

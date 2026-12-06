@@ -2,8 +2,12 @@ import { require, type Verdict } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 import request from "supertest";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { attest, createAttestRouter } from "./middleware.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  attest,
+  attestMiddleware,
+  createAttestRouter,
+} from "./middleware.js";
 
 const mockVerdict: Verdict = {
   trusted: true,
@@ -124,6 +128,46 @@ describe("attest middleware", () => {
       .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict))
       .send('{"amount":1}');
     expect(res.status).toBe(200);
+  });
+
+  it("denies when raw body was not captured", async () => {
+    const store = new MemoryAttestStore();
+    const deps = {
+      store,
+      config: {
+        mode: "mock" as const,
+        nonceTtlSec: 300,
+        allowDevelopmentEnvironment: true,
+      },
+    };
+    const app = express();
+    app.use(express.json());
+    app.use(createAttestRouter(deps));
+    let handlerHit = false;
+    app.post(
+      "/transfer",
+      attestMiddleware(deps, {
+        policy: require({ app: "genuine" })
+          .onUnverified("deny")
+          .onFail("deny")
+          .build(),
+      }),
+      (_req, res) => {
+        handlerHit = true;
+        res.json({ ok: true });
+      },
+    );
+
+    const challenge = await request(app).get("/attest/challenge");
+    const res = await request(app)
+      .post("/transfer")
+      .set("X-Attest-Platform", "ios")
+      .set("X-Attest-Nonce", challenge.body.nonce)
+      .send({ amount: 1 });
+    expect(handlerHit).toBe(false);
+    expect(res.status).toBe(403);
+    expect(res.body.verdict.trusted).toBe(false);
+    expect(res.body.reasons).toContain("HASH_MISMATCH");
   });
 
   it("rejects invalid mock verdict header", async () => {

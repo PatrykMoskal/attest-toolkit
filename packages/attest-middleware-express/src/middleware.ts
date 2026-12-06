@@ -1,4 +1,5 @@
 import {
+  ATTEST_HEADERS,
   assertProdGuardrails,
   challengeExpiresAt,
   generateNonce,
@@ -21,7 +22,7 @@ import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
 import { appleVerifierConfig } from "./apple-config.js";
-import { applyPolicy, verifyAttestedRequest } from "./verify.js";
+import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
 
 function nonceConsumeReason(
   consume: Exclude<ConsumeNonceResult, "ok">,
@@ -121,14 +122,36 @@ export function attestMiddleware(
 ): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     const ar = req as AttestRequest;
-    const bodyBytes =
-      ar.attestRawBody ??
-      new Uint8Array(
-        typeof req.body === "string"
-          ? Buffer.from(req.body)
-          : Buffer.from(JSON.stringify(req.body ?? {})),
-      );
     const path = req.originalUrl || req.path;
+
+    if (ar.attestRawBody === undefined) {
+      const rawPlatform = req.headers[ATTEST_HEADERS.platform.toLowerCase()];
+      const platform = Array.isArray(rawPlatform) ? rawPlatform[0] : rawPlatform;
+      const verdict = failVerdict(platform ?? "ios", "HASH_MISMATCH");
+      const policyAction = applyPolicy(verdict, options.policy);
+      ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
+
+      if (policyAction === "deny") {
+        res.status(403).json({
+          error: "attest_denied",
+          reasons: verdict.reasons,
+          verdict,
+        });
+        return;
+      }
+      if (policyAction === "step-up") {
+        res.status(428).json({
+          error: "attest_step_up",
+          reasons: verdict.reasons,
+          verdict,
+        });
+        return;
+      }
+      next();
+      return;
+    }
+
+    const bodyBytes = ar.attestRawBody;
 
     const { verdict } = await verifyAttestedRequest(
       {

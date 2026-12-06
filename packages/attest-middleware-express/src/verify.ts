@@ -147,7 +147,7 @@ export async function verifyAttestedRequest(
   return { verdict: failVerdict(platform as "ios" | "android", "UNSUPPORTED_DEVICE") };
 }
 
-function failVerdict(
+export function failVerdict(
   platform: string,
   reason: ReasonCode,
   keyId?: string,

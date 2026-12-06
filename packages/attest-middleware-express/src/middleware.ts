@@ -4,7 +4,9 @@ import {
   generateNonce,
   iosAttestBodySchema,
   type AttestStore,
+  type ConsumeNonceResult,
   type PolicyConfig,
+  type ReasonCode,
 } from "attest-core";
 import { verifyIosAttestation, type AppleVerifyHooks } from "attest-apple";
 import type { GoogleDecodeHooks, GoogleVerifierConfig } from "attest-google";
@@ -20,6 +22,16 @@ import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
 import { appleVerifierConfig } from "./apple-config.js";
 import { applyPolicy, verifyAttestedRequest } from "./verify.js";
+
+function nonceConsumeReason(
+  consume: Exclude<ConsumeNonceResult, "ok">,
+): ReasonCode {
+  return consume === "unknown"
+    ? "NONCE_UNKNOWN"
+    : consume === "reused"
+      ? "NONCE_REUSED"
+      : "NONCE_EXPIRED";
+}
 
 export interface CreateAttestRouterOptions extends AttestMiddlewareDeps {
   appleHooks?: AppleVerifyHooks;
@@ -67,7 +79,7 @@ export function createAttestRouter(
     const { keyId, attestation, nonce } = parsed.data;
     const consume = await options.store.consumeNonce(nonce);
     if (consume !== "ok") {
-      res.status(401).json({ reason: consume === "unknown" ? "NONCE_UNKNOWN" : consume.toUpperCase() });
+      res.status(401).json({ reason: nonceConsumeReason(consume) });
       return;
     }
     const result = await verifyIosAttestation(

@@ -2,7 +2,7 @@ import { require, type Verdict } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { attest, createAttestRouter } from "./middleware.js";
 
 const mockVerdict: Verdict = {
@@ -15,7 +15,66 @@ const mockVerdict: Verdict = {
   raw: {},
 };
 
+const stubAppleHooks = {
+  verifyAttestation: vi.fn(),
+  verifyAssertion: vi.fn(),
+};
+
+const iosAttestBody = {
+  keyId: "kid",
+  attestation: "dGVzdA==",
+  nonce: "test-nonce",
+};
+
+function attestRouterApp(store: MemoryAttestStore) {
+  const app = express();
+  app.use(express.json());
+  app.use(
+    createAttestRouter({
+      store,
+      config: {
+        mode: "mock",
+        nonceTtlSec: 300,
+        allowDevelopmentEnvironment: true,
+      },
+      appleHooks: stubAppleHooks,
+    }),
+  );
+  return app;
+}
+
 describe("attest middleware", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns NONCE_REUSED on POST /attest when nonce was consumed", async () => {
+    const store = new MemoryAttestStore();
+    const nonce = "nonce-reused";
+    await store.putNonce(nonce, 300);
+    await store.consumeNonce(nonce);
+    const app = attestRouterApp(store);
+    const res = await request(app)
+      .post("/attest")
+      .send({ ...iosAttestBody, nonce });
+    expect(res.status).toBe(401);
+    expect(res.body.reason).toBe("NONCE_REUSED");
+  });
+
+  it("returns NONCE_EXPIRED on POST /attest when nonce expired", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryAttestStore();
+    const nonce = "nonce-expired";
+    await store.putNonce(nonce, 300);
+    vi.advanceTimersByTime(301_000);
+    const app = attestRouterApp(store);
+    const res = await request(app)
+      .post("/attest")
+      .send({ ...iosAttestBody, nonce });
+    expect(res.status).toBe(401);
+    expect(res.body.reason).toBe("NONCE_EXPIRED");
+  });
+
   it("issues challenge nonce", async () => {
     const store = new MemoryAttestStore();
     const app = express();

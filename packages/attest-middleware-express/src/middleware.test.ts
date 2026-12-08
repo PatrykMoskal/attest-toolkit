@@ -1,4 +1,9 @@
-import { require, type Verdict } from "attest-core";
+import {
+  require,
+  type AttestStore,
+  type ConsumeNonceResult,
+  type Verdict,
+} from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 import request from "supertest";
@@ -420,5 +425,291 @@ describe("attest middleware", () => {
   it("rawBodyCapture rejects an invalid limitBytes at construction", () => {
     expect(() => rawBodyCapture({ limitBytes: Number.NaN })).toThrow(TypeError);
     expect(() => rawBodyCapture({ limitBytes: -1 })).toThrow(TypeError);
+  });
+
+  describe("S7 — store failures return 503 without crashing", () => {
+    const baseConfig = {
+      mode: "mock" as const,
+      nonceTtlSec: 300,
+      allowDevelopmentEnvironment: true,
+    };
+
+    class ThrowingStore implements AttestStore {
+      constructor(private readonly failOn: keyof AttestStore) {}
+
+      async putNonce(): Promise<void> {
+        if (this.failOn === "putNonce") throw new Error("putNonce failed");
+      }
+
+      async consumeNonce(_nonce: string): Promise<ConsumeNonceResult> {
+        if (this.failOn === "consumeNonce") {
+          throw new Error("consumeNonce failed");
+        }
+        return "ok";
+      }
+
+      async saveKey(): Promise<void> {
+        if (this.failOn === "saveKey") throw new Error("saveKey failed");
+      }
+
+      async getKey(): Promise<{ publicKey: string; counter: number } | null> {
+        if (this.failOn === "getKey") throw new Error("getKey failed");
+        return { publicKey: "pk", counter: 0 };
+      }
+
+      async compareAndSetCounter(): Promise<boolean> {
+        if (this.failOn === "compareAndSetCounter") {
+          throw new Error("compareAndSetCounter failed");
+        }
+        return true;
+      }
+    }
+
+    it("GET /attest/challenge returns 503 when putNonce throws", async () => {
+      const onError = vi.fn();
+      const store = new ThrowingStore("putNonce");
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store,
+          config: baseConfig,
+          onError,
+        }),
+      );
+      const res = await request(app).get("/attest/challenge");
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "challenge" });
+    });
+
+    it("POST /attest returns 503 when consumeNonce throws", async () => {
+      const onError = vi.fn();
+      const store = new ThrowingStore("consumeNonce");
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store,
+          config: baseConfig,
+          appleHooks: stubAppleHooks,
+          onError,
+        }),
+      );
+      const res = await request(app)
+        .post("/attest")
+        .send(iosAttestBody);
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register" });
+    });
+
+    it("POST /attest keeps body-parser 400 for invalid JSON", async () => {
+      const store = new MemoryAttestStore();
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store,
+          config: baseConfig,
+          appleHooks: stubAppleHooks,
+        }),
+      );
+      const res = await request(app)
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .send("{");
+      expect(res.status).toBe(400);
+    });
+
+    it("POST /attest keeps body-parser 413 when JSON exceeds limit", async () => {
+      const store = new MemoryAttestStore();
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store,
+          config: baseConfig,
+          appleHooks: stubAppleHooks,
+        }),
+      );
+      const res = await request(app)
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .send(JSON.stringify({ keyId: "k", attestation: "x", nonce: "y".repeat(70_000) }));
+      expect(res.status).toBe(413);
+    });
+
+    it("still returns 503 when onError throws", async () => {
+      const store = new ThrowingStore("putNonce");
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store,
+          config: baseConfig,
+          onError: () => {
+            throw new Error("logging failed");
+          },
+        }),
+      );
+      const res = await request(app).get("/attest/challenge");
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+    });
+
+    it("still returns 503 when async onError rejects", async () => {
+      const store = new ThrowingStore("putNonce");
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store,
+          config: baseConfig,
+          onError: async () => {
+            throw new Error("async logging failed");
+          },
+        }),
+      );
+      const res = await request(app).get("/attest/challenge");
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+    });
+
+    it("attestMiddleware returns 503 when the store throws during verify", async () => {
+      const onError = vi.fn();
+      const store = new ThrowingStore("consumeNonce");
+      const deps = { store, config: baseConfig, onError };
+      const handler = vi.fn((_req, res) => res.json({ ok: true }));
+      const app = express();
+      app.use(createAttestRouter(deps));
+      app.post(
+        "/transfer",
+        ...attest(deps, {
+          policy: require({ app: "genuine" }).onUnverified("deny").onFail("deny").build(),
+        }),
+        handler,
+      );
+      const res = await request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Nonce", "some-nonce")
+        .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict))
+        .send("{}");
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(handler).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
+    });
+
+    const realConfig = {
+      mode: "real" as const,
+      nonceTtlSec: 300,
+      allowDevelopmentEnvironment: true,
+      apple: { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: true },
+    };
+
+    function realProtectedApp(
+      store: AttestStore,
+      appleHooks: typeof stubAppleHooks,
+      onError = vi.fn(),
+    ) {
+      const deps = { store, config: realConfig, appleHooks, onError };
+      const handler = vi.fn((_req, res) => res.json({ ok: true }));
+      const app = express();
+      app.use(createAttestRouter(deps));
+      app.post(
+        "/transfer",
+        ...attest(deps, {
+          policy: require({ app: "genuine" }).onUnverified("deny").onFail("deny").build(),
+        }),
+        handler,
+      );
+      return { app, handler, onError };
+    }
+
+    function iosAssertionRequest(app: express.Express) {
+      return request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Nonce", "some-nonce")
+        .set("X-Attest-Key-Id", "kid")
+        .set("X-Attest-Assertion", "dGVzdA==")
+        .send("{}");
+    }
+
+    it("POST /attest returns 503 when saveKey throws", async () => {
+      const onError = vi.fn();
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store: new ThrowingStore("saveKey"),
+          config: realConfig,
+          appleHooks: {
+            verifyAttestation: vi
+              .fn()
+              .mockResolvedValue({ publicKey: "pk", environment: "development" }),
+            verifyAssertion: vi.fn(),
+          },
+          onError,
+        }),
+      );
+      const res = await request(app).post("/attest").send(iosAttestBody);
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register" });
+    });
+
+    it("protected route returns 503 when getKey throws (real mode, ios)", async () => {
+      const { app, handler, onError } = realProtectedApp(
+        new ThrowingStore("getKey"),
+        { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() },
+      );
+      const res = await iosAssertionRequest(app);
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(handler).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
+    });
+
+    it("protected route returns 503 when compareAndSetCounter throws", async () => {
+      const verifyAssertion = vi.fn().mockResolvedValue({ signCount: 1 });
+      const { app, handler } = realProtectedApp(
+        new ThrowingStore("compareAndSetCounter"),
+        { verifyAttestation: vi.fn(), verifyAssertion },
+      );
+      const res = await iosAssertionRequest(app);
+      expect(verifyAssertion).toHaveBeenCalled();
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("serves the next request after a store failure", async () => {
+      const app = express();
+      app.use(
+        createAttestRouter({
+          store: new ThrowingStore("putNonce"),
+          config: baseConfig,
+        }),
+      );
+      app.get("/health", (_req, res) => res.json({ ok: true }));
+      expect((await request(app).get("/attest/challenge")).status).toBe(503);
+      const health = await request(app).get("/health");
+      expect(health.status).toBe(200);
+      expect(health.body).toEqual({ ok: true });
+    });
+
+    it.each([
+      ["a string", "boom"],
+      ["a frozen object", Object.freeze({ code: 1 })],
+    ])("returns 503 when the store rejects with %s", async (_name, value) => {
+      const store = new MemoryAttestStore();
+      store.putNonce = () => Promise.reject(value);
+      const app = express();
+      app.use(createAttestRouter({ store, config: baseConfig }));
+      const res = await request(app).get("/attest/challenge");
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+    });
   });
 });

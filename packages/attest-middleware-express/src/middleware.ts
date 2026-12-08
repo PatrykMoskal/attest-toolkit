@@ -22,6 +22,7 @@ import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
 import { appleVerifierConfig } from "./apple-config.js";
+import { createAttestErrorHandler, wrapAsync } from "./async-errors.js";
 import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
 
 function nonceConsumeReason(
@@ -49,52 +50,63 @@ export function createAttestRouter(
     options.rateLimit ??
     new InMemoryRateLimiter(120, 60_000);
 
-  router.get("/attest/challenge", async (req, res) => {
-    const clientKey =
-      (req.headers["x-forwarded-for"] as string) ??
-      req.socket.remoteAddress ??
-      "anon";
-    if (!(await rateLimit.check(`challenge:${clientKey}`))) {
-      res.status(429).json({ error: "rate_limited" });
-      return;
-    }
-    const nonce = generateNonce();
-    const ttl = options.config.nonceTtlSec;
-    await options.store.putNonce(nonce, ttl);
-    res.json({
-      nonce,
-      expiresAt: challengeExpiresAt(ttl),
-    });
-  });
+  const onError = options.onError;
 
-  router.post("/attest", express.json({ limit: "64kb" }), async (req, res) => {
-    if (!options.appleHooks) {
-      res.status(501).json({ error: "ios_attest_not_configured" });
-      return;
-    }
-    const parsed = iosAttestBodySchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: "invalid_body" });
-      return;
-    }
-    const { keyId, attestation, nonce } = parsed.data;
-    const consume = await options.store.consumeNonce(nonce);
-    if (consume !== "ok") {
-      res.status(401).json({ reason: nonceConsumeReason(consume) });
-      return;
-    }
-    const result = await verifyIosAttestation(
-      options.appleHooks,
-      appleVerifierConfig(options.config),
-      { attestationB64: attestation, challenge: nonce, keyId },
-    );
-    if (!result.ok) {
-      res.status(401).json({ reason: result.reason });
-      return;
-    }
-    await options.store.saveKey(keyId, result.publicKey, 0);
-    res.status(204).send();
-  });
+  router.get(
+    "/attest/challenge",
+    wrapAsync("challenge", async (req, res) => {
+      const clientKey =
+        (req.headers["x-forwarded-for"] as string) ??
+        req.socket.remoteAddress ??
+        "anon";
+      if (!(await rateLimit.check(`challenge:${clientKey}`))) {
+        res.status(429).json({ error: "rate_limited" });
+        return;
+      }
+      const nonce = generateNonce();
+      const ttl = options.config.nonceTtlSec;
+      await options.store.putNonce(nonce, ttl);
+      res.json({
+        nonce,
+        expiresAt: challengeExpiresAt(ttl),
+      });
+    }),
+  );
+
+  router.post(
+    "/attest",
+    express.json({ limit: "64kb" }),
+    wrapAsync("register", async (req, res) => {
+      if (!options.appleHooks) {
+        res.status(501).json({ error: "ios_attest_not_configured" });
+        return;
+      }
+      const parsed = iosAttestBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "invalid_body" });
+        return;
+      }
+      const { keyId, attestation, nonce } = parsed.data;
+      const consume = await options.store.consumeNonce(nonce);
+      if (consume !== "ok") {
+        res.status(401).json({ reason: nonceConsumeReason(consume) });
+        return;
+      }
+      const result = await verifyIosAttestation(
+        options.appleHooks,
+        appleVerifierConfig(options.config),
+        { attestationB64: attestation, challenge: nonce, keyId },
+      );
+      if (!result.ok) {
+        res.status(401).json({ reason: result.reason });
+        return;
+      }
+      await options.store.saveKey(keyId, result.publicKey, 0);
+      res.status(204).send();
+    }),
+  );
+
+  router.use(createAttestErrorHandler({ onError }));
 
   return router;
 }
@@ -171,7 +183,8 @@ export function attestMiddleware(
   deps: CreateAttestRouterOptions,
   options: AttestOptions,
 ): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction) => {
+  const onFailure = createAttestErrorHandler({ onError: deps.onError });
+  const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {
     const ar = req as AttestRequest;
     const path = req.originalUrl || req.path;
 
@@ -229,7 +242,13 @@ export function attestMiddleware(
       return;
     }
     next();
-  };
+  });
+  // Handle verify-stage failures here so attest() stays a plain RequestHandler[]
+  // and attestMiddleware() used on its own also answers 503.
+  return (req, res, next) =>
+    handler(req, res, (err?: unknown) =>
+      err === undefined ? next() : onFailure(err, req, res, next),
+    );
 }
 
 export function attest(

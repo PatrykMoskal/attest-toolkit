@@ -79,7 +79,7 @@ function build(
 }
 
 async function protectedMock(b: Built, verdict: Verdict, body = "{}") {
-  await b.store.putNonce("n-1", 300);
+  await b.store.putNonce("n-1", 300, "assert");
   return request(b.app)
     .post("/transfer")
     .set("Content-Type", "application/json")
@@ -95,7 +95,7 @@ async function protectedKeyUnknown(policy: PolicyInput) {
     policy,
     deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } },
   });
-  await b.store.putNonce("n-1", 300);
+  await b.store.putNonce("n-1", 300, "assert");
   const res = await request(b.app)
     .post("/transfer")
     .set("X-Attest-Platform", "ios")
@@ -208,12 +208,38 @@ const rows: Row[] = [
           },
         },
       });
-      await b.store.putNonce("n-1", 300);
+      await b.store.putNonce("n-1", 300, "attest");
       return { res: await request(b.app).post("/attest").send(attestBody) };
     },
     status: 403,
     error: "attest_denied",
     reasons: ["SIGNATURE_INVALID"],
+  },
+  {
+    name: "POST /attest for an existing keyId",
+    run: async () => {
+      const b = build({
+        deps: {
+          appleHooks: {
+            verifyAttestation: vi
+              .fn()
+              .mockResolvedValue({ publicKey: "pk", environment: "production" }),
+            verifyAssertion: vi.fn(),
+          },
+        },
+      });
+      await b.store.saveKey(attestBody.keyId, {
+        publicKey: "old",
+        counter: 0,
+        environment: "production",
+        createdAt: 0,
+      });
+      await b.store.putNonce("n-1", 300, "attest");
+      return { res: await request(b.app).post("/attest").send(attestBody) };
+    },
+    status: 409,
+    error: "key_exists",
+    reasons: [],
   },
   {
     name: "protected deny",

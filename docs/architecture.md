@@ -168,7 +168,7 @@ sequenceDiagram
   Srv->>Store: consumeNonce
   Srv->>Apple: verifyIosAttestation
   Apple-->>Srv: publicKey
-  Srv->>Store: saveKey(keyId, publicKey, 0)
+  Srv->>Store: saveKey(keyId, record) (409 if it exists)
   Srv-->>Client: 204
 ```
 

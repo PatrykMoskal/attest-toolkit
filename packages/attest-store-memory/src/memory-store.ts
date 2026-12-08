@@ -1,48 +1,36 @@
-import type { AttestStore, ConsumeNonceResult } from "attest-core";
+import type {
+  AttestKeyRecord,
+  AttestStore,
+  ConsumeNonceResult,
+  NoncePurpose,
+} from "attest-core";
 
 interface NonceEntry {
   expiresAt: number;
+  purpose: NoncePurpose;
   used: boolean;
 }
 
-interface KeyEntry {
-  publicKey: string;
-  counter: number;
-}
-
+/**
+ * Single-process store for development and tests. Each method does its
+ * check-and-set synchronously (no await in between), so it is atomic within
+ * this process.
+ */
 export class MemoryAttestStore implements AttestStore {
   private nonces = new Map<string, NonceEntry>();
-  private keys = new Map<string, KeyEntry>();
-  private nonceMutex = Promise.resolve();
+  private keys = new Map<string, AttestKeyRecord>();
 
-  async putNonce(nonce: string, ttlSec: number): Promise<void> {
+  async putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void> {
     this.nonces.set(nonce, {
       expiresAt: Date.now() + ttlSec * 1000,
+      purpose,
       used: false,
     });
   }
 
-  async consumeNonce(nonce: string): Promise<ConsumeNonceResult> {
-    return this.runNonceExclusive(() => this.consumeNonceInner(nonce));
-  }
-
-  private async runNonceExclusive<T>(fn: () => T | Promise<T>): Promise<T> {
-    const prev = this.nonceMutex;
-    let release!: () => void;
-    this.nonceMutex = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
-  }
-
-  private consumeNonceInner(nonce: string): ConsumeNonceResult {
+  async consumeNonce(nonce: string, purpose: NoncePurpose): Promise<ConsumeNonceResult> {
     const entry = this.nonces.get(nonce);
-    if (!entry) {
+    if (!entry || entry.purpose !== purpose) {
       return "unknown";
     }
     if (entry.used) {
@@ -55,37 +43,25 @@ export class MemoryAttestStore implements AttestStore {
     return "ok";
   }
 
-  async saveKey(
-    keyId: string,
-    publicKey: string,
-    counter: number,
-  ): Promise<void> {
-    this.keys.set(keyId, { publicKey, counter });
+  async saveKey(keyId: string, record: AttestKeyRecord): Promise<boolean> {
+    if (this.keys.has(keyId)) {
+      return false;
+    }
+    this.keys.set(keyId, { ...record });
+    return true;
   }
 
-  async getKey(
-    keyId: string,
-  ): Promise<{ publicKey: string; counter: number } | null> {
+  async getKey(keyId: string): Promise<AttestKeyRecord | null> {
     const entry = this.keys.get(keyId);
     return entry ? { ...entry } : null;
   }
 
-  async compareAndSetCounter(
-    keyId: string,
-    expectedMax: number,
-    next: number,
-  ): Promise<boolean> {
+  async advanceCounter(keyId: string, next: number): Promise<boolean> {
     const entry = this.keys.get(keyId);
     if (!entry) {
       return false;
     }
-    if (entry.counter > expectedMax) {
-      return false;
-    }
-    if (next <= entry.counter) {
-      return false;
-    }
-    entry.counter = next;
+    entry.counter = Math.max(entry.counter, next);
     return true;
   }
 

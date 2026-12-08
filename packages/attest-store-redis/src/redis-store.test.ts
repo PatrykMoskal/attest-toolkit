@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { CONSUME_NONCE_SCRIPT, COMPARE_AND_SET_COUNTER_SCRIPT } from "./lua.js";
+import {
+  ADVANCE_COUNTER_SCRIPT,
+  CONSUME_NONCE_SCRIPT,
+  SAVE_KEY_SCRIPT,
+} from "./lua.js";
 
 describe("lua scripts", () => {
-  it("defines consume nonce script", () => {
-    expect(CONSUME_NONCE_SCRIPT).toContain("reused");
-    expect(CONSUME_NONCE_SCRIPT).toContain("unknown");
+  it("consume checks purpose before use", () => {
+    expect(CONSUME_NONCE_SCRIPT).toContain('HGET", key, "purpose"');
+    expect(CONSUME_NONCE_SCRIPT.indexOf("purpose")).toBeLessThan(
+      CONSUME_NONCE_SCRIPT.indexOf('HSET", key, "used"'),
+    );
   });
 
-  it("defines compare and set script", () => {
-    expect(COMPARE_AND_SET_COUNTER_SCRIPT).toContain("counter");
+  it("saveKey never overwrites", () => {
+    expect(SAVE_KEY_SCRIPT).toContain('"EXISTS", key) == 1');
+  });
+
+  it("advanceCounter keeps the max", () => {
+    expect(ADVANCE_COUNTER_SCRIPT).toContain("if next > current");
   });
 });

@@ -59,9 +59,14 @@ export function createAttestRouter(
         sendAttestError(res, 429, "rate_limited");
         return;
       }
+      const purpose = req.query.purpose ?? "assert";
+      if (purpose !== "assert" && purpose !== "attest") {
+        sendAttestError(res, 400, "invalid_request");
+        return;
+      }
       const nonce = generateNonce();
       const ttl = setup.config.nonceTtlSec;
-      await options.store.putNonce(nonce, ttl);
+      await options.store.putNonce(nonce, ttl, purpose);
       res.setHeader("Cache-Control", "no-store");
       res.json({
         nonce,
@@ -85,7 +90,7 @@ export function createAttestRouter(
         return;
       }
       const { keyId, attestation, nonce } = parsed.data;
-      const consume = await options.store.consumeNonce(nonce);
+      const consume = await options.store.consumeNonce(nonce, "attest");
       if (consume !== "ok") {
         sendAttestError(res, 403, "attest_denied", [nonceConsumeReason(consume)]);
         return;
@@ -99,7 +104,18 @@ export function createAttestRouter(
         sendAttestError(res, 403, "attest_denied", [result.reason]);
         return;
       }
-      await options.store.saveKey(keyId, result.publicKey, 0);
+      const created = await options.store.saveKey(keyId, {
+        publicKey: result.publicKey,
+        counter: 0,
+        environment:
+          result.environment === "development" ? "development" : "production",
+        createdAt: Date.now(),
+      });
+      if (!created) {
+        // K11: never overwrite a registered key.
+        sendAttestError(res, 409, "key_exists");
+        return;
+      }
       res.status(204).send();
     }),
   );

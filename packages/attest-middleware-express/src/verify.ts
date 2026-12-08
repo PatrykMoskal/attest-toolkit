@@ -53,7 +53,7 @@ export async function verifyAttestedRequest(
     };
   }
 
-  const consume = await deps.store.consumeNonce(nonce);
+  const consume = await deps.store.consumeNonce(nonce, "assert");
   if (consume !== "ok") {
     const reason: ReasonCode =
       consume === "unknown"
@@ -92,6 +92,7 @@ export async function verifyAttestedRequest(
       nonce,
       bodyBytes: input.bodyBytes,
       storedCounter: key.counter,
+      environment: key.environment,
     });
     if (!result.ok) {
       return {
@@ -100,15 +101,11 @@ export async function verifyAttestedRequest(
           failVerdict("ios", result.reason, keyId),
       };
     }
-    const updated = await deps.store.compareAndSetCounter(
-      keyId,
-      key.counter,
-      result.nextCounter,
-    );
-    if (!updated) {
-      return {
-        verdict: failVerdict("ios", "COUNTER_REGRESSED", keyId),
-      };
+    // K10: max(stored, next). Regression was checked against key.counter
+    // above; false here means the key was deleted meanwhile.
+    const advanced = await deps.store.advanceCounter(keyId, result.nextCounter);
+    if (!advanced) {
+      return { verdict: failVerdict("ios", "KEY_UNKNOWN", keyId) };
     }
     return {
       verdict: { ...result.verdict, keyId },

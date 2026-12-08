@@ -1,13 +1,18 @@
-import type { AttestStore, ConsumeNonceResult } from "attest-core";
+import type {
+  AttestKeyRecord,
+  AttestStore,
+  ConsumeNonceResult,
+  NoncePurpose,
+} from "attest-core";
 import type { Redis } from "ioredis";
 import {
-  COMPARE_AND_SET_COUNTER_SCRIPT,
+  ADVANCE_COUNTER_SCRIPT,
   CONSUME_NONCE_SCRIPT,
+  SAVE_KEY_SCRIPT,
 } from "./lua.js";
 
 export class RedisAttestStore implements AttestStore {
-  private consumeSha?: string;
-  private casSha?: string;
+  private readonly shas = new Map<string, string>();
 
   constructor(
     private readonly redis: Redis,
@@ -22,70 +27,69 @@ export class RedisAttestStore implements AttestStore {
     return `${this.prefix}key:${keyId}`;
   }
 
-  async putNonce(nonce: string, ttlSec: number): Promise<void> {
+  private async evalScript(
+    script: string,
+    key: string,
+    args: string[],
+  ): Promise<unknown> {
+    let sha = this.shas.get(script);
+    if (!sha) {
+      sha = String(await this.redis.script("LOAD", script));
+      this.shas.set(script, sha);
+    }
+    return this.redis.evalsha(sha, 1, key, ...args);
+  }
+
+  async putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void> {
     const key = this.nonceKey(nonce);
     await this.redis
       .multi()
-      .hset(key, "used", "0")
+      .hset(key, { used: "0", purpose })
       .expire(key, ttlSec)
       .exec();
   }
 
-  async consumeNonce(nonce: string): Promise<ConsumeNonceResult> {
-    if (!this.consumeSha) {
-      this.consumeSha = String(
-        await this.redis.script("LOAD", CONSUME_NONCE_SCRIPT),
-      );
+  async consumeNonce(nonce: string, purpose: NoncePurpose): Promise<ConsumeNonceResult> {
+    return (await this.evalScript(CONSUME_NONCE_SCRIPT, this.nonceKey(nonce), [
+      purpose,
+    ])) as ConsumeNonceResult;
+  }
+
+  async saveKey(keyId: string, record: AttestKeyRecord): Promise<boolean> {
+    const fields: string[] = [
+      "publicKey", record.publicKey,
+      "counter", String(record.counter),
+      "environment", record.environment,
+      "createdAt", String(record.createdAt),
+    ];
+    if (record.validationCategory !== undefined) {
+      fields.push("validationCategory", String(record.validationCategory));
     }
-    const result = (await this.redis.evalsha(
-      this.consumeSha,
-      1,
-      this.nonceKey(nonce),
-    )) as string;
-    return result as ConsumeNonceResult;
+    const created = await this.evalScript(SAVE_KEY_SCRIPT, this.keyKey(keyId), fields);
+    return created === 1;
   }
 
-  async saveKey(
-    keyId: string,
-    publicKey: string,
-    counter: number,
-  ): Promise<void> {
-    await this.redis.hset(this.keyKey(keyId), {
-      publicKey,
-      counter: String(counter),
-    });
-  }
-
-  async getKey(
-    keyId: string,
-  ): Promise<{ publicKey: string; counter: number } | null> {
+  async getKey(keyId: string): Promise<AttestKeyRecord | null> {
     const data = await this.redis.hgetall(this.keyKey(keyId));
     if (!data.publicKey) {
       return null;
     }
-    return {
+    const record: AttestKeyRecord = {
       publicKey: data.publicKey,
       counter: Number(data.counter ?? "0"),
+      environment: data.environment === "development" ? "development" : "production",
+      createdAt: Number(data.createdAt ?? "0"),
     };
+    if (data.validationCategory !== undefined) {
+      record.validationCategory = Number(data.validationCategory);
+    }
+    return record;
   }
 
-  async compareAndSetCounter(
-    keyId: string,
-    expectedMax: number,
-    next: number,
-  ): Promise<boolean> {
-    if (!this.casSha) {
-      this.casSha = String(
-        await this.redis.script("LOAD", COMPARE_AND_SET_COUNTER_SCRIPT),
-      );
-    }
-    const ok = (await this.redis.evalsha(
-      this.casSha,
-      1,
-      this.keyKey(keyId),
-      String(expectedMax),
+  async advanceCounter(keyId: string, next: number): Promise<boolean> {
+    const ok = await this.evalScript(ADVANCE_COUNTER_SCRIPT, this.keyKey(keyId), [
       String(next),
-    )) as number;
+    ]);
     return ok === 1;
   }
 

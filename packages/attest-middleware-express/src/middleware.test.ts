@@ -1,5 +1,6 @@
 import {
   require,
+  type AttestKeyRecord,
   type AttestStore,
   type ConsumeNonceResult,
   type Verdict,
@@ -69,8 +70,8 @@ describe("attest middleware", () => {
   it("returns NONCE_REUSED on POST /attest when nonce was consumed", async () => {
     const store = new MemoryAttestStore();
     const nonce = "nonce-reused";
-    await store.putNonce(nonce, 300);
-    await store.consumeNonce(nonce);
+    await store.putNonce(nonce, 300, "attest");
+    await store.consumeNonce(nonce, "attest");
     const app = attestRouterApp(store);
     const res = await request(app)
       .post("/attest")
@@ -83,7 +84,7 @@ describe("attest middleware", () => {
     vi.useFakeTimers();
     const store = new MemoryAttestStore();
     const nonce = "nonce-expired";
-    await store.putNonce(nonce, 300);
+    await store.putNonce(nonce, 300, "attest");
     vi.advanceTimersByTime(301_000);
     const app = attestRouterApp(store);
     const res = await request(app)
@@ -268,7 +269,7 @@ describe("attest middleware", () => {
       .build();
 
     async function postAttest(app: express.Express, store: MemoryAttestStore) {
-      await store.putNonce("n1", 300);
+      await store.putNonce("n1", 300, "attest");
       stubAppleHooks.verifyAttestation.mockResolvedValue({
         publicKey: "pk",
         environment: "production",
@@ -455,18 +456,19 @@ describe("attest middleware", () => {
         return "ok";
       }
 
-      async saveKey(): Promise<void> {
+      async saveKey(): Promise<boolean> {
         if (this.failOn === "saveKey") throw new Error("saveKey failed");
+        return true;
       }
 
-      async getKey(): Promise<{ publicKey: string; counter: number } | null> {
+      async getKey(): Promise<AttestKeyRecord | null> {
         if (this.failOn === "getKey") throw new Error("getKey failed");
-        return { publicKey: "pk", counter: 0 };
+        return { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 };
       }
 
-      async compareAndSetCounter(): Promise<boolean> {
-        if (this.failOn === "compareAndSetCounter") {
-          throw new Error("compareAndSetCounter failed");
+      async advanceCounter(): Promise<boolean> {
+        if (this.failOn === "advanceCounter") {
+          throw new Error("advanceCounter failed");
         }
         return true;
       }
@@ -677,10 +679,10 @@ describe("attest middleware", () => {
       expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
     });
 
-    it("protected route returns 503 when compareAndSetCounter throws", async () => {
+    it("protected route returns 503 when advanceCounter throws", async () => {
       const verifyAssertion = vi.fn().mockResolvedValue({ signCount: 1 });
       const { app, handler } = realProtectedApp(
-        new ThrowingStore("compareAndSetCounter"),
+        new ThrowingStore("advanceCounter"),
         { verifyAttestation: vi.fn(), verifyAssertion },
       );
       const res = await iosAssertionRequest(app);

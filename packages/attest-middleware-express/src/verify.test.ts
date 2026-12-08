@@ -1,6 +1,9 @@
-import { ATTEST_HEADERS } from "attest-core";
+import { ATTEST_HEADERS, concatClientHashPayload, require } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
+import express from "express";
+import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
+import { attest } from "./middleware.js";
 import { verifyAttestedRequest } from "./verify.js";
 
 describe("verifyAttestedRequest", () => {
@@ -86,5 +89,54 @@ describe("verifyAttestedRequest", () => {
 
     expect(verdict.trusted).toBe(false);
     expect(verdict.reasons).toContain("SIGNATURE_INVALID");
+  });
+
+  it("passes canonical client data (not its hash) to verifyAssertion", async () => {
+    const store = new MemoryAttestStore();
+    const nonce = "nonce-contract";
+    await store.putNonce(nonce, 300);
+    await store.saveKey("kid", "pk", 0);
+    const appleHooks = {
+      verifyAttestation: vi.fn(),
+      verifyAssertion: vi.fn().mockResolvedValue({ signCount: 1 }),
+    };
+    const deps = {
+      store,
+      config: {
+        mode: "real" as const,
+        nonceTtlSec: 300,
+        allowDevelopmentEnvironment: true,
+      },
+      appleHooks,
+    };
+    const policy = require({ app: "genuine" })
+      .onUnverified("deny")
+      .onFail("deny")
+      .build();
+    const router = express.Router();
+    router.post("/transfer", ...attest(deps, { policy }), (_req, res) =>
+      res.json({ ok: true }),
+    );
+    const app = express();
+    app.use("/api", router);
+
+    const res = await request(app)
+      .post("/api/transfer?amount=5")
+      .set(ATTEST_HEADERS.platform, "ios")
+      .set(ATTEST_HEADERS.nonce, nonce)
+      .set(ATTEST_HEADERS.keyId, "kid")
+      .set(ATTEST_HEADERS.assertion, Buffer.from("a").toString("base64"))
+      .set("Content-Type", "application/json")
+      .send('{"a":1}');
+
+    expect(res.status).toBe(200);
+    expect(appleHooks.verifyAssertion.mock.lastCall?.[0].payload).toEqual(
+      concatClientHashPayload(
+        "POST",
+        "/api/transfer?amount=5",
+        nonce,
+        new TextEncoder().encode('{"a":1}'),
+      ),
+    );
   });
 });

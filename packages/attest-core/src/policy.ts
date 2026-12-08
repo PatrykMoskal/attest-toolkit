@@ -1,4 +1,17 @@
-import type { PolicyAction, Verdict } from "./types.js";
+import type { PolicyAction, ReasonCode, Verdict } from "./types.js";
+
+// Proof failures: never softened by onFail/onUnverified (SPEC §7.7).
+const HARD_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+  "NONCE_UNKNOWN",
+  "NONCE_REUSED",
+  "NONCE_EXPIRED",
+  "HASH_MISMATCH",
+  "SIGNATURE_INVALID",
+  "COUNTER_REGRESSED",
+  "KEY_UNKNOWN",
+  "TOKEN_EXPIRED",
+  "ENVIRONMENT_MISMATCH",
+]);
 
 export type DeviceLevel =
   | "strong"
@@ -59,6 +72,10 @@ export function evaluatePolicy(
   verdict: Verdict,
   config: PolicyConfig,
 ): PolicyAction {
+  if (verdict.reasons.some((reason) => HARD_REASONS.has(reason))) {
+    return "deny";
+  }
+
   if (verdict.device === "unverified") {
     return config.onUnverified;
   }
@@ -68,10 +85,6 @@ export function evaluatePolicy(
   }
 
   const { requirements } = config;
-
-  if (requirements.trusted === true && !verdict.trusted) {
-    return config.onFail;
-  }
 
   if (requirements.app && verdict.app !== requirements.app) {
     return config.onFail;

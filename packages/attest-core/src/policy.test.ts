@@ -66,4 +66,63 @@ describe("evaluatePolicy", () => {
     const verdict: Verdict = { ...trustedVerdict, trusted: false };
     expect(evaluatePolicy(verdict, policy)).toBe("step-up");
   });
+
+  it.each([
+    "NONCE_UNKNOWN",
+    "NONCE_REUSED",
+    "NONCE_EXPIRED",
+    "HASH_MISMATCH",
+    "SIGNATURE_INVALID",
+    "COUNTER_REGRESSED",
+    "KEY_UNKNOWN",
+    "TOKEN_EXPIRED",
+    "ENVIRONMENT_MISMATCH",
+  ] as const)("denies %s even when onFail is step-up", (reason) => {
+    const policy = require({})
+      .onUnverified("allow")
+      .onFail("step-up")
+      .build();
+    const verdict: Verdict = {
+      ...trustedVerdict,
+      trusted: false,
+      reasons: [reason],
+    };
+    expect(evaluatePolicy(verdict, policy)).toBe("deny");
+  });
+
+  it("denies a hard reason even when the verdict is unverified and onUnverified is allow", () => {
+    const policy = require({}).onUnverified("allow").onFail("allow").build();
+    const verdict: Verdict = {
+      ...unverifiedVerdict(),
+      reasons: ["UNSUPPORTED_DEVICE", "HASH_MISMATCH"],
+    };
+    expect(evaluatePolicy(verdict, policy)).toBe("deny");
+  });
+
+  it("still steps up DEVICE_INTEGRITY_LOW when onFail is step-up", () => {
+    const policy = require({}).onUnverified("deny").onFail("step-up").build();
+    const verdict: Verdict = {
+      ...trustedVerdict,
+      trusted: false,
+      device: "none",
+      reasons: ["DEVICE_INTEGRITY_LOW"],
+    };
+    expect(evaluatePolicy(verdict, policy)).toBe("step-up");
+  });
+
+  it("still steps up APP_UNRECOGNIZED when onFail is step-up", () => {
+    const policy = require({}).onUnverified("deny").onFail("step-up").build();
+    const verdict: Verdict = {
+      ...trustedVerdict,
+      trusted: false,
+      app: "unrecognized",
+      reasons: ["APP_UNRECOGNIZED"],
+    };
+    expect(evaluatePolicy(verdict, policy)).toBe("step-up");
+  });
+
+  it("still allows unverified when onUnverified is allow", () => {
+    const policy = require({}).onUnverified("allow").onFail("deny").build();
+    expect(evaluatePolicy(unverifiedVerdict(), policy)).toBe("allow");
+  });
 });

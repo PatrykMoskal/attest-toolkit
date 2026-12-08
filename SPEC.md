@@ -213,6 +213,8 @@ attest({
 });
 ```
 
+Proof failures (the hard set: `NONCE_UNKNOWN`, `NONCE_REUSED`, `NONCE_EXPIRED`, `HASH_MISMATCH`, `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `KEY_UNKNOWN`, `TOKEN_EXPIRED`, `ENVIRONMENT_MISMATCH`) always deny; `onFail` covers only integrity-level failures.
+
 ## 8. Environments
 
 | Env | Mode | Server config |

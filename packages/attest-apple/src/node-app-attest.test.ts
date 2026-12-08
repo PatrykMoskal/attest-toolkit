@@ -13,8 +13,6 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 
 const config = {
   appIds: [`${TEAM}.${BUNDLE}`],
-  bundleIdentifier: BUNDLE,
-  teamIdentifier: TEAM,
   allowDevelopmentEnvironment: false,
 };
 
@@ -24,6 +22,7 @@ async function run(opts: {
   serverBody?: string;
   deviceCounter: number;
   storedCounter: number;
+  appIds?: string[];
 }) {
   const device = createFakeDevice(opts.deviceTeam ?? TEAM, BUNDLE);
   // iOS signs SHA-256 of the canonical client data (AttestModule.swift).
@@ -33,7 +32,8 @@ async function run(opts: {
     NONCE,
     utf8(opts.signedBody ?? '{"a":1}'),
   );
-  return verifyIosAssertion(createNodeAppAttestHooks(), config, {
+  const appIds = opts.appIds ?? config.appIds;
+  return verifyIosAssertion(createNodeAppAttestHooks(), { ...config, appIds }, {
     assertionB64: device.assert(clientDataHash, opts.deviceCounter),
     publicKey: device.publicKeyPem,
     keyId: "kid",
@@ -78,5 +78,15 @@ describe("verifyIosAssertion with node-app-attest", () => {
       storedCounter: 0,
     });
     expect(result).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
+  });
+
+  it("accepts a device whose app ID is the second configured one", async () => {
+    const result = await run({
+      deviceTeam: "OTHER",
+      deviceCounter: 1,
+      storedCounter: 0,
+      appIds: [`${TEAM}.${BUNDLE}`, `OTHER.${BUNDLE}`],
+    });
+    expect(result).toMatchObject({ ok: true, nextCounter: 1 });
   });
 });

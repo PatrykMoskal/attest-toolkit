@@ -1,18 +1,29 @@
 import { policyConfigSchema } from "./schemas.js";
 import type { PolicyAction, ReasonCode, Verdict } from "./types.js";
 
-// Proof failures: never softened by onFail/onUnverified (SPEC §7.7).
-const HARD_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
-  "NONCE_UNKNOWN",
-  "NONCE_REUSED",
-  "NONCE_EXPIRED",
-  "HASH_MISMATCH",
-  "SIGNATURE_INVALID",
-  "COUNTER_REGRESSED",
-  "KEY_UNKNOWN",
-  "TOKEN_EXPIRED",
-  "ENVIRONMENT_MISMATCH",
-]);
+/**
+ * K5: hard = the proof failed (always deny); soft = the proof is valid but
+ * describes a weaker app or device (the policy decides); unverified = no
+ * proof was possible (onUnverified decides).
+ */
+export const REASON_CLASS: Readonly<Record<ReasonCode, "hard" | "soft" | "unverified">> = {
+  NONCE_UNKNOWN: "hard",
+  NONCE_REUSED: "hard",
+  NONCE_EXPIRED: "hard",
+  HASH_MISMATCH: "hard",
+  SIGNATURE_INVALID: "hard",
+  COUNTER_REGRESSED: "hard",
+  KEY_UNKNOWN: "hard",
+  TOKEN_EXPIRED: "hard",
+  ENVIRONMENT_MISMATCH: "hard",
+  APP_UNRECOGNIZED: "soft",
+  DEVICE_INTEGRITY_LOW: "soft",
+  UNSUPPORTED_DEVICE: "unverified",
+};
+
+const HARD_REASONS: ReadonlySet<ReasonCode> = new Set(
+  (Object.keys(REASON_CLASS) as ReasonCode[]).filter((r) => REASON_CLASS[r] === "hard"),
+);
 
 export type DeviceLevel =
   | "strong"
@@ -26,11 +37,6 @@ export type AppLevel = "genuine" | "unrecognized" | "unknown";
 export interface PolicyRequirements {
   app?: AppLevel;
   device?: DeviceLevel[];
-  /**
-   * @deprecated Has no effect. Trust is derived from the verdict; hard reason
-   * codes always deny and an untrusted verdict follows `onFail`.
-   */
-  trusted?: boolean;
 }
 
 export interface PolicyConfig {

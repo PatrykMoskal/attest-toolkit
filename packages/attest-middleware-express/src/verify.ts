@@ -10,15 +10,11 @@ import {
 } from "attest-core";
 import {
   verifyIosAssertion,
-  type AppleVerifyHooks,
 } from "attest-apple";
 import {
   verifyAndroidToken,
-  type GoogleDecodeHooks,
-  type GoogleVerifierConfig,
 } from "attest-google";
-import type { AttestServerConfig } from "attest-core";
-import { appleVerifierConfig } from "./apple-config.js";
+import type { AttestSetup } from "./setup.js";
 
 export interface VerifyRequestInput {
   method: string;
@@ -38,21 +34,46 @@ function header(
   return v;
 }
 
-export async function verifyAttestedRequest(
-  deps: {
-    store: AttestStore;
-    config: AttestServerConfig;
-    appleHooks?: AppleVerifyHooks;
-    googleHooks?: GoogleDecodeHooks;
-    googleConfig?: GoogleVerifierConfig;
-  },
-  input: VerifyRequestInput,
-): Promise<{ verdict: Verdict; consumeError?: ReasonCode }> {
-  const platform = header(input.headers, ATTEST_HEADERS.platform);
-
-  if (platform === "unverified" || !platform) {
-    return { verdict: unverifiedVerdict() };
+/**
+ * K6: the request is routed to the unverified verdict without a nonce or body
+ * when no proof is claimed, the platform is unknown, or its verifier is not
+ * configured. `unconfigured` names the platform to report. null = verify it.
+ */
+export function unverifiedRouting(
+  setup: AttestSetup,
+  headers: Record<string, string | string[] | undefined>,
+): { unconfigured?: string } | null {
+  const platform = header(headers, ATTEST_HEADERS.platform);
+  if (!platform || platform === "unverified") return {};
+  if (platform !== "ios" && platform !== "android") return { unconfigured: platform };
+  if (setup.config.mode === "mock" && header(headers, ATTEST_HEADERS.mockVerdict)) {
+    return null;
   }
+  const configured = platform === "ios" ? setup.apple : setup.google;
+  return configured ? null : { unconfigured: platform };
+}
+
+export async function verifyAttestedRequest(
+  deps: AttestSetup & { store: AttestStore },
+
+  input: VerifyRequestInput,
+): Promise<{
+  verdict: Verdict;
+  consumeError?: ReasonCode;
+  /** O1: what a verifier hook threw (reported as proof_rejected). */
+  proofError?: unknown;
+  /** S11: the claimed platform has no verifier (reported as verifier_not_configured). */
+  unconfiguredPlatform?: string;
+}> {
+  const routed = unverifiedRouting(deps, input.headers);
+  if (routed) {
+    const p = header(input.headers, ATTEST_HEADERS.platform);
+    return {
+      verdict: unverifiedVerdict(p === "android" ? "android" : "ios"),
+      ...(routed.unconfigured !== undefined ? { unconfiguredPlatform: routed.unconfigured } : {}),
+    };
+  }
+  const platform = header(input.headers, ATTEST_HEADERS.platform) as "ios" | "android";
 
   const nonce = header(input.headers, ATTEST_HEADERS.nonce);
   if (!nonce) {
@@ -62,7 +83,7 @@ export async function verifyAttestedRequest(
     };
   }
 
-  const consume = await deps.store.consumeNonce(nonce);
+  const consume = await deps.store.consumeNonce(nonce, "assert");
   if (consume !== "ok") {
     const reason: ReasonCode =
       consume === "unknown"
@@ -82,7 +103,7 @@ export async function verifyAttestedRequest(
     }
   }
 
-  if (platform === "ios" && deps.appleHooks) {
+  if (platform === "ios" && deps.apple) {
     const keyId = header(input.headers, ATTEST_HEADERS.keyId);
     const assertion = header(input.headers, ATTEST_HEADERS.assertion);
     if (!keyId || !assertion) {
@@ -92,8 +113,7 @@ export async function verifyAttestedRequest(
     if (!key) {
       return { verdict: failVerdict("ios", "KEY_UNKNOWN") };
     }
-    const appleConfig = appleVerifierConfig(deps.config);
-    const result = await verifyIosAssertion(deps.appleHooks, appleConfig, {
+    const result = await verifyIosAssertion(deps.apple.hooks, deps.apple.config, {
       assertionB64: assertion,
       publicKey: key.publicKey,
       keyId,
@@ -102,37 +122,35 @@ export async function verifyAttestedRequest(
       nonce,
       bodyBytes: input.bodyBytes,
       storedCounter: key.counter,
+      environment: key.environment,
     });
     if (!result.ok) {
       return {
         verdict:
           result.verdict ??
           failVerdict("ios", result.reason, keyId),
+        ...("error" in result ? { proofError: result.error } : {}),
       };
     }
-    const updated = await deps.store.compareAndSetCounter(
-      keyId,
-      key.counter,
-      result.nextCounter,
-    );
-    if (!updated) {
-      return {
-        verdict: failVerdict("ios", "COUNTER_REGRESSED", keyId),
-      };
+    // K10: max(stored, next). Regression was checked against key.counter
+    // above; false here means the key was deleted meanwhile.
+    const advanced = await deps.store.advanceCounter(keyId, result.nextCounter);
+    if (!advanced) {
+      return { verdict: failVerdict("ios", "KEY_UNKNOWN", keyId) };
     }
     return {
       verdict: { ...result.verdict, keyId },
     };
   }
 
-  if (platform === "android" && deps.googleHooks && deps.googleConfig) {
+  if (platform === "android" && deps.google) {
     const token = header(input.headers, ATTEST_HEADERS.token);
     if (!token) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
     const result = await verifyAndroidToken(
-      deps.googleHooks,
-      deps.googleConfig,
+      deps.google.hooks,
+      deps.google.config,
       {
         token,
         method: input.method,
@@ -141,13 +159,17 @@ export async function verifyAttestedRequest(
         bodyBytes: input.bodyBytes,
       },
     );
-    return { verdict: result.verdict };
+    return {
+      verdict: result.verdict,
+      ...(!result.ok && "error" in result ? { proofError: result.error } : {}),
+    };
   }
 
   // No usable proof (unknown platform, or hooks not configured): never do
   // better than a request that omits the header, so route to onUnverified.
   return {
-    verdict: unverifiedVerdict(platform === "android" ? "android" : "ios"),
+    verdict: unverifiedVerdict(platform),
+    unconfiguredPlatform: platform,
   };
 }
 
@@ -173,6 +195,7 @@ function parseMockVerdict(platform: string, raw: string): Verdict {
   try {
     json = JSON.parse(raw);
   } catch {
+    // Plumbing, not a failure: a malformed mock header is just a bad proof.
     return failVerdict(platform, "SIGNATURE_INVALID");
   }
   const parsed = verdictSchema.safeParse(json);

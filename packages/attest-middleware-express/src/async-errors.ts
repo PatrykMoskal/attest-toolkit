@@ -7,7 +7,16 @@ import type {
 } from "express";
 import { sendAttestError } from "./responses.js";
 
-export type AttestErrorContext = { stage: string };
+export type AttestStage = "challenge" | "register" | "verify" | "body";
+
+export type AttestErrorCause =
+  | "dependency_failed"
+  | "verifier_not_configured"
+  | "proof_rejected"
+  | "body_stream_error";
+
+/** O1: where the failure happened and what kind it was. Never sent to clients. */
+export type AttestErrorContext = { stage: AttestStage; cause: AttestErrorCause };
 
 export type OnAttestError = (err: unknown, ctx: AttestErrorContext) => void;
 
@@ -17,51 +26,55 @@ function describe(err: unknown): string {
   try {
     return String(err);
   } catch {
+    // Plumbing, not a failure: a value that cannot be described still gets a message.
     return "non-Error rejection";
   }
 }
 
-export function attachAttestStage(err: unknown, stage: string): Error {
+export function attachAttestStage(err: unknown, stage: AttestStage): Error {
   const e = err instanceof Error ? err : new Error(describe(err), { cause: err });
   try {
-    (e as Error & { attestStage?: string }).attestStage = stage;
+    (e as Error & { attestStage?: AttestStage }).attestStage = stage;
     return e;
   } catch {
+    // Plumbing, not a failure: a frozen error is wrapped instead.
     const wrapped = new Error(e.message, { cause: e });
-    (wrapped as Error & { attestStage?: string }).attestStage = stage;
+    (wrapped as Error & { attestStage?: AttestStage }).attestStage = stage;
     return wrapped;
   }
 }
 
-export function readAttestStage(err: unknown): string | undefined {
+export function readAttestStage(err: unknown): AttestStage | undefined {
   if (
     err instanceof Error &&
     "attestStage" in err &&
     typeof (err as Error & { attestStage?: string }).attestStage === "string"
   ) {
-    return (err as Error & { attestStage: string }).attestStage;
+    return (err as Error & { attestStage: AttestStage }).attestStage;
   }
   return undefined;
 }
 
-function safeOnError(
-  onError: OnAttestError | undefined,
-  err: unknown,
-  ctx: AttestErrorContext,
+/**
+ * Calls an app callback (onError, onVerdict). A sync throw or an async
+ * rejection is swallowed: observability never changes the HTTP outcome.
+ */
+export function safeInvoke<A extends unknown[]>(
+  fn: ((...args: A) => unknown) | undefined,
+  ...args: A
 ): void {
-  if (!onError) return;
+  if (!fn) return;
   try {
-    const maybePromise = onError(err, ctx) as unknown;
+    const result = fn(...args);
     if (
-      maybePromise !== null &&
-      typeof maybePromise === "object" &&
-      "then" in maybePromise &&
-      typeof (maybePromise as Promise<unknown>).then === "function"
+      result !== null &&
+      typeof result === "object" &&
+      typeof (result as Promise<unknown>).then === "function"
     ) {
-      void (maybePromise as Promise<unknown>).catch(() => {});
+      void Promise.resolve(result).catch(() => {});
     }
   } catch {
-    // Observability must not change the HTTP outcome for store failures.
+    // Callback failures are the app's problem, not the request's.
   }
 }
 
@@ -74,7 +87,7 @@ function bodyParserErrorType(err: unknown): string | undefined {
 }
 
 export function wrapAsync(
-  stage: string,
+  stage: AttestStage,
   fn: (req: Request, res: Response, next: NextFunction) => Promise<void>,
 ): RequestHandler {
   return (req, res, next) => {
@@ -105,7 +118,7 @@ export function createAttestErrorHandler(options?: {
       next(err);
       return;
     }
-    safeOnError(options?.onError, err, { stage });
+    safeInvoke(options?.onError, err, { stage, cause: "dependency_failed" });
     sendAttestError(res, 503, "attest_unavailable");
   };
 }

@@ -1,6 +1,7 @@
 import type {
   AttestServerConfig,
   PolicyAction,
+  ReasonCode,
   Verdict,
 } from "attest-core";
 import type { Request } from "express";
@@ -17,11 +18,29 @@ export interface AttestRequest extends Request {
 export interface AttestMiddlewareDeps {
   store: import("attest-core").AttestStore;
   config: AttestServerConfig;
+  /** iOS verifier. Needs `config.apple`. */
   appleHooks?: import("attest-apple").AppleVerifyHooks;
-  googleDecode?: import("attest-google").GoogleDecodeHooks;
+  /** Android verifier. Needs `config.google`. */
+  googleHooks?: import("attest-google").GoogleDecodeHooks;
   rateLimit?: RateLimiter;
-  /** Called once per internal failure (store or dependency error). Never changes the HTTP outcome. */
+  /**
+   * Called once per internal failure: a store or dependency error
+   * (`dependency_failed`) or a verifier hook throw (`proof_rejected`).
+   * Never changes the HTTP outcome; the cause is never sent to the client.
+   */
   onError?: import("./async-errors.js").OnAttestError;
+  /** O1: called once per request that reaches a policy decision. Never changes the HTTP outcome. */
+  onVerdict?: (event: AttestVerdictEvent) => void;
+}
+
+export interface AttestVerdictEvent {
+  /** `req.baseUrl + route path`, e.g. "/api/transfer". */
+  route: string;
+  platform: "ios" | "android" | "unverified";
+  action: PolicyAction;
+  reasons: ReasonCode[];
+  keyId?: string;
+  latencyMs: number;
 }
 
 export interface RateLimiter {

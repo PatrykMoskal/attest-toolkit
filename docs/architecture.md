@@ -168,7 +168,7 @@ sequenceDiagram
   Srv->>Store: consumeNonce
   Srv->>Apple: verifyIosAttestation
   Apple-->>Srv: publicKey
-  Srv->>Store: saveKey(keyId, publicKey, 0)
+  Srv->>Store: saveKey(keyId, record) (409 if it exists)
   Srv-->>Client: 204
 ```
 
@@ -281,7 +281,7 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 
 - **Request hashing:** Single normative algorithm in `docs/hashing-spec.md`; implementations in `packages/attest-core/src/hashing.ts`, Swift/Kotlin under `attest-native`, vectors in `test-vectors/hashing.json`. CI requires ≥20 vectors.
 - **Replay protection:** Atomic `consumeNonce` (memory mutex chain or Redis Lua in `packages/attest-store-redis/src/lua.ts`).
-- **Counter regression:** iOS assertions use `compareAndSetCounter` on the store after successful verify (`verify.ts`).
+- **Counter regression:** the verifier compares the assertion counter with the stored one (`COUNTER_REGRESSED` if lower), then `advanceCounter` stores `max(stored, next)` (`verify.ts`, SPEC §7.6).
 - **Rate limiting:** In-memory limiter on challenge endpoint (`packages/attest-middleware-express/src/rate-limit.ts`).
 - **Error handling:** Verification failures become untrusted `Verdict` with `ReasonCode`; policy decides HTTP status. Router returns 401 with `reason` on failed iOS registration.
 - **Security notes:** Threat model in `docs/threat-model.md`. Middleware must read raw body before parsers (`docs/adr/0003-raw-body-hash.md`). No secrets committed; integrators supply Apple/Google credentials via their own hook implementations.

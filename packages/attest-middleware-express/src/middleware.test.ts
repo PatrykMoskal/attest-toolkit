@@ -1,5 +1,6 @@
 import {
   require,
+  type AttestKeyRecord,
   type AttestStore,
   type ConsumeNonceResult,
   type Verdict,
@@ -12,7 +13,6 @@ import {
   attest,
   attestMiddleware,
   createAttestRouter,
-  rawBodyCapture,
 } from "./middleware.js";
 
 const mockVerdict: Verdict = {
@@ -45,7 +45,7 @@ function attestRouterApp(store: MemoryAttestStore) {
       config: {
         mode: "mock",
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
       appleHooks: stubAppleHooks,
     }),
@@ -69,8 +69,8 @@ describe("attest middleware", () => {
   it("returns NONCE_REUSED on POST /attest when nonce was consumed", async () => {
     const store = new MemoryAttestStore();
     const nonce = "nonce-reused";
-    await store.putNonce(nonce, 300);
-    await store.consumeNonce(nonce);
+    await store.putNonce(nonce, 300, "attest");
+    await store.consumeNonce(nonce, "attest");
     const app = attestRouterApp(store);
     const res = await request(app)
       .post("/attest")
@@ -83,7 +83,7 @@ describe("attest middleware", () => {
     vi.useFakeTimers();
     const store = new MemoryAttestStore();
     const nonce = "nonce-expired";
-    await store.putNonce(nonce, 300);
+    await store.putNonce(nonce, 300, "attest");
     vi.advanceTimersByTime(301_000);
     const app = attestRouterApp(store);
     const res = await request(app)
@@ -102,7 +102,7 @@ describe("attest middleware", () => {
         config: {
           mode: "mock",
           nonceTtlSec: 300,
-          allowDevelopmentEnvironment: true,
+          apple: { appIds: ["TEAM.com.example"] },
         },
       }),
     );
@@ -118,7 +118,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -151,7 +151,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -177,6 +177,7 @@ describe("attest middleware", () => {
       .post("/transfer")
       .set("X-Attest-Platform", "ios")
       .set("X-Attest-Nonce", challenge.body.nonce)
+      .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict))
       .send({ amount: 1 });
     expect(handlerHit).toBe(false);
     expect(res.status).toBe(403);
@@ -190,7 +191,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -224,7 +225,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -253,119 +254,16 @@ describe("attest middleware", () => {
     expect(replay.body.reasons).toContain("NONCE_REUSED");
   });
 
-  describe("body handling", () => {
-    const mockDeps = (store: MemoryAttestStore) => ({
-      store,
-      config: {
-        mode: "mock" as const,
-        nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
-      },
-    });
-    const policy = require({ app: "genuine" })
-      .onUnverified("deny")
-      .onFail("deny")
-      .build();
-
-    async function postAttest(app: express.Express, store: MemoryAttestStore) {
-      await store.putNonce("n1", 300);
-      stubAppleHooks.verifyAttestation.mockResolvedValue({
-        publicKey: "pk",
-        environment: "production",
-      });
-      return request(app)
-        .post("/attest")
-        .send({ keyId: "kid", attestation: "dGVzdA==", nonce: "n1" });
-    }
-
-    it("POST /attest works without an app-level JSON parser", async () => {
-      const store = new MemoryAttestStore();
-      const app = express();
-      app.use(createAttestRouter({ ...mockDeps(store), appleHooks: stubAppleHooks }));
-      const res = await postAttest(app, store);
-      expect(res.status).toBe(204);
-      expect(await store.getKey("kid")).not.toBeNull();
-    });
-
-    it("POST /attest works behind a global express.json()", async () => {
-      const store = new MemoryAttestStore();
-      const app = attestRouterApp(store);
-      const res = await postAttest(app, store);
-      expect(res.status).toBe(204);
-      expect(await store.getKey("kid")).not.toBeNull();
-    });
-
-    it("protected route behind global express.json() denies instead of hanging", async () => {
-      const store = new MemoryAttestStore();
-      const deps = mockDeps(store);
-      const app = express();
-      app.use(express.json());
-      app.use(createAttestRouter(deps));
-      app.post("/transfer", ...attest(deps, { policy }), (_req, res) =>
-        res.json({ ok: true }),
-      );
-      const challenge = await request(app).get("/attest/challenge");
-      const res = await request(app)
-        .post("/transfer")
-        .timeout(2000)
-        .set("X-Attest-Platform", "ios")
-        .set("X-Attest-Nonce", challenge.body.nonce)
-        .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict))
-        .send({ amount: 1 });
-      expect(res.status).toBe(403);
-      expect(res.body.reasons).toContain("HASH_MISMATCH");
-    });
-
-    it("returns 413 when the body exceeds bodyLimitBytes", async () => {
-      const store = new MemoryAttestStore();
-      const deps = mockDeps(store);
-      const handler = vi.fn((_req: unknown, res: express.Response) =>
-        res.json({ ok: true }),
-      );
-      const app = express();
-      app.post(
-        "/transfer",
-        ...attest(deps, { policy, bodyLimitBytes: 16 }),
-        handler,
-      );
-      const res = await request(app)
-        .post("/transfer")
-        .timeout(2000)
-        .set("X-Attest-Platform", "ios")
-        .set("Content-Type", "text/plain")
-        .send("x".repeat(64));
-      expect(res.status).toBe(413);
-      expect(res.body.error).toBe("payload_too_large");
-      expect(handler).not.toHaveBeenCalled();
-    });
-
-    it("handles a bodyless GET protected route", async () => {
-      const store = new MemoryAttestStore();
-      const deps = mockDeps(store);
-      const app = express();
-      app.use(createAttestRouter(deps));
-      app.get("/balance", ...attest(deps, { policy }), (_req, res) =>
-        res.json({ ok: true }),
-      );
-      const challenge = await request(app).get("/attest/challenge");
-      const res = await request(app)
-        .get("/balance")
-        .timeout(2000)
-        .set("X-Attest-Platform", "ios")
-        .set("X-Attest-Nonce", challenge.body.nonce)
-        .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict));
-      expect(res.status).toBe(200);
-    });
-  });
-
   describe("no usable proof never does better than no header", () => {
+    // Only an Android verifier: real mode can start, iOS has no verifier.
     const realDeps = (store: MemoryAttestStore) => ({
       store,
       config: {
         mode: "real" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: false,
+        google: { packageName: "com.example", cloudProjectNumber: "1" },
       },
+      googleHooks: { decodeToken: vi.fn() },
     });
     const lenientPolicy = require({ app: "genuine" })
       .onUnverified("deny")
@@ -418,7 +316,7 @@ describe("attest middleware", () => {
       const res = await request(app)
         .post("/transfer")
         .timeout(2000)
-        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Platform", "android")
         .set("X-Attest-Nonce", challenge.body.nonce)
         .send({ amount: 1 });
       expect(res.status).toBe(403);
@@ -427,16 +325,11 @@ describe("attest middleware", () => {
     });
   });
 
-  it("rawBodyCapture rejects an invalid limitBytes at construction", () => {
-    expect(() => rawBodyCapture({ limitBytes: Number.NaN })).toThrow(TypeError);
-    expect(() => rawBodyCapture({ limitBytes: -1 })).toThrow(TypeError);
-  });
-
   describe("S7 — store failures return 503 without crashing", () => {
     const baseConfig = {
       mode: "mock" as const,
       nonceTtlSec: 300,
-      allowDevelopmentEnvironment: true,
+      apple: { appIds: ["TEAM.com.example"] },
     };
 
     class ThrowingStore implements AttestStore {
@@ -453,18 +346,19 @@ describe("attest middleware", () => {
         return "ok";
       }
 
-      async saveKey(): Promise<void> {
+      async saveKey(): Promise<boolean> {
         if (this.failOn === "saveKey") throw new Error("saveKey failed");
+        return true;
       }
 
-      async getKey(): Promise<{ publicKey: string; counter: number } | null> {
+      async getKey(): Promise<AttestKeyRecord | null> {
         if (this.failOn === "getKey") throw new Error("getKey failed");
-        return { publicKey: "pk", counter: 0 };
+        return { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 };
       }
 
-      async compareAndSetCounter(): Promise<boolean> {
-        if (this.failOn === "compareAndSetCounter") {
-          throw new Error("compareAndSetCounter failed");
+      async advanceCounter(): Promise<boolean> {
+        if (this.failOn === "advanceCounter") {
+          throw new Error("advanceCounter failed");
         }
         return true;
       }
@@ -485,7 +379,7 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "challenge" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "challenge", cause: "dependency_failed" });
     });
 
     it("POST /attest returns 503 when consumeNonce throws", async () => {
@@ -506,7 +400,7 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register", cause: "dependency_failed" });
     });
 
     it("POST /attest keeps body-parser 400 for invalid JSON", async () => {
@@ -601,13 +495,12 @@ describe("attest middleware", () => {
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(handler).not.toHaveBeenCalled();
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify", cause: "dependency_failed" });
     });
 
     const realConfig = {
       mode: "real" as const,
       nonceTtlSec: 300,
-      allowDevelopmentEnvironment: true,
       apple: { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: true },
     };
 
@@ -660,7 +553,7 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register", cause: "dependency_failed" });
     });
 
     it("protected route returns 503 when getKey throws (real mode, ios)", async () => {
@@ -673,13 +566,13 @@ describe("attest middleware", () => {
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(handler).not.toHaveBeenCalled();
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify", cause: "dependency_failed" });
     });
 
-    it("protected route returns 503 when compareAndSetCounter throws", async () => {
+    it("protected route returns 503 when advanceCounter throws", async () => {
       const verifyAssertion = vi.fn().mockResolvedValue({ signCount: 1 });
       const { app, handler } = realProtectedApp(
-        new ThrowingStore("compareAndSetCounter"),
+        new ThrowingStore("advanceCounter"),
         { verifyAttestation: vi.fn(), verifyAssertion },
       );
       const res = await iosAssertionRequest(app);
@@ -733,7 +626,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  REASON_CLASS,
   evaluatePolicy,
   require,
   resolvePolicy,
@@ -160,8 +161,25 @@ describe("resolvePolicy", () => {
       { requirements: { device: ["high"] }, onUnverified: "deny", onFail: "deny" },
     ],
     ["missing requirements", { onUnverified: "deny", onFail: "deny" }],
+    [
+      "requirements.trusted (removed, K4)",
+      { requirements: { trusted: true }, onUnverified: "deny", onFail: "deny" },
+    ],
   ])("throws TypeError for %s", (_name, input) => {
     expect(() => resolvePolicy(input as never)).toThrow(TypeError);
     expect(() => resolvePolicy(input as never)).toThrow(/attest: invalid policy/);
+  });
+});
+
+describe("REASON_CLASS (K5)", () => {
+  it("REASON_CLASS classifies every code per K5", () => {
+    expect(
+      Object.entries(REASON_CLASS)
+        .filter(([, c]) => c === "soft")
+        .map(([k]) => k)
+        .sort(),
+    ).toEqual(["APP_UNRECOGNIZED", "DEVICE_INTEGRITY_LOW"]);
+    expect(REASON_CLASS.UNSUPPORTED_DEVICE).toBe("unverified");
+    expect(Object.values(REASON_CLASS).filter((c) => c === "hard")).toHaveLength(9);
   });
 });

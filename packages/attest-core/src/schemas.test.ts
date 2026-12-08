@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveServerConfig } from "./config.js";
 import {
   challengeResponseSchema,
   iosAttestBodySchema,
@@ -34,5 +35,72 @@ describe("schemas", () => {
       nonce: "n",
     });
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe("attestServerConfigSchema (K12)", () => {
+  it("applies defaults", () => {
+    expect(resolveServerConfig({ mode: "real" })).toEqual({
+      mode: "real",
+      nonceTtlSec: 300,
+      bodyLimitBytes: 102_400,
+      debug: false,
+      trustProxy: false,
+    });
+  });
+
+  it.each([9, 601, 30.5])("rejects nonceTtlSec %s", (n) => {
+    expect(() => resolveServerConfig({ mode: "real", nonceTtlSec: n })).toThrow(
+      /nonceTtlSec/,
+    );
+  });
+
+  it("merges teamId+bundleId into appIds, first and de-duplicated", () => {
+    const config = resolveServerConfig({
+      mode: "real",
+      apple: { teamId: "T", bundleId: "com.b", appIds: ["T.com.c", "T.com.b"] },
+    });
+    expect(config.apple?.appIds).toEqual(["T.com.b", "T.com.c"]);
+  });
+
+  it.each([
+    [{ teamId: "", bundleId: "b" }],
+    [{ teamId: "T" }],
+    [{ bundleId: "com.b" }],
+    [{}],
+    [{ appIds: ["nodot"] }],
+  ])("rejects apple %j", (apple) => {
+    expect(() => resolveServerConfig({ mode: "real", apple } as never)).toThrow(
+      /attest: invalid config/,
+    );
+  });
+
+  it("defaults apple flags and allowedValidationCategories to [4]", () => {
+    expect(
+      resolveServerConfig({ mode: "real", apple: { appIds: ["T.com.b"] } }).apple,
+    ).toEqual({
+      appIds: ["T.com.b"],
+      allowDevelopmentEnvironment: false,
+      allowedValidationCategories: [4],
+    });
+  });
+
+  it("rejects a non-numeric cloudProjectNumber", () => {
+    expect(() =>
+      resolveServerConfig({
+        mode: "real",
+        google: { packageName: "com.b", cloudProjectNumber: "abc" },
+      }),
+    ).toThrow(/cloudProjectNumber/);
+  });
+
+  it("rejects the removed top-level allowDevelopmentEnvironment, naming it", () => {
+    expect(() =>
+      resolveServerConfig({ mode: "real", allowDevelopmentEnvironment: true } as never),
+    ).toThrow(/allowDevelopmentEnvironment/);
+  });
+
+  it("throws a TypeError", () => {
+    expect(() => resolveServerConfig({ mode: "fake" } as never)).toThrow(TypeError);
   });
 });

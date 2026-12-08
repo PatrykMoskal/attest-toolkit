@@ -1,4 +1,5 @@
-import { isDevEnvironment, require } from "attest-core";
+import { createNodeAppAttestHooks } from "attest-apple";
+import { isDevEnvironment, require, type AttestServerConfig } from "attest-core";
 import {
   attest,
   createAttestRouter,
@@ -10,10 +11,9 @@ import express from "express";
 const port = Number(process.env.PORT ?? 3001);
 const devEnvironment = isDevEnvironment(process.env.NODE_ENV);
 
-const config = {
+const config: AttestServerConfig = {
   mode: (process.env.ATTEST_MODE as "mock" | "real") ?? "mock",
   nonceTtlSec: 300,
-  allowDevelopmentEnvironment: devEnvironment,
   apple: {
     appIds: [process.env.APPLE_APP_ID ?? "TEAM.com.example.bank"],
     allowDevelopmentEnvironment: devEnvironment,
@@ -27,7 +27,12 @@ const config = {
 // createAttestRouter() and attest() run the production guardrails.
 
 const store = new MemoryAttestStore();
-const deps = { store, config };
+// Real mode needs a verifier (S10); the Android decoder arrives with A8.
+const deps = {
+  store,
+  config,
+  appleHooks: config.mode === "real" ? createNodeAppAttestHooks() : undefined,
+};
 
 const policy = require({ app: "genuine", device: ["strong", "standard"] })
   .onUnverified("deny")

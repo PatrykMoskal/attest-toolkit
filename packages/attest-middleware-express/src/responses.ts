@@ -10,7 +10,10 @@ export type AttestErrorCode =
   | "attest_unavailable"
   | "invalid_request"
   | "rate_limited"
-  | "verifier_not_configured";
+  | "verifier_not_configured"
+  | "key_exists"
+  | "unsupported_media_type"
+  | "request_timeout";
 
 /** K1: every non-2xx attest body. `verdict` only when `config.debug` is on. */
 export interface AttestErrorBody {

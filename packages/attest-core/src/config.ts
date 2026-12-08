@@ -1,4 +1,22 @@
-import type { AttestServerConfig } from "./types.js";
+import { attestServerConfigSchema } from "./schemas.js";
+import type { AttestServerConfig, ResolvedAttestServerConfig } from "./types.js";
+
+/**
+ * K12: parse and default the server config. Throws TypeError at construction
+ * so a bad config never reaches a request.
+ */
+export function resolveServerConfig(
+  input: AttestServerConfig,
+): ResolvedAttestServerConfig {
+  const parsed = attestServerConfigSchema.safeParse(input);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+      .join("; ");
+    throw new TypeError(`attest: invalid config: ${issues}`);
+  }
+  return parsed.data;
+}
 
 export type ProdGuardrailResult =
   | { ok: true }
@@ -19,7 +37,7 @@ export function isDevEnvironment(nodeEnv: string | undefined): boolean {
 
 export function validateProdGuardrails(
   env: GuardrailEnv,
-  config: AttestServerConfig,
+  config: ResolvedAttestServerConfig,
 ): ProdGuardrailResult {
   const nodeEnv = JSON.stringify(env.NODE_ENV ?? null);
   if (config.mode === "mock" && env.ATTEST_ALLOW_MOCK !== "1") {
@@ -34,13 +52,11 @@ export function validateProdGuardrails(
   const offending =
     config.mode === "mock"
       ? "mode=mock"
-      : config.allowDevelopmentEnvironment
-        ? "allowDevelopmentEnvironment=true"
-        : config.apple?.allowDevelopmentEnvironment
-          ? "apple.allowDevelopmentEnvironment=true"
-          : config.debug
-            ? "debug=true"
-            : undefined;
+      : config.apple?.allowDevelopmentEnvironment
+        ? "apple.allowDevelopmentEnvironment=true"
+        : config.debug
+          ? "debug=true"
+          : undefined;
   if (offending) {
     return {
       ok: false,
@@ -52,7 +68,7 @@ export function validateProdGuardrails(
 
 export function assertProdGuardrails(
   env: GuardrailEnv,
-  config: AttestServerConfig,
+  config: ResolvedAttestServerConfig,
 ): void {
   const result = validateProdGuardrails(env, config);
   if (!result.ok) {

@@ -67,7 +67,7 @@ export function createAttestRouter(
     });
   });
 
-  router.post("/attest", async (req, res) => {
+  router.post("/attest", express.json({ limit: "64kb" }), async (req, res) => {
     if (!options.appleHooks) {
       res.status(501).json({ error: "ios_attest_not_configured" });
       return;
@@ -101,18 +101,60 @@ export function createAttestRouter(
 
 export interface AttestOptions {
   policy: PolicyConfig;
+  /** Max request body bytes captured for hashing. Default 102_400. */
+  bodyLimitBytes?: number;
 }
 
-export function rawBodyCapture(): RequestHandler {
+const DEFAULT_BODY_LIMIT_BYTES = 102_400;
+
+export function rawBodyCapture(options?: { limitBytes?: number }): RequestHandler {
+  const limit = options?.limitBytes ?? DEFAULT_BODY_LIMIT_BYTES;
   return (req, res, next) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
-      const buf = Buffer.concat(chunks);
-      (req as AttestRequest).attestRawBody = new Uint8Array(buf);
+    // Body already consumed by an upstream parser: leave attestRawBody unset so
+    // attestMiddleware denies with HASH_MISMATCH instead of hanging.
+    if (req.readableEnded) {
       next();
-    });
-    req.on("error", next);
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    const cleanup = () => {
+      req.off("data", onData);
+      req.off("end", onEnd);
+      req.off("error", onError);
+    };
+    const onData = (chunk: Buffer) => {
+      if (done) return;
+      size += chunk.length;
+      if (size > limit) {
+        done = true;
+        cleanup();
+        chunks.length = 0;
+        req.pause();
+        res.setHeader("Connection", "close");
+        res.once("finish", () => req.destroy());
+        res.status(413).json({ error: "payload_too_large" });
+        return;
+      }
+      chunks.push(chunk);
+    };
+    const onEnd = () => {
+      if (done) return;
+      done = true;
+      cleanup();
+      (req as AttestRequest).attestRawBody = new Uint8Array(Buffer.concat(chunks));
+      next();
+    };
+    const onError = (err: Error) => {
+      if (done) return;
+      done = true;
+      cleanup();
+      next(err);
+    };
+    req.on("data", onData);
+    req.on("end", onEnd);
+    req.on("error", onError);
   };
 }
 
@@ -196,5 +238,8 @@ export function attest(
   deps: CreateAttestRouterOptions,
   options: AttestOptions,
 ): RequestHandler[] {
-  return [rawBodyCapture(), attestMiddleware(deps, options)];
+  return [
+    rawBodyCapture({ limitBytes: options.bodyLimitBytes }),
+    attestMiddleware(deps, options),
+  ];
 }

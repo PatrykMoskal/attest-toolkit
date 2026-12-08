@@ -32,7 +32,6 @@ export const policyConfigSchema = z
       .object({
         app: appLevelSchema.optional(),
         device: z.array(deviceLevelSchema).optional(),
-        trusted: z.boolean().optional(),
       })
       .strict(),
     onUnverified: policyActionSchema,

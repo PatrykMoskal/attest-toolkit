@@ -1,6 +1,7 @@
 import {
   computeClientHash,
   encodeClientHashBase64,
+  REASON_CLASS,
   type ReasonCode,
   type Verdict,
 } from "attest-core";
@@ -21,6 +22,9 @@ export interface PlayIntegrityPayload {
   };
   accountDetails?: {
     appLicensingVerdict?: string;
+  };
+  environmentDetails?: {
+    appAccessRiskVerdict?: { appsDetected?: string[] };
   };
 }
 
@@ -61,6 +65,17 @@ function mapApp(appVerdict?: string): Verdict["app"] {
   return "unknown";
 }
 
+function mapRisk(appsDetected?: string[]): Verdict["risk"] {
+  const apps = appsDetected ?? [];
+  if (apps.includes("UNKNOWN_CONTROLLING") || apps.includes("KNOWN_CONTROLLING")) {
+    return "high";
+  }
+  if (apps.includes("UNKNOWN_CAPTURING") || apps.includes("KNOWN_CAPTURING")) {
+    return "medium";
+  }
+  return "low";
+}
+
 export async function verifyAndroidToken(
   hooks: GoogleDecodeHooks,
   config: GoogleVerifierConfig,
@@ -94,39 +109,48 @@ export async function verifyAndroidToken(
     };
   }
 
+  // K4: trusted = the proof is valid and bound to this request and app.
+  // Device and app levels never change it; they are soft reasons (K5).
   const reasons: ReasonCode[] = [];
+  let bound = true;
   const requestHash = payload.requestDetails?.requestHash;
   if (requestHash !== expectedRequestHash) {
     reasons.push("HASH_MISMATCH");
+    bound = false;
   }
 
-  if (
+  const packageMismatch =
     payload.appIntegrity?.packageName !== config.packageName ||
-    payload.requestDetails?.requestPackageName !== config.packageName
-  ) {
+    payload.requestDetails?.requestPackageName !== config.packageName;
+  const app = mapApp(payload.appIntegrity?.appRecognitionVerdict);
+  if (packageMismatch || app === "unrecognized") {
     reasons.push("APP_UNRECOGNIZED");
+  }
+  if (packageMismatch) {
+    bound = false;
   }
 
   const device = mapDevice(payload.deviceIntegrity?.deviceRecognitionVerdict);
-  if (device === "none" || device === "basic") {
+  if (device === "none") {
     reasons.push("DEVICE_INTEGRITY_LOW");
   }
 
-  const app = mapApp(payload.appIntegrity?.appRecognitionVerdict);
-  const trusted = reasons.length === 0;
-
+  const trusted = bound;
   const verdict: Verdict = {
     trusted,
     platform: "android",
     app,
     device,
-    risk: trusted ? "low" : reasons.includes("HASH_MISMATCH") ? "high" : "medium",
+    risk: trusted
+      ? mapRisk(payload.environmentDetails?.appAccessRiskVerdict?.appsDetected)
+      : "high",
     reasons,
     raw: payload,
   };
 
   if (!trusted) {
-    const reason = reasons[0] ?? "SIGNATURE_INVALID";
+    const reason =
+      reasons.find((r) => REASON_CLASS[r] === "hard") ?? "APP_UNRECOGNIZED";
     return { ok: false, reason, verdict };
   }
 

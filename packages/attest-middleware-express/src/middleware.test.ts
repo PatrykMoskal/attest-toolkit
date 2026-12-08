@@ -75,8 +75,8 @@ describe("attest middleware", () => {
     const res = await request(app)
       .post("/attest")
       .send({ ...iosAttestBody, nonce });
-    expect(res.status).toBe(401);
-    expect(res.body.reason).toBe("NONCE_REUSED");
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["NONCE_REUSED"] });
   });
 
   it("returns NONCE_EXPIRED on POST /attest when nonce expired", async () => {
@@ -89,8 +89,8 @@ describe("attest middleware", () => {
     const res = await request(app)
       .post("/attest")
       .send({ ...iosAttestBody, nonce });
-    expect(res.status).toBe(401);
-    expect(res.body.reason).toBe("NONCE_EXPIRED");
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["NONCE_EXPIRED"] });
   });
 
   it("issues challenge nonce", async () => {
@@ -180,8 +180,7 @@ describe("attest middleware", () => {
       .send({ amount: 1 });
     expect(handlerHit).toBe(false);
     expect(res.status).toBe(403);
-    expect(res.body.verdict.trusted).toBe(false);
-    expect(res.body.reasons).toContain("HASH_MISMATCH");
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["HASH_MISMATCH"] });
   });
 
   it("rejects invalid mock verdict header", async () => {
@@ -215,9 +214,7 @@ describe("attest middleware", () => {
       .set("X-Attest-Mock-Verdict", "not-json")
       .send("{}");
     expect(res.status).toBe(403);
-    expect(res.body.verdict.trusted).toBe(false);
-    expect(res.body.reasons.length).toBeGreaterThan(0);
-    expect(res.body.reasons).toContain("SIGNATURE_INVALID");
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["SIGNATURE_INVALID"] });
   });
 
   it("rejects reused nonce", async () => {

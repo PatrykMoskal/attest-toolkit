@@ -5,6 +5,7 @@ import type {
   RequestHandler,
   Response,
 } from "express";
+import { sendAttestError } from "./responses.js";
 
 export type AttestErrorContext = { stage: string };
 
@@ -54,6 +55,14 @@ function safeOnError(
   }
 }
 
+function bodyParserErrorType(err: unknown): string | undefined {
+  if (err !== null && typeof err === "object" && "type" in err) {
+    const type = (err as { type?: unknown }).type;
+    return typeof type === "string" ? type : undefined;
+  }
+  return undefined;
+}
+
 export function wrapAsync(
   stage: string,
   fn: (req: Request, res: Response, next: NextFunction) => Promise<void>,
@@ -67,16 +76,26 @@ export function createAttestErrorHandler(options?: {
   onError?: OnAttestError;
 }): ErrorRequestHandler {
   return (err, req, res, next) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    // body-parser errors from the router's own express.json() (K1 envelope).
+    const parserType = bodyParserErrorType(err);
+    if (parserType === "entity.parse.failed") {
+      sendAttestError(res, 400, "invalid_request");
+      return;
+    }
+    if (parserType === "entity.too.large") {
+      sendAttestError(res, 413, "payload_too_large");
+      return;
+    }
     const stage = readAttestStage(err);
     if (!stage) {
       next(err);
       return;
     }
-    if (res.headersSent) {
-      next(err);
-      return;
-    }
     safeOnError(options?.onError, err, { stage });
-    res.status(503).json({ error: "attest_unavailable", reasons: [] });
+    sendAttestError(res, 503, "attest_unavailable");
   };
 }

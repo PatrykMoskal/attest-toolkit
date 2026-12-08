@@ -1,0 +1,320 @@
+import {
+  require,
+  type AttestServerConfig,
+  type PolicyInput,
+  type ReasonCode,
+  type Verdict,
+} from "attest-core";
+import { MemoryAttestStore } from "attest-store-memory";
+import express from "express";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { attest, createAttestRouter } from "./middleware.js";
+import type { AttestMiddlewareDeps } from "./types.js";
+
+// K1 contract: every non-2xx attest response is exactly { error, reasons }.
+
+beforeEach(() => vi.stubEnv("ATTEST_ALLOW_MOCK", "1"));
+afterEach(() => vi.unstubAllEnvs());
+
+const mockConfig: AttestServerConfig = {
+  mode: "mock",
+  nonceTtlSec: 300,
+  allowDevelopmentEnvironment: true,
+};
+const realConfig: AttestServerConfig = {
+  mode: "real",
+  nonceTtlSec: 300,
+  allowDevelopmentEnvironment: true,
+  apple: { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: true },
+};
+
+const goodVerdict: Verdict = {
+  trusted: true,
+  platform: "ios",
+  app: "genuine",
+  device: "strong",
+  risk: "low",
+  reasons: [],
+  raw: { secret: "platform payload" },
+};
+const lowIntegrity: Verdict = {
+  ...goodVerdict,
+  trusted: false,
+  device: "basic",
+  reasons: ["DEVICE_INTEGRITY_LOW"],
+};
+
+const attestBody = { keyId: "kid", attestation: "dGVzdA==", nonce: "n-1" };
+const denyPolicy = require({ app: "genuine" }).onUnverified("deny").onFail("deny");
+const stepUpPolicy = require({ app: "genuine" }).onUnverified("deny").onFail("step-up");
+
+type Built = { app: express.Express; handler: ReturnType<typeof vi.fn>; store: MemoryAttestStore };
+
+function build(
+  options: {
+    config?: AttestServerConfig;
+    policy?: PolicyInput;
+    deps?: Partial<AttestMiddlewareDeps> & Record<string, unknown>;
+    before?: express.RequestHandler;
+    bodyLimitBytes?: number;
+  } = {},
+): Built {
+  const store = new MemoryAttestStore();
+  const deps = { store, config: options.config ?? mockConfig, ...options.deps };
+  const handler = vi.fn((_req: express.Request, res: express.Response) => {
+    res.json({ ok: true });
+  });
+  const app = express();
+  if (options.before) app.use(options.before);
+  app.use(createAttestRouter(deps));
+  app.post(
+    "/transfer",
+    ...attest(deps, {
+      policy: options.policy ?? denyPolicy,
+      bodyLimitBytes: options.bodyLimitBytes,
+    }),
+    handler,
+  );
+  return { app, handler, store };
+}
+
+async function protectedMock(b: Built, verdict: Verdict, body = "{}") {
+  await b.store.putNonce("n-1", 300);
+  return request(b.app)
+    .post("/transfer")
+    .set("Content-Type", "application/json")
+    .set("X-Attest-Platform", "ios")
+    .set("X-Attest-Nonce", "n-1")
+    .set("X-Attest-Mock-Verdict", JSON.stringify(verdict))
+    .send(body);
+}
+
+async function protectedKeyUnknown(policy: PolicyInput) {
+  const b = build({
+    config: realConfig,
+    policy,
+    deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } },
+  });
+  await b.store.putNonce("n-1", 300);
+  const res = await request(b.app)
+    .post("/transfer")
+    .set("X-Attest-Platform", "ios")
+    .set("X-Attest-Nonce", "n-1")
+    .set("X-Attest-Key-Id", "no-such-key")
+    .set("X-Attest-Assertion", "dGVzdA==")
+    .send("{}");
+  return { b, res };
+}
+
+const throwingStore = () => {
+  const store = new MemoryAttestStore();
+  store.putNonce = () => Promise.reject(new Error("redis down"));
+  store.consumeNonce = () => Promise.reject(new Error("redis down"));
+  return store;
+};
+
+type Row = {
+  name: string;
+  run: () => Promise<{ res: request.Response; b?: Built }>;
+  status: number;
+  error: string;
+  reasons: ReasonCode[];
+};
+
+const rows: Row[] = [
+  {
+    name: "challenge rate-limited",
+    run: async () => {
+      const b = build({ deps: { rateLimit: { check: async () => false } } });
+      return { res: await request(b.app).get("/attest/challenge") };
+    },
+    status: 429,
+    error: "rate_limited",
+    reasons: [],
+  },
+  {
+    name: "challenge store throws",
+    run: async () => {
+      const b = build({ deps: { store: throwingStore() } });
+      return { res: await request(b.app).get("/attest/challenge") };
+    },
+    status: 503,
+    error: "attest_unavailable",
+    reasons: [],
+  },
+  {
+    name: "POST /attest without appleHooks",
+    run: async () => ({
+      res: await request(build().app).post("/attest").send(attestBody),
+    }),
+    status: 501,
+    error: "verifier_not_configured",
+    reasons: [],
+  },
+  {
+    name: "POST /attest invalid JSON",
+    run: async () => ({
+      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .send("{"),
+    }),
+    status: 400,
+    error: "invalid_request",
+    reasons: [],
+  },
+  {
+    name: "POST /attest schema failure",
+    run: async () => ({
+      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+        .post("/attest")
+        .send({ keyId: 1 }),
+    }),
+    status: 400,
+    error: "invalid_request",
+    reasons: [],
+  },
+  {
+    name: "POST /attest JSON over 64 kb",
+    run: async () => ({
+      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .send(JSON.stringify({ ...attestBody, nonce: "y".repeat(70_000) })),
+    }),
+    status: 413,
+    error: "payload_too_large",
+    reasons: [],
+  },
+  {
+    name: "POST /attest unknown nonce",
+    run: async () => ({
+      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+        .post("/attest")
+        .send(attestBody),
+    }),
+    status: 403,
+    error: "attest_denied",
+    reasons: ["NONCE_UNKNOWN"],
+  },
+  {
+    name: "POST /attest Apple verification fails",
+    run: async () => {
+      const b = build({
+        deps: {
+          appleHooks: {
+            verifyAttestation: vi.fn().mockRejectedValue(new Error("bad cbor")),
+            verifyAssertion: vi.fn(),
+          },
+        },
+      });
+      await b.store.putNonce("n-1", 300);
+      return { res: await request(b.app).post("/attest").send(attestBody) };
+    },
+    status: 403,
+    error: "attest_denied",
+    reasons: ["SIGNATURE_INVALID"],
+  },
+  {
+    name: "protected deny",
+    run: async () => {
+      const b = build();
+      return { b, res: await protectedMock(b, lowIntegrity) };
+    },
+    status: 403,
+    error: "attest_denied",
+    reasons: ["DEVICE_INTEGRITY_LOW"],
+  },
+  {
+    name: "protected step-up",
+    run: async () => {
+      const b = build({ policy: stepUpPolicy });
+      return { b, res: await protectedMock(b, lowIntegrity) };
+    },
+    status: 428,
+    error: "attest_step_up",
+    reasons: ["DEVICE_INTEGRITY_LOW"],
+  },
+  {
+    name: "protected KEY_UNKNOWN",
+    run: () => protectedKeyUnknown(denyPolicy),
+    status: 401,
+    error: "attest_key_unknown",
+    reasons: ["KEY_UNKNOWN"],
+  },
+  {
+    name: "protected body over limit",
+    run: async () => {
+      const b = build({ bodyLimitBytes: 10 });
+      return { b, res: await protectedMock(b, goodVerdict, JSON.stringify({ a: "x".repeat(100) })) };
+    },
+    status: 413,
+    error: "payload_too_large",
+    reasons: [],
+  },
+  {
+    name: "protected body consumed upstream",
+    run: async () => {
+      const b = build({ before: express.json() });
+      return { b, res: await protectedMock(b, goodVerdict, JSON.stringify({ a: 1 })) };
+    },
+    status: 403,
+    error: "attest_denied",
+    reasons: ["HASH_MISMATCH"],
+  },
+  {
+    name: "protected store throws",
+    run: async () => {
+      const b = build({ deps: { store: throwingStore() } });
+      const res = await request(b.app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Nonce", "n-1")
+        .set("X-Attest-Mock-Verdict", JSON.stringify(goodVerdict))
+        .send("{}");
+      return { b, res };
+    },
+    status: 503,
+    error: "attest_unavailable",
+    reasons: [],
+  },
+];
+
+describe("S12 — error envelope contract (K1)", () => {
+  it.each(rows.map((r) => [r.name, r] as const))("%s", async (_name, row) => {
+    const { res, b } = await row.run();
+    expect(res.status).toBe(row.status);
+    expect(res.headers["content-type"]).toMatch(/application\/json/);
+    expect(res.body).toEqual({ error: row.error, reasons: row.reasons });
+    if (b) expect(b.handler).not.toHaveBeenCalled();
+  });
+
+  it("challenge sets Cache-Control: no-store", async () => {
+    const res = await request(build().app).get("/attest/challenge");
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("KEY_UNKNOWN gives 401 even with onFail('step-up')", async () => {
+    const { res, b } = await protectedKeyUnknown(stepUpPolicy);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: "attest_key_unknown", reasons: ["KEY_UNKNOWN"] });
+    expect(b.handler).not.toHaveBeenCalled();
+  });
+
+  it("debug: true adds the verdict to deny bodies", async () => {
+    const b = build({ config: { ...mockConfig, debug: true } });
+    const res = await protectedMock(b, lowIntegrity);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("attest_denied");
+    expect(res.body.verdict.reasons).toEqual(["DEVICE_INTEGRITY_LOW"]);
+  });
+
+  it("allow still reaches the handler", async () => {
+    const b = build();
+    const res = await protectedMock(b, goodVerdict);
+    expect(res.status).toBe(200);
+    expect(b.handler).toHaveBeenCalledTimes(1);
+  });
+});

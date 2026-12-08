@@ -45,7 +45,6 @@ app.post(
     res.json({
       status: "ok",
       policyAction: ar.attest?.policyAction,
-      verdict: ar.attest?.verdict,
     });
   },
 );

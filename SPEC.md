@@ -167,8 +167,24 @@ clientHash = SHA-256( UTF8(METHOD) || 0x0A || UTF8(PATH) || 0x0A || UTF8(NONCE) 
 ### 7.4 Server endpoints (provided by the middleware package)
 
 - `GET /attest/challenge` returns `{ nonce, expiresAt }`. The nonce has a TTL of 5 minutes and is single use.
-- `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only) and returns `204`. On failure it returns `401` with a reason code.
-- Protected routes are `app.post("/transfer", attest({ policy }), handler)`. The verdict is available at `req.attest`.
+- `GET /attest/challenge` sends `Cache-Control: no-store`.
+- `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only) and returns `204`.
+- Protected routes are `app.post("/transfer", ...attest(deps, { policy }), handler)`. The verdict is available at `req.attest`.
+
+Every non-2xx body is `{ error, reasons }`. `verdict` appears only when `debug: true`, which production rejects.
+
+| Condition | Status | `error` | `reasons` |
+|---|---|---|---|
+| Challenge rate limit exceeded | 429 | `rate_limited` | `[]` |
+| Store or dependency failure | 503 | `attest_unavailable` | `[]` |
+| `POST /attest` with no iOS verifier configured | 501 | `verifier_not_configured` | `[]` |
+| Invalid JSON or invalid request body | 400 | `invalid_request` | `[]` |
+| Body over the limit | 413 | `payload_too_large` | `[]` |
+| `POST /attest` nonce or attestation rejected | 403 | `attest_denied` | the reason code |
+| Policy result `deny` | 403 | `attest_denied` | `verdict.reasons` |
+| Policy result `step-up` | 428 | `attest_step_up` | `verdict.reasons` |
+| `reasons` contains `KEY_UNKNOWN` (any policy) | 401 | `attest_key_unknown` | `["KEY_UNKNOWN"]` |
+| Request body consumed before `attest()` | 403 | `attest_denied` | `["HASH_MISMATCH"]` |
 
 ### 7.5 Verdict (public API, versioned, changes only in a major release)
 

@@ -12,6 +12,12 @@ export {
   type AttestErrorContext,
   type OnAttestError,
 } from "./async-errors.js";
+export {
+  rejectionFor,
+  sendAttestError,
+  type AttestErrorBody,
+  type AttestErrorCode,
+} from "./responses.js";
 export { verifyAttestedRequest, applyPolicy } from "./verify.js";
 export type { AttestRequest } from "./types.js";
 export { InMemoryRateLimiter } from "./rate-limit.js";

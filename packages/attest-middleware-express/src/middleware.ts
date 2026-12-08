@@ -9,8 +9,7 @@ import {
   type PolicyInput,
   type ReasonCode,
 } from "attest-core";
-import { verifyIosAttestation, type AppleVerifyHooks } from "attest-apple";
-import type { GoogleDecodeHooks, GoogleVerifierConfig } from "attest-google";
+import { verifyIosAttestation } from "attest-apple";
 import type {
   NextFunction,
   Request,
@@ -21,9 +20,8 @@ import type {
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
-import { appleVerifierConfig } from "./apple-config.js";
 import { createAttestErrorHandler, wrapAsync } from "./async-errors.js";
-import { runGuardrails } from "./guardrails.js";
+import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
 import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
 
@@ -37,16 +35,12 @@ function nonceConsumeReason(
       : "NONCE_EXPIRED";
 }
 
-export interface CreateAttestRouterOptions extends AttestMiddlewareDeps {
-  appleHooks?: AppleVerifyHooks;
-  googleHooks?: GoogleDecodeHooks;
-  googleConfig?: GoogleVerifierConfig;
-}
+export type CreateAttestRouterOptions = AttestMiddlewareDeps;
 
 export function createAttestRouter(
   options: CreateAttestRouterOptions,
 ): Router {
-  runGuardrails(options.config);
+  const setup = resolveAttestSetup(options);
   const router = express.Router();
   const rateLimit =
     options.rateLimit ??
@@ -66,7 +60,7 @@ export function createAttestRouter(
         return;
       }
       const nonce = generateNonce();
-      const ttl = options.config.nonceTtlSec;
+      const ttl = setup.config.nonceTtlSec;
       await options.store.putNonce(nonce, ttl);
       res.setHeader("Cache-Control", "no-store");
       res.json({
@@ -80,7 +74,8 @@ export function createAttestRouter(
     "/attest",
     express.json({ limit: "64kb" }),
     wrapAsync("register", async (req, res) => {
-      if (!options.appleHooks) {
+      const apple = setup.apple;
+      if (!apple) {
         sendAttestError(res, 501, "verifier_not_configured");
         return;
       }
@@ -96,8 +91,8 @@ export function createAttestRouter(
         return;
       }
       const result = await verifyIosAttestation(
-        options.appleHooks,
-        appleVerifierConfig(options.config),
+        apple.hooks,
+        apple.config,
         { attestationB64: attestation, challenge: nonce, keyId },
       );
       if (!result.ok) {
@@ -118,9 +113,9 @@ export interface AttestOptions {
   /** A builder (`.build()` optional) or a plain PolicyConfig. Validated at construction. */
   policy: PolicyInput;
   /**
-   * Max request body bytes captured for hashing. Default 102_400.
-   * Applied by `attest()` only (it configures `rawBodyCapture`); it has no
-   * effect on `attestMiddleware()` used on its own.
+   * Max request body bytes captured for hashing; overrides
+   * `config.bodyLimitBytes` for this route. Applied by `attest()` only (it
+   * configures `rawBodyCapture`); no effect on `attestMiddleware()` alone.
    */
   bodyLimitBytes?: number;
 }
@@ -184,10 +179,17 @@ export function rawBodyCapture(options?: { limitBytes?: number }): RequestHandle
 }
 
 export function attestMiddleware(
-  deps: CreateAttestRouterOptions,
+  deps: AttestMiddlewareDeps,
   options: AttestOptions,
 ): RequestHandler {
-  runGuardrails(deps.config);
+  return verifyHandler(resolveAttestSetup(deps), deps, options);
+}
+
+function verifyHandler(
+  setup: AttestSetup,
+  deps: AttestMiddlewareDeps,
+  options: AttestOptions,
+): RequestHandler {
   const policy = resolvePolicy(options.policy);
   const onFailure = createAttestErrorHandler({ onError: deps.onError });
   const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {
@@ -207,7 +209,7 @@ export function attestMiddleware(
         403,
         "attest_denied",
         verdict.reasons,
-        deps.config.debug ? verdict : undefined,
+        setup.config.debug ? verdict : undefined,
       );
       return;
     }
@@ -215,13 +217,7 @@ export function attestMiddleware(
     const bodyBytes = ar.attestRawBody;
 
     const { verdict } = await verifyAttestedRequest(
-      {
-        store: deps.store,
-        config: deps.config,
-        appleHooks: deps.appleHooks,
-        googleHooks: deps.googleHooks,
-        googleConfig: deps.googleConfig,
-      },
+      { ...setup, store: deps.store },
       {
         method: req.method,
         path,
@@ -244,7 +240,7 @@ export function attestMiddleware(
       rejection.status,
       rejection.error,
       verdict.reasons,
-      deps.config.debug ? verdict : undefined,
+      setup.config.debug ? verdict : undefined,
     );
   });
   // Handle verify-stage failures here so attest() stays a plain RequestHandler[]
@@ -259,8 +255,11 @@ export function attest(
   deps: CreateAttestRouterOptions,
   options: AttestOptions,
 ): RequestHandler[] {
+  const setup = resolveAttestSetup(deps);
   return [
-    rawBodyCapture({ limitBytes: options.bodyLimitBytes }),
-    attestMiddleware(deps, options),
+    rawBodyCapture({
+      limitBytes: options.bodyLimitBytes ?? setup.config.bodyLimitBytes,
+    }),
+    verifyHandler(setup, deps, options),
   ];
 }

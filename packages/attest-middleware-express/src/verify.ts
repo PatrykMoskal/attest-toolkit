@@ -10,15 +10,11 @@ import {
 } from "attest-core";
 import {
   verifyIosAssertion,
-  type AppleVerifyHooks,
 } from "attest-apple";
 import {
   verifyAndroidToken,
-  type GoogleDecodeHooks,
-  type GoogleVerifierConfig,
 } from "attest-google";
-import type { AttestServerConfig } from "attest-core";
-import { appleVerifierConfig } from "./apple-config.js";
+import type { AttestSetup } from "./setup.js";
 
 export interface VerifyRequestInput {
   method: string;
@@ -39,13 +35,8 @@ function header(
 }
 
 export async function verifyAttestedRequest(
-  deps: {
-    store: AttestStore;
-    config: AttestServerConfig;
-    appleHooks?: AppleVerifyHooks;
-    googleHooks?: GoogleDecodeHooks;
-    googleConfig?: GoogleVerifierConfig;
-  },
+  deps: AttestSetup & { store: AttestStore },
+
   input: VerifyRequestInput,
 ): Promise<{ verdict: Verdict; consumeError?: ReasonCode }> {
   const platform = header(input.headers, ATTEST_HEADERS.platform);
@@ -82,7 +73,7 @@ export async function verifyAttestedRequest(
     }
   }
 
-  if (platform === "ios" && deps.appleHooks) {
+  if (platform === "ios" && deps.apple) {
     const keyId = header(input.headers, ATTEST_HEADERS.keyId);
     const assertion = header(input.headers, ATTEST_HEADERS.assertion);
     if (!keyId || !assertion) {
@@ -92,8 +83,7 @@ export async function verifyAttestedRequest(
     if (!key) {
       return { verdict: failVerdict("ios", "KEY_UNKNOWN") };
     }
-    const appleConfig = appleVerifierConfig(deps.config);
-    const result = await verifyIosAssertion(deps.appleHooks, appleConfig, {
+    const result = await verifyIosAssertion(deps.apple.hooks, deps.apple.config, {
       assertionB64: assertion,
       publicKey: key.publicKey,
       keyId,
@@ -125,14 +115,14 @@ export async function verifyAttestedRequest(
     };
   }
 
-  if (platform === "android" && deps.googleHooks && deps.googleConfig) {
+  if (platform === "android" && deps.google) {
     const token = header(input.headers, ATTEST_HEADERS.token);
     if (!token) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
     const result = await verifyAndroidToken(
-      deps.googleHooks,
-      deps.googleConfig,
+      deps.google.hooks,
+      deps.google.config,
       {
         token,
         method: input.method,

@@ -45,7 +45,7 @@ function attestRouterApp(store: MemoryAttestStore) {
       config: {
         mode: "mock",
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
       appleHooks: stubAppleHooks,
     }),
@@ -102,7 +102,7 @@ describe("attest middleware", () => {
         config: {
           mode: "mock",
           nonceTtlSec: 300,
-          allowDevelopmentEnvironment: true,
+          apple: { appIds: ["TEAM.com.example"] },
         },
       }),
     );
@@ -118,7 +118,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -151,7 +151,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -190,7 +190,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -224,7 +224,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     };
     const app = express();
@@ -259,7 +259,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     });
     const policy = require({ app: "genuine" })
@@ -359,13 +359,15 @@ describe("attest middleware", () => {
   });
 
   describe("no usable proof never does better than no header", () => {
+    // Only an Android verifier: real mode can start, iOS has no verifier.
     const realDeps = (store: MemoryAttestStore) => ({
       store,
       config: {
         mode: "real" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: false,
+        google: { packageName: "com.example", cloudProjectNumber: "1" },
       },
+      googleHooks: { decodeToken: vi.fn() },
     });
     const lenientPolicy = require({ app: "genuine" })
       .onUnverified("deny")
@@ -436,7 +438,7 @@ describe("attest middleware", () => {
     const baseConfig = {
       mode: "mock" as const,
       nonceTtlSec: 300,
-      allowDevelopmentEnvironment: true,
+      apple: { appIds: ["TEAM.com.example"] },
     };
 
     class ThrowingStore implements AttestStore {
@@ -607,7 +609,6 @@ describe("attest middleware", () => {
     const realConfig = {
       mode: "real" as const,
       nonceTtlSec: 300,
-      allowDevelopmentEnvironment: true,
       apple: { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: true },
     };
 
@@ -733,7 +734,7 @@ describe("attest middleware", () => {
       config: {
         mode: "mock" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
     });
 

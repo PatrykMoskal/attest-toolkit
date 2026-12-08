@@ -20,12 +20,11 @@ afterEach(() => vi.unstubAllEnvs());
 const mockConfig: AttestServerConfig = {
   mode: "mock",
   nonceTtlSec: 300,
-  allowDevelopmentEnvironment: true,
+  apple: { appIds: ["TEAM.com.example"] },
 };
 const realConfig: AttestServerConfig = {
   mode: "real",
   nonceTtlSec: 300,
-  allowDevelopmentEnvironment: true,
   apple: { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: true },
 };
 

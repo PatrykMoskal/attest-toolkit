@@ -1,19 +1,21 @@
 import { require, type AttestServerConfig } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
+import express from "express";
+import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attest, attestMiddleware, createAttestRouter } from "./middleware.js";
 
 const policy = require({ app: "genuine" }).onUnverified("deny").onFail("deny");
 
-const real: AttestServerConfig = {
-  mode: "real",
-  nonceTtlSec: 300,
-  allowDevelopmentEnvironment: false,
-};
-const mock: AttestServerConfig = { ...real, mode: "mock" };
+const apple = { appIds: ["T.com.b"] };
+const appleHooks = { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() };
+const googleHooks = { decodeToken: vi.fn() };
 
-function deps(config: AttestServerConfig) {
-  return { store: new MemoryAttestStore(), config };
+const real: AttestServerConfig = { mode: "real", apple };
+const mock: AttestServerConfig = { mode: "mock", apple };
+
+function deps(config: AttestServerConfig, extra: Record<string, unknown> = { appleHooks }) {
+  return { store: new MemoryAttestStore(), config, ...extra };
 }
 
 describe("S9 — guardrails on every entry point", () => {
@@ -29,7 +31,7 @@ describe("S9 — guardrails on every entry point", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(() =>
       createAttestRouter(
-        deps({ ...real, apple: { appIds: ["T.b"], allowDevelopmentEnvironment: true } }),
+        deps({ mode: "real", apple: { ...apple, allowDevelopmentEnvironment: true } }),
       ),
     ).toThrow(/apple\.allowDevelopmentEnvironment/);
   });
@@ -67,6 +69,79 @@ describe("S9 — guardrails on every entry point", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(() => createAttestRouter(deps(real))).not.toThrow();
     expect(() => attest(deps(real), { policy })).not.toThrow();
+  });
+});
+
+describe("S10 — config and verifiers at startup", () => {
+  it.each([
+    ["createAttestRouter", (d: ReturnType<typeof deps>) => createAttestRouter(d)],
+    ["attest()", (d: ReturnType<typeof deps>) => attest(d, { policy })],
+    ["attestMiddleware()", (d: ReturnType<typeof deps>) => attestMiddleware(d, { policy })],
+  ])("%s: real mode without any verifier throws", (_name, build) => {
+    expect(() => build(deps(real, {}))).toThrow(/needs at least one platform verifier/);
+  });
+
+  it("real mode with only an Android verifier starts", () => {
+    const config: AttestServerConfig = {
+      mode: "real",
+      google: { packageName: "com.b", cloudProjectNumber: "123" },
+    };
+    expect(() => createAttestRouter(deps(config, { googleHooks }))).not.toThrow();
+  });
+
+  it("appleHooks without config.apple throws", () => {
+    expect(() =>
+      createAttestRouter(
+        deps({ mode: "real", google: { packageName: "com.b", cloudProjectNumber: "1" } }, {
+          appleHooks,
+          googleHooks,
+        }),
+      ),
+    ).toThrow(/appleHooks needs config\.apple/);
+  });
+
+  it("googleHooks without config.google throws", () => {
+    expect(() => createAttestRouter(deps(real, { appleHooks, googleHooks }))).toThrow(
+      /googleHooks needs config\.google/,
+    );
+  });
+
+  it("a phase-1 config with top-level allowDevelopmentEnvironment throws naming it", () => {
+    expect(() =>
+      createAttestRouter(deps({ ...real, allowDevelopmentEnvironment: true } as never)),
+    ).toThrow(/attest: invalid config.*allowDevelopmentEnvironment/);
+  });
+
+  it("googleConfig in deps is rejected", () => {
+    expect(() =>
+      createAttestRouter(
+        deps(real, { appleHooks, googleConfig: { packageName: "a", cloudProjectNumber: "1" } }),
+      ),
+    ).toThrow(/googleConfig/);
+  });
+
+  it("an empty teamId throws", () => {
+    expect(() =>
+      createAttestRouter(deps({ mode: "real", apple: { teamId: "", bundleId: "com.b" } })),
+    ).toThrow(/teamId/);
+  });
+
+  describe("config.bodyLimitBytes", () => {
+    beforeEach(() => vi.stubEnv("ATTEST_ALLOW_MOCK", "1"));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("applies when attest() has no override", async () => {
+      const d = deps({ mode: "mock", apple, bodyLimitBytes: 10 });
+      const app = express();
+      app.post("/t", ...attest(d, { policy }), (_req, res) => {
+        res.json({ ok: true });
+      });
+      const res = await request(app)
+        .post("/t")
+        .set("X-Attest-Platform", "ios")
+        .send("x".repeat(100));
+      expect(res.status).toBe(413);
+    });
   });
 });
 

@@ -4,6 +4,7 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { attest } from "./middleware.js";
+import { resolveAttestSetup } from "./setup.js";
 import { verifyAttestedRequest } from "./verify.js";
 
 describe("verifyAttestedRequest", () => {
@@ -18,15 +19,18 @@ describe("verifyAttestedRequest", () => {
     const { verdict } = await verifyAttestedRequest(
       {
         store,
+        ...resolveAttestSetup({
+        store,
         config: {
           mode: "real",
           nonceTtlSec: 300,
-          allowDevelopmentEnvironment: true,
+          apple: { appIds: ["TEAM.com.example"] },
         },
         appleHooks: {
           verifyAttestation: vi.fn(),
           verifyAssertion: vi.fn().mockResolvedValue({ signCount: 1 }),
         },
+        }),
       },
       {
         method: "POST",
@@ -55,15 +59,18 @@ describe("verifyAttestedRequest", () => {
     const { verdict } = await verifyAttestedRequest(
       {
         store,
+        ...resolveAttestSetup({
+        store,
         config: {
           mode: "real",
           nonceTtlSec: 300,
-          allowDevelopmentEnvironment: true,
+          apple: { appIds: ["TEAM.com.example"] },
         },
         appleHooks: {
           verifyAttestation: vi.fn(),
           verifyAssertion: vi.fn().mockRejectedValue(new Error("bad")),
         },
+        }),
       },
       {
         method: "POST",
@@ -105,7 +112,7 @@ describe("verifyAttestedRequest", () => {
       config: {
         mode: "real" as const,
         nonceTtlSec: 300,
-        allowDevelopmentEnvironment: true,
+        apple: { appIds: ["TEAM.com.example"] },
       },
       appleHooks,
     };

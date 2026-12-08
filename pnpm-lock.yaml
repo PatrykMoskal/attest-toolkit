@@ -121,6 +121,9 @@ importers:
 
   examples/bank-server:
     dependencies:
+      attest-apple:
+        specifier: workspace:*
+        version: link:../../packages/attest-apple
       attest-core:
         specifier: workspace:*
         version: link:../../packages/attest-core

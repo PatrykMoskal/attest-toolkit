@@ -5,10 +5,42 @@ import {
 } from "attest-core";
 
 export interface AppleVerifierConfig {
+  /** Full app IDs, `TEAMID.bundle.id`, tried in order on an appId mismatch. */
   appIds: string[];
-  bundleIdentifier: string;
-  teamIdentifier: string;
   allowDevelopmentEnvironment: boolean;
+}
+
+/** node-app-attest's message when the rpIdHash belongs to another app ID. */
+const APP_ID_MISMATCH = "appId does not match";
+
+function splitAppId(appId: string): {
+  teamIdentifier: string;
+  bundleIdentifier: string;
+} {
+  const dot = appId.indexOf(".");
+  return {
+    teamIdentifier: appId.slice(0, dot),
+    bundleIdentifier: appId.slice(dot + 1),
+  };
+}
+
+/** Run `verify` for each app ID until one does not fail with an appId mismatch. */
+async function forEachAppId<T>(
+  appIds: readonly string[],
+  verify: (id: { teamIdentifier: string; bundleIdentifier: string }) => Promise<T>,
+): Promise<T> {
+  let lastError: unknown = new Error("no Apple app IDs configured");
+  for (const appId of appIds) {
+    try {
+      return await verify(splitAppId(appId));
+    } catch (err) {
+      lastError = err;
+      if (!(err instanceof Error && err.message === APP_ID_MISMATCH)) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
 }
 
 export interface AppleVerifyHooks {
@@ -49,14 +81,15 @@ export async function verifyIosAttestation(
   try {
     const attestation = b64ToBytes(input.attestationB64);
     const challenge = new TextEncoder().encode(input.challenge);
-    const result = await hooks.verifyAttestation({
-      attestation,
-      challenge,
-      keyId: input.keyId,
-      bundleIdentifier: config.bundleIdentifier,
-      teamIdentifier: config.teamIdentifier,
-      allowDevelopmentEnvironment: config.allowDevelopmentEnvironment,
-    });
+    const result = await forEachAppId(config.appIds, (id) =>
+      hooks.verifyAttestation({
+        attestation,
+        challenge,
+        keyId: input.keyId,
+        ...id,
+        allowDevelopmentEnvironment: config.allowDevelopmentEnvironment,
+      }),
+    );
     if (
       !config.allowDevelopmentEnvironment &&
       result.environment === "development"
@@ -101,13 +134,14 @@ export async function verifyIosAssertion(
   let signCount: number;
   try {
     const assertion = b64ToBytes(input.assertionB64);
-    const result = await hooks.verifyAssertion({
-      assertion,
-      payload,
-      publicKey: input.publicKey,
-      bundleIdentifier: config.bundleIdentifier,
-      teamIdentifier: config.teamIdentifier,
-    });
+    const result = await forEachAppId(config.appIds, (id) =>
+      hooks.verifyAssertion({
+        assertion,
+        payload,
+        publicKey: input.publicKey,
+        ...id,
+      }),
+    );
     signCount = result.signCount;
   } catch {
     return { ok: false, reason: "SIGNATURE_INVALID" };

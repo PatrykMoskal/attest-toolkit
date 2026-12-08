@@ -56,24 +56,62 @@ export const challengeResponseSchema = z.object({
   expiresAt: z.string().datetime(),
 });
 
-export const attestServerConfigSchema = z.object({
-  mode: z.enum(["mock", "real"]),
-  nonceTtlSec: z.number().int().positive().default(300),
-  allowDevelopmentEnvironment: z.boolean().default(false),
-  debug: z.boolean().default(false),
-  apple: z
-    .object({
-      appIds: z.array(z.string()),
-      allowDevelopmentEnvironment: z.boolean().default(false),
-    })
-    .optional(),
-  google: z
-    .object({
-      packageName: z.string(),
-      cloudProjectNumber: z.string(),
-    })
-    .optional(),
-});
+const appleConfigSchema = z
+  .object({
+    teamId: z.string().min(1).optional(),
+    bundleId: z.string().min(1).optional(),
+    /** Full app IDs, `TEAMID.bundle.id`. Each is tried on an appId mismatch. */
+    appIds: z
+      .array(z.string().regex(/^[^.]+\..+$/, "expected TEAMID.bundle.id"))
+      .default([]),
+    allowDevelopmentEnvironment: z.boolean().default(false),
+    /** Enforced by A5 (phase 3). 4 = App Store; 2 = TestFlight. */
+    allowedValidationCategories: z.array(z.number().int()).default([4]),
+  })
+  .strict()
+  .superRefine((apple, ctx) => {
+    if ((apple.teamId === undefined) !== (apple.bundleId === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "teamId and bundleId must be set together",
+      });
+    }
+    if (apple.teamId === undefined && apple.appIds.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "needs teamId + bundleId or at least one appIds entry",
+      });
+    }
+  })
+  .transform(({ teamId, bundleId, appIds, ...rest }) => ({
+    appIds: [
+      ...new Set([...(teamId && bundleId ? [`${teamId}.${bundleId}`] : []), ...appIds]),
+    ],
+    ...rest,
+  }));
+
+/** K12: the single source of server configuration. */
+export const attestServerConfigSchema = z
+  .object({
+    mode: z.enum(["mock", "real"]),
+    nonceTtlSec: z.number().int().min(10).max(600).default(300),
+    apple: appleConfigSchema.optional(),
+    google: z
+      .object({
+        packageName: z.string().min(1),
+        cloudProjectNumber: z.string().regex(/^\d+$/, "expected digits"),
+      })
+      .strict()
+      .optional(),
+    bodyLimitBytes: z.number().int().min(0).default(102_400),
+    /** Echo the verdict in error responses. Rejected by the production guardrail. */
+    debug: z.boolean().default(false),
+    /** Used by the rate limiter (M3). Same meaning as Express `trust proxy`. */
+    trustProxy: z
+      .union([z.boolean(), z.number().int().min(0), z.string().min(1)])
+      .default(false),
+  })
+  .strict();
 
 export const iosAttestBodySchema = z.object({
   keyId: z.string(),

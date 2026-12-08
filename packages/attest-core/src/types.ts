@@ -1,3 +1,6 @@
+import type { z } from "zod";
+import type { attestServerConfigSchema } from "./schemas.js";
+
 export type ReasonCode =
   | "NONCE_UNKNOWN"
   | "NONCE_REUSED"
@@ -49,21 +52,11 @@ export interface AttestStore {
 
 export type AttestServerMode = "mock" | "real";
 
-export interface AttestServerConfig {
-  mode: AttestServerMode;
-  nonceTtlSec: number;
-  allowDevelopmentEnvironment: boolean;
-  /** Echo the verdict in error responses. Rejected by the production guardrail. */
-  debug?: boolean;
-  apple?: {
-    appIds: string[];
-    allowDevelopmentEnvironment: boolean;
-  };
-  google?: {
-    packageName: string;
-    cloudProjectNumber: string;
-  };
-}
+/** K12 config as written by the app (defaults optional). */
+export type AttestServerConfig = z.input<typeof attestServerConfigSchema>;
+
+/** K12 config after `resolveServerConfig`: defaults applied, apple.appIds merged. */
+export type ResolvedAttestServerConfig = z.output<typeof attestServerConfigSchema>;
 
 export const ATTEST_HEADERS = {
   platform: "X-Attest-Platform",

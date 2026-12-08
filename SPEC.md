@@ -105,11 +105,15 @@ flowchart LR
 | Storage | In-memory, then Redis (Lua for atomic operations) |
 | Monorepo | pnpm workspaces, Turborepo, Changesets |
 | Testing | Vitest with recorded fixtures; Maestro on real devices |
-| CI | GitHub Actions: lint, typecheck, unit tests, iOS and Android builds |
+| CI | GitHub Actions jobs: `node` (lint, typecheck, unit tests, hashing vectors), `redis` (store integration), `android`, `ios`, `pack` (package contents), `changeset` |
 
 ## 7. Contracts
 
-### 7.1 Client API (`attest-native`)
+This section is frozen for 1.0. It records the decisions K1–K16 from `spec_1.0.md` §2. A change needs a major release.
+
+### 7.1 Client API (`attest-native`) — K16
+
+**Target 1.0 API, implemented in phase 3 (B5).**
 
 ```ts
 type AttestationMode = "real" | "mock";
@@ -117,7 +121,7 @@ type AttestationMode = "real" | "mock";
 interface AttestClient {
   configure(opts: {
     baseUrl: string;
-    mode: AttestationMode;            // "mock" must be compiled out of release builds
+    mode: AttestationMode;            // "mock" exists only in debug builds (K13)
     androidCloudProjectNumber?: string;
   }): Promise<void>;
 
@@ -126,34 +130,42 @@ interface AttestClient {
   /** iOS: generateKey + attestKey + POST /attest. Android: warm up the token provider. Idempotent. */
   attest(): Promise<void>;
 
-  /** Returns headers to attach to a protected request. Signing is serialized per device (see D5). */
+  /** Main entry point: signs and sends the request, with KEY_UNKNOWN recovery. */
+  attestFetch(input: string | URL, init?: RequestInit): Promise<Response>;
+
+  /** Advanced use: returns headers to attach to a request the app sends itself. Serialized per device (see D5). */
   signRequest(req: {
     method: string;
-    path: string;
+    path: string;                     // K8: percent-encoded path plus ?query, as sent
     body: Uint8Array | string;        // the EXACT bytes that will be sent
   }): Promise<Record<string, string>>;
+
+  /** Deletes the local key; the next attest() registers a new one. */
+  resetKey(): Promise<void>;
 }
 ```
 
 Behaviour:
+- `attestFetch(input, init?)` is the main API. `signRequest` stays for advanced use. `attest()` is idempotent.
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.
 - If the provider has expired on Android (`INTEGRITY_TOKEN_PROVIDER_INVALID`), the module re-prepares it once and retries.
 
-### 7.2 Request hashing spec (normative, the single most important contract)
+### 7.2 Request hashing spec (normative, the single most important contract) — K7, K8
 
 ```
 clientHash = SHA-256( UTF8(METHOD) || 0x0A || UTF8(PATH) || 0x0A || UTF8(NONCE) || 0x0A || RAW_BODY_BYTES )
 ```
 
-- `METHOD` is uppercase. `PATH` includes the query string exactly as sent. `NONCE` is the server-issued single-use value.
-- `RAW_BODY_BYTES` are the exact bytes on the wire. **Do not** canonicalize the JSON, because Swift, Kotlin and JS serialise numbers and Unicode differently. If canonical JSON is ever needed, use RFC 8785 (JCS).
-- The server hashes the raw body **before** any body parser runs.
+- `METHOD` is uppercase. `NONCE` is the server-issued single-use value.
+- **PATH (K8)** is the request target as sent: the percent-encoded path plus `?query`. On the client this is `new URL(url).pathname + search`. The server uses `req.originalUrl`. Never decode or re-encode it.
+- `RAW_BODY_BYTES` (K7) are the bytes on the wire after transfer decoding and before content decoding. **Do not** canonicalize the JSON, because Swift, Kotlin and JS serialise numbers and Unicode differently. If canonical JSON is ever needed, use RFC 8785 (JCS).
+- The server hashes the raw body **before** any body parser runs (see §7.9).
 - iOS signs `clientHash` with `generateAssertion`.
 - Android puts `base64(clientHash)` in the Play Integrity `requestHash`. The limit is 500 bytes, so always send the hash, never the body.
-- `test-vectors/hashing.json` holds at least 20 vectors (empty body, binary body, Unicode path, query strings). The Swift, Kotlin and TS implementations must all pass every vector in CI.
+- `test-vectors/hashing.json` holds at least 20 vectors (empty body, binary body, Unicode path, query strings, and `encoded-path-query` for K8). The Swift, Kotlin and TS implementations must all pass every vector in CI.
 
-### 7.3 Headers
+### 7.3 Headers — K6
 
 | Header | Value |
 |---|---|
@@ -164,29 +176,55 @@ clientHash = SHA-256( UTF8(METHOD) || 0x0A || UTF8(PATH) || 0x0A || UTF8(NONCE) 
 | `X-Attest-Token` | Android: integrity token |
 | `X-Attest-Mock-Verdict` | Only accepted when the server is in `mock` mode |
 
-### 7.4 Server endpoints (provided by the middleware package)
+Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, an unknown platform, or a platform without a configured verifier gives an unverified verdict, which `onUnverified` decides. The middleware does not need the raw body for it. An unknown or unconfigured platform also calls `onError` once per process with cause `verifier_not_configured`.
 
-- `GET /attest/challenge` returns `{ nonce, expiresAt }`. The nonce has a TTL of 5 minutes and is single use.
+### 7.4 Server endpoints (provided by the middleware package) — K1, K9
+
+- `GET /attest/challenge?purpose=attest|assert` returns `{ nonce, expiresAt }`. `purpose` defaults to `assert`; `attest` asks for a registration nonce. The nonce has a TTL of `nonceTtlSec` (default 5 minutes), is single use, and works only for its purpose. Another `purpose` value gives 400.
 - `GET /attest/challenge` sends `Cache-Control: no-store`.
-- `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only) and returns `204`.
+- `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only, `purpose=attest` nonce) and returns `204`. It never overwrites an existing `keyId`.
 - Protected routes are `app.post("/transfer", ...attest(deps, { policy }), handler)`. The verdict is available at `req.attest`.
 
-Every non-2xx body is `{ error, reasons }`. `verdict` appears only when `debug: true`, which production rejects.
+Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `debug: true`, which production rejects.
 
 | Condition | Status | `error` | `reasons` |
 |---|---|---|---|
 | Challenge rate limit exceeded | 429 | `rate_limited` | `[]` |
 | Store or dependency failure | 503 | `attest_unavailable` | `[]` |
 | `POST /attest` with no iOS verifier configured | 501 | `verifier_not_configured` | `[]` |
-| Invalid JSON or invalid request body | 400 | `invalid_request` | `[]` |
+| Invalid JSON, invalid request body, invalid `purpose`, or a body stream error | 400 | `invalid_request` | `[]` |
+| Body did not arrive within `bodyTimeoutMs` | 408 | `request_timeout` | `[]` |
+| `POST /attest` for a `keyId` that already exists | 409 | `key_exists` | `[]` |
 | Body over the limit | 413 | `payload_too_large` | `[]` |
+| `Content-Encoding` other than `identity` | 415 | `unsupported_media_type` | `[]` |
 | `POST /attest` nonce or attestation rejected | 403 | `attest_denied` | the reason code |
 | Policy result `deny` | 403 | `attest_denied` | `verdict.reasons` |
 | Policy result `step-up` | 428 | `attest_step_up` | `verdict.reasons` |
 | `reasons` contains `KEY_UNKNOWN` (any policy) | 401 | `attest_key_unknown` | `["KEY_UNKNOWN"]` |
-| Request body consumed before `attest()` | 403 | `attest_denied` | `["HASH_MISMATCH"]` |
+| A proof is sent but the body was consumed before `attest()` | 403 | `attest_denied` | `["HASH_MISMATCH"]` |
 
-### 7.5 Verdict (public API, versioned, changes only in a major release)
+Observability (O1). Both callbacks are optional in the middleware deps. A sync throw or an async rejection from either is swallowed and never changes the response. Neither the error message nor the cause is ever sent to the client.
+
+```ts
+onVerdict?: (event: {
+  route: string;                    // req.baseUrl + route path, e.g. "/api/transfer"
+  platform: "ios" | "android" | "unverified";
+  action: "allow" | "step-up" | "deny";
+  reasons: ReasonCode[];
+  keyId?: string;
+  latencyMs: number;
+}) => void;
+
+onError?: (err: unknown, ctx: {
+  stage: "challenge" | "register" | "verify" | "body";
+  cause: "dependency_failed" | "verifier_not_configured" | "proof_rejected" | "body_stream_error";
+}) => void;
+```
+
+- `onVerdict` fires once for every request that reaches a policy decision: protected routes (including the `HASH_MISMATCH` branch) and `POST /attest` (`allow` on 204, `deny` on 403 or 409). It does not fire for the challenge or for the 400, 408, 413, 415, 429, 501 and 503 rows.
+- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), `proof_rejected` when a verifier hook throws, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9.
+
+### 7.5 Verdict (public API, versioned, changes only in a major release) — K4, K5
 
 ```ts
 type ReasonCode =
@@ -196,7 +234,7 @@ type ReasonCode =
   | "TOKEN_EXPIRED" | "ENVIRONMENT_MISMATCH" | "UNSUPPORTED_DEVICE";
 
 type Verdict = {
-  trusted: boolean;                 // token valid and bound to this request; independent of policy
+  trusted: boolean;                 // K4: the proof is valid and bound to this request; device and app level never change it
   platform: "ios" | "android";
   app: "genuine" | "unrecognized" | "unknown";
   device: "strong" | "standard" | "basic" | "none" | "unverified";
@@ -207,19 +245,46 @@ type Verdict = {
 };
 ```
 
-### 7.6 Store interface
+`trusted = true` means that the proof is valid and bound to this request (K4). Device level and app level do not change `trusted`; `requirements.device` and `requirements.app` control them.
+
+Reason classes (K5), exported as `REASON_CLASS: Record<ReasonCode, "hard" | "soft" | "unverified">`, so a new unclassified code is a compile error:
+
+| Class | Codes | Effect |
+|---|---|---|
+| hard | `NONCE_UNKNOWN`, `NONCE_REUSED`, `NONCE_EXPIRED`, `HASH_MISMATCH`, `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `KEY_UNKNOWN`, `TOKEN_EXPIRED`, `ENVIRONMENT_MISMATCH` | The proof failed. Always deny. |
+| soft | `APP_UNRECOGNIZED`, `DEVICE_INTEGRITY_LOW` | The proof is valid but describes a weaker app or device. The policy decides. |
+| unverified | `UNSUPPORTED_DEVICE` | No proof was possible. `onUnverified` decides. |
+
+Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`.
+
+### 7.6 Store interface — K9, K10, K11
 
 ```ts
+type NoncePurpose = "attest" | "assert";
+
+interface AttestKeyRecord {
+  publicKey: string;
+  counter: number;
+  environment: "development" | "production";
+  validationCategory?: number;
+  createdAt: number;                // epoch ms
+}
+
 interface AttestStore {
-  putNonce(nonce: string, ttlSec: number): Promise<void>;
-  consumeNonce(nonce: string): Promise<"ok" | "unknown" | "reused" | "expired">; // atomic
-  saveKey(keyId: string, publicKey: string, counter: number): Promise<void>;
-  getKey(keyId: string): Promise<{ publicKey: string; counter: number } | null>;
-  compareAndSetCounter(keyId: string, expectedMax: number, next: number): Promise<boolean>; // atomic, next > stored
+  putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void>;
+  // atomic; a purpose mismatch returns "unknown" and does not consume the nonce
+  consumeNonce(nonce: string, purpose: NoncePurpose): Promise<"ok" | "unknown" | "reused" | "expired">;
+  // atomic; true = created, false = keyId already exists (never overwritten → 409 key_exists)
+  saveKey(keyId: string, record: AttestKeyRecord): Promise<boolean>;
+  getKey(keyId: string): Promise<AttestKeyRecord | null>;
+  // atomic; counter = max(stored, next); false only when the key does not exist
+  advanceCounter(keyId: string, next: number): Promise<boolean>;
 }
 ```
 
-### 7.7 Policy
+Counter rule (K10, ruling R1): the store does not check an expected value, so parallel assertions from one device never give a false `COUNTER_REGRESSED`. The single-use nonce blocks replay. `advanceCounter` sets `max(stored, next)`. The regression check (`next > stored`) runs in the verifier against the counter `getKey` read; a later request with an older counter gives `COUNTER_REGRESSED`. `advanceCounter` returning `false` means the key was deleted meanwhile and gives `KEY_UNKNOWN`.
+
+### 7.7 Policy — K2, K3, K4
 
 ```ts
 const policy = require({ app: "genuine", device: ["strong", "standard"] })
@@ -229,9 +294,54 @@ const policy = require({ app: "genuine", device: ["strong", "standard"] })
 app.post("/transfer", ...attest(deps, { policy }), handler);
 ```
 
-`policy` is a builder (`.build()` optional) or a plain `PolicyConfig`. An invalid policy throws when `attest()` is called.
+`policy` is a builder (`.build()` optional) or a plain `PolicyConfig` (K3). `requirements` takes `app` and `device` only; K4 removed the `trusted` requirement. An invalid policy throws when `attest()` is called. The middleware calls `next()` only when the result is `allow` (K2).
 
-Proof failures (the hard set: `NONCE_UNKNOWN`, `NONCE_REUSED`, `NONCE_EXPIRED`, `HASH_MISMATCH`, `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `KEY_UNKNOWN`, `TOKEN_EXPIRED`, `ENVIRONMENT_MISMATCH`) always deny, overriding both `onUnverified` and `onFail`; `onFail` covers only integrity-level failures.
+Hard reasons (§7.5) always deny, overriding both `onUnverified` and `onFail`; `onFail` covers only soft (integrity-level) failures.
+
+### 7.8 Config — K12, K13
+
+One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServerConfig(input)` parses it when `createAttestRouter`, `attest()` or `attestMiddleware()` is called; an invalid config throws `TypeError("attest: invalid config: …")`. Unknown keys are rejected.
+
+| Field | Type | Default |
+|---|---|---|
+| `mode` | `"mock" \| "real"` | required |
+| `nonceTtlSec` | integer, 10–600 | `300` |
+| `apple.teamId` + `apple.bundleId` | strings, set together | — |
+| `apple.appIds` | `TEAMID.bundle.id` strings; merged with `teamId.bundleId`, de-duplicated, at least one | `[]` |
+| `apple.allowDevelopmentEnvironment` | boolean | `false` |
+| `apple.allowedValidationCategories` | integer[] | `[4]` |
+| `google.packageName` | string | — |
+| `google.cloudProjectNumber` | digit string | — |
+| `bodyLimitBytes` | integer ≥ 0 | `102400` |
+| `debug` | boolean | `false` |
+| `trustProxy` | boolean \| integer ≥ 0 \| string | `false` |
+
+- Removed in 1.0: the top-level `allowDevelopmentEnvironment`, `deps.googleConfig` and `deps.googleDecode` (use `config.google` and `googleHooks`), and the `APPLE_TEAM_ID` / `APPLE_BUNDLE_ID` environment fallbacks.
+- Verifiers: `appleHooks` needs `config.apple`; `googleHooks` needs `config.google`. `mode: "real"` needs at least one configured verifier. Each Apple app ID is tried in turn on an app ID mismatch.
+- Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
+- Mock mode (K13) needs `mode: "mock"` and `ATTEST_ALLOW_MOCK=1`. `NODE_ENV` must be `development`, `test` or `sit` (allow-list, case-insensitive). The guardrail runs in `createAttestRouter`, `attest()` and `attestMiddleware()`. Client: the mock branch exists only in debug builds (`#if DEBUG`, `FLAG_DEBUGGABLE`, `__DEV__`).
+
+### 7.9 Body contract — K6, K7
+
+`attest()` returns `[rawBodyCapture(...), verify]`. `rawBodyCapture({ limitBytes, timeoutMs, onError? })` checks, in order:
+
+1. `req.attestRawBody` is already set (by `attestRawBodyVerify`) → continue.
+2. `Content-Encoding` is present and is not `identity` (trimmed, case-insensitive) → 415 `unsupported_media_type`.
+3. `X-Attest-Platform` is absent or `unverified` → continue without capture (K6). The stream stays readable for downstream parsers.
+4. The body was already consumed by an upstream parser → continue; a proof then gives `HASH_MISMATCH`.
+5. Otherwise capture the body:
+   - over `limitBytes` (`AttestOptions.bodyLimitBytes`, else `config.bodyLimitBytes`) → 413 `payload_too_large` with `Connection: close`. Up to 1 MiB more is drained and discarded so the client can read the response;
+   - not complete within `timeoutMs` (`AttestOptions.bodyTimeoutMs`, default `10_000`) → 408 `request_timeout` with `Connection: close`;
+   - a stream error → `onError(err, { stage: "body", cause: "body_stream_error" })`, then 400 `invalid_request` if the response is not sent yet.
+
+Apps with a global JSON parser use `app.use(express.json({ verify: attestRawBodyVerify }))`, which keeps a copy of the raw bytes for hashing.
+
+After `allow`, when the request is `application/json` (any parameters) and no parser has run (`req._body` unset), the middleware sets `req.body` from the captured bytes (`{}` for an empty body) and sets `req._body = true`. Invalid JSON gives 400 `invalid_request` and the handler does not run. Other content types leave `req.body` untouched.
+
+### 7.10 Packaging — K14, K15
+
+- **K14 (implemented by T4):** ESM-only. The exports map has the conditions `types`, `import` and `default`, so Node ≥ 24 `require(esm)` works. `engines.node >= 24` in each server package.
+- **K15 package names: Open — owner decides.** Recommendation: scope all packages as `@attest-toolkit/*` (for example `@attest-toolkit/core`). The unscoped names can collide on npm.
 
 ## 8. Environments
 
@@ -268,7 +378,7 @@ Guardrails:
 
 - **Unit tests:** Vitest in every package. Run the shared hashing vectors in TS, XCTest for Swift and JUnit for Kotlin.
 - **Fixtures:** record real attestations, assertions and Play tokens from devices once and commit them, with secrets redacted. Unit tests verify against them, since neither service works on simulators.
-- **Store tests:** a concurrency test fires 100 parallel `consumeNonce` and `compareAndSetCounter` calls, and exactly one must win.
+- **Store tests:** a concurrency test fires 100 parallel `consumeNonce` calls and 20 parallel `saveKey` calls for one key, and exactly one of each must win; 100 parallel `advanceCounter` calls end at the maximum.
 - **E2E:** Maestro flows on a real iPhone and a real Android phone, run manually before each release. SIT runs the same flows in mock mode in CI.
 - **Coverage gate:** at least 90% on `attest-core`.
 

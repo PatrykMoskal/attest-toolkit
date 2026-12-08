@@ -189,6 +189,15 @@
       "body": "deadbeef",
       "bodyEncoding": "hex",
       "expectedSha256Hex": "379e7b67bcc660de8be171db4342410895571669c58ff8ab43ab0071acf1d5ac"
+    },
+    {
+      "id": "encoded-path-query",
+      "method": "POST",
+      "path": "/pay/caf%C3%A9%20x?to=a%2Fb&n=1",
+      "nonce": "k8",
+      "body": "{\"a\":1}",
+      "bodyEncoding": "utf8",
+      "expectedSha256Hex": "3eebe9c520be85ea5b9ee230945994b2ebb1a949719747994d6825e416d25fe5"
     }
   ]
 }

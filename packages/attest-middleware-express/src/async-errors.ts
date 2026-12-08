@@ -11,8 +11,18 @@ export type AttestErrorContext = { stage: string };
 
 export type OnAttestError = (err: unknown, ctx: AttestErrorContext) => void;
 
+// String() throws for null-prototype objects and hostile toString; this runs
+// inside a .catch, where a throw would become an unhandled rejection.
+function describe(err: unknown): string {
+  try {
+    return String(err);
+  } catch {
+    return "non-Error rejection";
+  }
+}
+
 export function attachAttestStage(err: unknown, stage: string): Error {
-  const e = err instanceof Error ? err : new Error(String(err));
+  const e = err instanceof Error ? err : new Error(describe(err), { cause: err });
   try {
     (e as Error & { attestStage?: string }).attestStage = stage;
     return e;

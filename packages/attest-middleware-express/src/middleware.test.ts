@@ -707,6 +707,15 @@ describe("attest middleware", () => {
     it.each([
       ["a string", "boom"],
       ["a frozen object", Object.freeze({ code: 1 })],
+      ["a null-prototype object", Object.create(null)],
+      [
+        "an object whose toString throws",
+        {
+          toString() {
+            throw new Error("no string");
+          },
+        },
+      ],
     ])("returns 503 when the store rejects with %s", async (_name, value) => {
       const store = new MemoryAttestStore();
       store.putNonce = () => Promise.reject(value);

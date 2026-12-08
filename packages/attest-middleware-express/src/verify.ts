@@ -177,6 +177,7 @@ function parseMockVerdict(platform: string, raw: string): Verdict {
   }
   return {
     ...parsed.data,
+    raw: parsed.data.raw ?? null,
     platform: platform === "android" ? "android" : "ios",
   };
 }

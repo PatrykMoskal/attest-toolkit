@@ -2,7 +2,7 @@ import { require, type Verdict } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 import request from "supertest";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   attest,
   attestMiddleware,

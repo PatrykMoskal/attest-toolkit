@@ -88,7 +88,7 @@ export async function verifyAndroidToken(
   },
 ): Promise<
   | { ok: true; verdict: Verdict }
-  | { ok: false; reason: ReasonCode; verdict: Verdict }
+  | { ok: false; reason: ReasonCode; verdict: Verdict; error?: unknown }
 > {
   const clientHash = await computeClientHash(
     input.method,
@@ -101,10 +101,11 @@ export async function verifyAndroidToken(
   let payload: PlayIntegrityPayload;
   try {
     payload = await hooks.decodeToken(input.token);
-  } catch {
+  } catch (error) {
     return {
       ok: false,
       reason: "SIGNATURE_INVALID",
+      error,
       verdict: failedVerdict(null),
     };
   }

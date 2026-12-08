@@ -38,7 +38,12 @@ export async function verifyAttestedRequest(
   deps: AttestSetup & { store: AttestStore },
 
   input: VerifyRequestInput,
-): Promise<{ verdict: Verdict; consumeError?: ReasonCode }> {
+): Promise<{
+  verdict: Verdict;
+  consumeError?: ReasonCode;
+  /** O1: what a verifier hook threw (reported as proof_rejected). */
+  proofError?: unknown;
+}> {
   const platform = header(input.headers, ATTEST_HEADERS.platform);
 
   if (platform === "unverified" || !platform) {
@@ -99,6 +104,7 @@ export async function verifyAttestedRequest(
         verdict:
           result.verdict ??
           failVerdict("ios", result.reason, keyId),
+        ...("error" in result ? { proofError: result.error } : {}),
       };
     }
     // K10: max(stored, next). Regression was checked against key.counter
@@ -128,7 +134,10 @@ export async function verifyAttestedRequest(
         bodyBytes: input.bodyBytes,
       },
     );
-    return { verdict: result.verdict };
+    return {
+      verdict: result.verdict,
+      ...(!result.ok && "error" in result ? { proofError: result.error } : {}),
+    };
   }
 
   // No usable proof (unknown platform, or hooks not configured): never do
@@ -160,6 +169,7 @@ function parseMockVerdict(platform: string, raw: string): Verdict {
   try {
     json = JSON.parse(raw);
   } catch {
+    // Plumbing, not a failure: a malformed mock header is just a bad proof.
     return failVerdict(platform, "SIGNATURE_INVALID");
   }
   const parsed = verdictSchema.safeParse(json);

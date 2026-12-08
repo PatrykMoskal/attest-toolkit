@@ -76,7 +76,7 @@ export async function verifyIosAttestation(
   },
 ): Promise<
   | { ok: true; publicKey: string; environment: string }
-  | { ok: false; reason: ReasonCode }
+  | { ok: false; reason: ReasonCode; error?: unknown }
 > {
   try {
     const attestation = b64ToBytes(input.attestationB64);
@@ -101,8 +101,8 @@ export async function verifyIosAttestation(
       publicKey: result.publicKey,
       environment: result.environment,
     };
-  } catch {
-    return { ok: false, reason: "SIGNATURE_INVALID" };
+  } catch (error) {
+    return { ok: false, reason: "SIGNATURE_INVALID", error };
   }
 }
 
@@ -122,7 +122,7 @@ export async function verifyIosAssertion(
   },
 ): Promise<
   | { ok: true; verdict: Verdict; nextCounter: number }
-  | { ok: false; reason: ReasonCode; verdict?: Verdict }
+  | { ok: false; reason: ReasonCode; verdict?: Verdict; error?: unknown }
 > {
   const payload = concatClientHashPayload(
     input.method,
@@ -143,8 +143,8 @@ export async function verifyIosAssertion(
       }),
     );
     signCount = result.signCount;
-  } catch {
-    return { ok: false, reason: "SIGNATURE_INVALID" };
+  } catch (error) {
+    return { ok: false, reason: "SIGNATURE_INVALID", error };
   }
 
   const environment = input.environment ?? "production";

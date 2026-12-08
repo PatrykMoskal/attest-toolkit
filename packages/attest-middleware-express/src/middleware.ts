@@ -6,8 +6,10 @@ import {
   type AttestStore,
   type ConsumeNonceResult,
   resolvePolicy,
+  type PolicyAction,
   type PolicyInput,
   type ReasonCode,
+  type Verdict,
 } from "attest-core";
 import { verifyIosAttestation } from "attest-apple";
 import type {
@@ -20,7 +22,7 @@ import type {
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
-import { createAttestErrorHandler, wrapAsync } from "./async-errors.js";
+import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
 import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
@@ -33,6 +35,33 @@ function nonceConsumeReason(
     : consume === "reused"
       ? "NONCE_REUSED"
       : "NONCE_EXPIRED";
+}
+
+/** O1: one event per request that reaches a policy decision. */
+function emitVerdict(
+  deps: AttestMiddlewareDeps,
+  req: Request,
+  startedAt: number,
+  e: {
+    platform: Verdict["platform"] | "unverified";
+    action: PolicyAction;
+    reasons: ReasonCode[];
+    keyId?: string;
+  },
+): void {
+  if (!deps.onVerdict) return;
+  safeInvoke(deps.onVerdict, {
+    route: req.baseUrl + (req.route?.path ?? req.path),
+    platform: e.platform,
+    action: e.action,
+    reasons: [...e.reasons],
+    ...(e.keyId !== undefined ? { keyId: e.keyId } : {}),
+    latencyMs: performance.now() - startedAt,
+  });
+}
+
+function eventPlatform(verdict: Verdict): Verdict["platform"] | "unverified" {
+  return verdict.device === "unverified" ? "unverified" : verdict.platform;
 }
 
 export type CreateAttestRouterOptions = AttestMiddlewareDeps;
@@ -79,6 +108,11 @@ export function createAttestRouter(
     "/attest",
     express.json({ limit: "64kb" }),
     wrapAsync("register", async (req, res) => {
+      const startedAt = performance.now();
+      const deny = (status: 403 | 409, error: "attest_denied" | "key_exists", reasons: ReasonCode[], keyId?: string) => {
+        emitVerdict(options, req, startedAt, { platform: "ios", action: "deny", reasons, keyId });
+        sendAttestError(res, status, error, reasons);
+      };
       const apple = setup.apple;
       if (!apple) {
         sendAttestError(res, 501, "verifier_not_configured");
@@ -92,7 +126,7 @@ export function createAttestRouter(
       const { keyId, attestation, nonce } = parsed.data;
       const consume = await options.store.consumeNonce(nonce, "attest");
       if (consume !== "ok") {
-        sendAttestError(res, 403, "attest_denied", [nonceConsumeReason(consume)]);
+        deny(403, "attest_denied", [nonceConsumeReason(consume)], keyId);
         return;
       }
       const result = await verifyIosAttestation(
@@ -101,7 +135,10 @@ export function createAttestRouter(
         { attestationB64: attestation, challenge: nonce, keyId },
       );
       if (!result.ok) {
-        sendAttestError(res, 403, "attest_denied", [result.reason]);
+        if ("error" in result) {
+          safeInvoke(onError, result.error, { stage: "register", cause: "proof_rejected" });
+        }
+        deny(403, "attest_denied", [result.reason], keyId);
         return;
       }
       const created = await options.store.saveKey(keyId, {
@@ -113,9 +150,10 @@ export function createAttestRouter(
       });
       if (!created) {
         // K11: never overwrite a registered key.
-        sendAttestError(res, 409, "key_exists");
+        deny(409, "key_exists", [], keyId);
         return;
       }
+      emitVerdict(options, req, startedAt, { platform: "ios", action: "allow", reasons: [], keyId });
       res.status(204).send();
     }),
   );
@@ -209,6 +247,7 @@ function verifyHandler(
   const policy = resolvePolicy(options.policy);
   const onFailure = createAttestErrorHandler({ onError: deps.onError });
   const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {
+    const startedAt = performance.now();
     const ar = req as AttestRequest;
     const path = req.originalUrl || req.path;
 
@@ -218,6 +257,11 @@ function verifyHandler(
       const verdict = failVerdict(platform ?? "ios", "HASH_MISMATCH");
       const policyAction = applyPolicy(verdict, policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
+      emitVerdict(deps, req, startedAt, {
+        platform: eventPlatform(verdict),
+        action: policyAction,
+        reasons: verdict.reasons,
+      });
 
       // HASH_MISMATCH is a hard reason: policy always denies.
       sendAttestError(
@@ -232,7 +276,7 @@ function verifyHandler(
 
     const bodyBytes = ar.attestRawBody;
 
-    const { verdict } = await verifyAttestedRequest(
+    const { verdict, proofError } = await verifyAttestedRequest(
       { ...setup, store: deps.store },
       {
         method: req.method,
@@ -242,8 +286,17 @@ function verifyHandler(
       },
     );
 
+    if (proofError !== undefined) {
+      safeInvoke(deps.onError, proofError, { stage: "verify", cause: "proof_rejected" });
+    }
     const policyAction = applyPolicy(verdict, policy);
     ar.attest = { verdict, policyAction, rawBody: bodyBytes };
+    emitVerdict(deps, req, startedAt, {
+      platform: eventPlatform(verdict),
+      action: policyAction,
+      reasons: verdict.reasons,
+      keyId: verdict.keyId,
+    });
 
     // Fail closed (K2): only an explicit "allow" reaches the protected handler.
     if (policyAction === "allow") {

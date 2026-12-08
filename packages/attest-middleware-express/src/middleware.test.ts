@@ -489,7 +489,7 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "challenge" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "challenge", cause: "dependency_failed" });
     });
 
     it("POST /attest returns 503 when consumeNonce throws", async () => {
@@ -510,7 +510,7 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register", cause: "dependency_failed" });
     });
 
     it("POST /attest keeps body-parser 400 for invalid JSON", async () => {
@@ -605,7 +605,7 @@ describe("attest middleware", () => {
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(handler).not.toHaveBeenCalled();
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify", cause: "dependency_failed" });
     });
 
     const realConfig = {
@@ -663,7 +663,7 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "register", cause: "dependency_failed" });
     });
 
     it("protected route returns 503 when getKey throws (real mode, ios)", async () => {
@@ -676,7 +676,7 @@ describe("attest middleware", () => {
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(handler).not.toHaveBeenCalled();
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "verify", cause: "dependency_failed" });
     });
 
     it("protected route returns 503 when advanceCounter throws", async () => {

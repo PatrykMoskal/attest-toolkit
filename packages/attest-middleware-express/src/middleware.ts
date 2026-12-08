@@ -1,6 +1,5 @@
 import {
   ATTEST_HEADERS,
-  assertProdGuardrails,
   challengeExpiresAt,
   generateNonce,
   iosAttestBodySchema,
@@ -24,6 +23,7 @@ import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
 import { appleVerifierConfig } from "./apple-config.js";
 import { createAttestErrorHandler, wrapAsync } from "./async-errors.js";
+import { runGuardrails } from "./guardrails.js";
 import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
 
 function nonceConsumeReason(
@@ -45,7 +45,7 @@ export interface CreateAttestRouterOptions extends AttestMiddlewareDeps {
 export function createAttestRouter(
   options: CreateAttestRouterOptions,
 ): Router {
-  assertProdGuardrails(process.env.NODE_ENV, options.config);
+  runGuardrails(options.config);
   const router = express.Router();
   const rateLimit =
     options.rateLimit ??
@@ -185,6 +185,7 @@ export function attestMiddleware(
   deps: CreateAttestRouterOptions,
   options: AttestOptions,
 ): RequestHandler {
+  runGuardrails(deps.config);
   const policy = resolvePolicy(options.policy);
   const onFailure = createAttestErrorHandler({ onError: deps.onError });
   const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {

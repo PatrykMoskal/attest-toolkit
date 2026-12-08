@@ -60,6 +60,7 @@ export const attestServerConfigSchema = z.object({
   mode: z.enum(["mock", "real"]),
   nonceTtlSec: z.number().int().positive().default(300),
   allowDevelopmentEnvironment: z.boolean().default(false),
+  debug: z.boolean().default(false),
   apple: z
     .object({
       appIds: z.array(z.string()),

@@ -53,6 +53,8 @@ export interface AttestServerConfig {
   mode: AttestServerMode;
   nonceTtlSec: number;
   allowDevelopmentEnvironment: boolean;
+  /** Echo the verdict in error responses. Rejected by the production guardrail. */
+  debug?: boolean;
   apple?: {
     appIds: string[];
     allowDevelopmentEnvironment: boolean;

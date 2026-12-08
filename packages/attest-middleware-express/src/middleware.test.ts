@@ -7,7 +7,7 @@ import {
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 import request from "supertest";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attest,
   attestMiddleware,
@@ -52,6 +52,14 @@ function attestRouterApp(store: MemoryAttestStore) {
   );
   return app;
 }
+
+beforeEach(() => {
+  vi.stubEnv("ATTEST_ALLOW_MOCK", "1");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("attest middleware", () => {
   afterEach(() => {

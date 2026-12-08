@@ -176,7 +176,7 @@ clientHash = SHA-256( UTF8(METHOD) || 0x0A || UTF8(PATH) || 0x0A || UTF8(NONCE) 
 | `X-Attest-Token` | Android: integrity token |
 | `X-Attest-Mock-Verdict` | Only accepted when the server is in `mock` mode |
 
-Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, an unknown platform, or a platform without a configured verifier gives an unverified verdict, which `onUnverified` decides. The middleware does not need the raw body for it. An unknown or unconfigured platform also calls `onError` once per process with cause `verifier_not_configured`.
+Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, an unknown platform, or a platform without a configured verifier gives an unverified verdict, which `onUnverified` decides. The middleware does not need the raw body for it. An unknown or unconfigured platform also calls `onError` once per process with cause `verifier_not_configured`. Exception: in `mode: "mock"`, an `ios` or `android` request with `X-Attest-Mock-Verdict` is evaluated even without hooks.
 
 ### 7.4 Server endpoints (provided by the middleware package) — K1, K9
 
@@ -201,7 +201,7 @@ Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `de
 | Policy result `deny` | 403 | `attest_denied` | `verdict.reasons` |
 | Policy result `step-up` | 428 | `attest_step_up` | `verdict.reasons` |
 | `reasons` contains `KEY_UNKNOWN` (any policy) | 401 | `attest_key_unknown` | `["KEY_UNKNOWN"]` |
-| A proof is sent but the body was consumed before `attest()` | 403 | `attest_denied` | `["HASH_MISMATCH"]` |
+| A proof for a configured platform is sent but the body was consumed before `attest()` | 403 | `attest_denied` | `["HASH_MISMATCH"]` |
 
 Observability (O1). Both callbacks are optional in the middleware deps. A sync throw or an async rejection from either is swallowed and never changes the response. Neither the error message nor the cause is ever sent to the client.
 

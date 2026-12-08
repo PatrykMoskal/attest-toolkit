@@ -144,7 +144,11 @@ export async function verifyAttestedRequest(
     return { verdict: result.verdict };
   }
 
-  return { verdict: failVerdict(platform as "ios" | "android", "UNSUPPORTED_DEVICE") };
+  // No usable proof (unknown platform, or hooks not configured): never do
+  // better than a request that omits the header, so route to onUnverified.
+  return {
+    verdict: unverifiedVerdict(platform === "android" ? "android" : "ios"),
+  };
 }
 
 export function failVerdict(
@@ -177,6 +181,7 @@ function parseMockVerdict(platform: string, raw: string): Verdict {
   }
   return {
     ...parsed.data,
+    raw: parsed.data.raw ?? null,
     platform: platform === "android" ? "android" : "ios",
   };
 }

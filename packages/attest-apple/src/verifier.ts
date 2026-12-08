@@ -1,5 +1,5 @@
 import {
-  computeClientHash,
+  concatClientHashPayload,
   type ReasonCode,
   type Verdict,
 } from "attest-core";
@@ -26,7 +26,6 @@ export interface AppleVerifyHooks {
     publicKey: string;
     bundleIdentifier: string;
     teamIdentifier: string;
-    signCount: number;
   }) => Promise<{ signCount: number }>;
 }
 
@@ -92,7 +91,7 @@ export async function verifyIosAssertion(
   | { ok: true; verdict: Verdict; nextCounter: number }
   | { ok: false; reason: ReasonCode; verdict?: Verdict }
 > {
-  const clientHash = await computeClientHash(
+  const payload = concatClientHashPayload(
     input.method,
     input.path,
     input.nonce,
@@ -104,11 +103,10 @@ export async function verifyIosAssertion(
     const assertion = b64ToBytes(input.assertionB64);
     const result = await hooks.verifyAssertion({
       assertion,
-      payload: clientHash,
+      payload,
       publicKey: input.publicKey,
       bundleIdentifier: config.bundleIdentifier,
       teamIdentifier: config.teamIdentifier,
-      signCount: input.storedCounter,
     });
     signCount = result.signCount;
   } catch {
@@ -186,7 +184,8 @@ export function createNodeAppAttestHooks(): AppleVerifyHooks {
         publicKey: input.publicKey,
         bundleIdentifier: input.bundleIdentifier,
         teamIdentifier: input.teamIdentifier,
-        signCount: input.signCount,
+        // 0 so the library checks signature + app ID only; verifyIosAssertion owns COUNTER_REGRESSED.
+        signCount: 0,
       });
       return { signCount: result.signCount };
     },

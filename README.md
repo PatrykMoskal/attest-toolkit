@@ -35,6 +35,14 @@ pnpm --filter bank-host ios   # or android
 
 See [examples/bank-host/README.md](./examples/bank-host/README.md).
 
+## Body handling
+
+`attest-middleware-express` hashes the raw request body, so it must see the body stream first.
+
+- Mount `attest()` before any body parser on protected routes. A body already consumed by an upstream parser (for example a global `express.json()`) is denied with `HASH_MISMATCH`.
+- `attest()` rejects bodies larger than `bodyLimitBytes` (default `102400`) with `413`. The option applies to `attest()`, not to `attestMiddleware()`.
+- `POST /attest` (from `createAttestRouter`) parses its own JSON with a 64kb limit, so it works with or without an app-level parser.
+
 ## Threat model
 
 [docs/threat-model.md](./docs/threat-model.md)
@@ -54,7 +62,7 @@ Normative spec: [docs/hashing-spec.md](./docs/hashing-spec.md). Shared vectors: 
 
 ## Prerequisites (real devices)
 
-Apple Developer App Attest, Play Integrity API, Node 20+ (Node 24+ recommended for `node-app-attest`), pnpm, real iPhone and Android for UAT.
+Apple Developer App Attest, Play Integrity API, Node 24+, pnpm, real iPhone and Android for UAT.
 
 ## License
 

@@ -100,8 +100,10 @@ export async function verifyAndroidToken(
     reasons.push("HASH_MISMATCH");
   }
 
-  const pkg = payload.appIntegrity?.packageName;
-  if (pkg && pkg !== config.packageName) {
+  if (
+    payload.appIntegrity?.packageName !== config.packageName ||
+    payload.requestDetails?.requestPackageName !== config.packageName
+  ) {
     reasons.push("APP_UNRECOGNIZED");
   }
 

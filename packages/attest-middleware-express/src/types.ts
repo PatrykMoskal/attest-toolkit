@@ -20,6 +20,8 @@ export interface AttestMiddlewareDeps {
   appleHooks?: import("attest-apple").AppleVerifyHooks;
   googleDecode?: import("attest-google").GoogleDecodeHooks;
   rateLimit?: RateLimiter;
+  /** Called once per internal failure (store or dependency error). Never changes the HTTP outcome. */
+  onError?: import("./async-errors.js").OnAttestError;
 }
 
 export interface RateLimiter {

@@ -1,12 +1,12 @@
 import {
   ATTEST_HEADERS,
-  assertProdGuardrails,
   challengeExpiresAt,
   generateNonce,
   iosAttestBodySchema,
   type AttestStore,
   type ConsumeNonceResult,
-  type PolicyConfig,
+  resolvePolicy,
+  type PolicyInput,
   type ReasonCode,
 } from "attest-core";
 import { verifyIosAttestation, type AppleVerifyHooks } from "attest-apple";
@@ -22,6 +22,9 @@ import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { InMemoryRateLimiter } from "./rate-limit.js";
 import { appleVerifierConfig } from "./apple-config.js";
+import { createAttestErrorHandler, wrapAsync } from "./async-errors.js";
+import { runGuardrails } from "./guardrails.js";
+import { rejectionFor, sendAttestError } from "./responses.js";
 import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
 
 function nonceConsumeReason(
@@ -43,64 +46,77 @@ export interface CreateAttestRouterOptions extends AttestMiddlewareDeps {
 export function createAttestRouter(
   options: CreateAttestRouterOptions,
 ): Router {
-  assertProdGuardrails(process.env.NODE_ENV, options.config);
+  runGuardrails(options.config);
   const router = express.Router();
   const rateLimit =
     options.rateLimit ??
     new InMemoryRateLimiter(120, 60_000);
 
-  router.get("/attest/challenge", async (req, res) => {
-    const clientKey =
-      (req.headers["x-forwarded-for"] as string) ??
-      req.socket.remoteAddress ??
-      "anon";
-    if (!(await rateLimit.check(`challenge:${clientKey}`))) {
-      res.status(429).json({ error: "rate_limited" });
-      return;
-    }
-    const nonce = generateNonce();
-    const ttl = options.config.nonceTtlSec;
-    await options.store.putNonce(nonce, ttl);
-    res.json({
-      nonce,
-      expiresAt: challengeExpiresAt(ttl),
-    });
-  });
+  const onError = options.onError;
 
-  router.post("/attest", express.json({ limit: "64kb" }), async (req, res) => {
-    if (!options.appleHooks) {
-      res.status(501).json({ error: "ios_attest_not_configured" });
-      return;
-    }
-    const parsed = iosAttestBodySchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: "invalid_body" });
-      return;
-    }
-    const { keyId, attestation, nonce } = parsed.data;
-    const consume = await options.store.consumeNonce(nonce);
-    if (consume !== "ok") {
-      res.status(401).json({ reason: nonceConsumeReason(consume) });
-      return;
-    }
-    const result = await verifyIosAttestation(
-      options.appleHooks,
-      appleVerifierConfig(options.config),
-      { attestationB64: attestation, challenge: nonce, keyId },
-    );
-    if (!result.ok) {
-      res.status(401).json({ reason: result.reason });
-      return;
-    }
-    await options.store.saveKey(keyId, result.publicKey, 0);
-    res.status(204).send();
-  });
+  router.get(
+    "/attest/challenge",
+    wrapAsync("challenge", async (req, res) => {
+      const clientKey =
+        (req.headers["x-forwarded-for"] as string) ??
+        req.socket.remoteAddress ??
+        "anon";
+      if (!(await rateLimit.check(`challenge:${clientKey}`))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
+      const nonce = generateNonce();
+      const ttl = options.config.nonceTtlSec;
+      await options.store.putNonce(nonce, ttl);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        nonce,
+        expiresAt: challengeExpiresAt(ttl),
+      });
+    }),
+  );
+
+  router.post(
+    "/attest",
+    express.json({ limit: "64kb" }),
+    wrapAsync("register", async (req, res) => {
+      if (!options.appleHooks) {
+        sendAttestError(res, 501, "verifier_not_configured");
+        return;
+      }
+      const parsed = iosAttestBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        sendAttestError(res, 400, "invalid_request");
+        return;
+      }
+      const { keyId, attestation, nonce } = parsed.data;
+      const consume = await options.store.consumeNonce(nonce);
+      if (consume !== "ok") {
+        sendAttestError(res, 403, "attest_denied", [nonceConsumeReason(consume)]);
+        return;
+      }
+      const result = await verifyIosAttestation(
+        options.appleHooks,
+        appleVerifierConfig(options.config),
+        { attestationB64: attestation, challenge: nonce, keyId },
+      );
+      if (!result.ok) {
+        sendAttestError(res, 403, "attest_denied", [result.reason]);
+        return;
+      }
+      await options.store.saveKey(keyId, result.publicKey, 0);
+      res.status(204).send();
+    }),
+  );
+
+  router.use(createAttestErrorHandler({ onError }));
 
   return router;
 }
 
 export interface AttestOptions {
-  policy: PolicyConfig;
+  /** A builder (`.build()` optional) or a plain PolicyConfig. Validated at construction. */
+  policy: PolicyInput;
   /**
    * Max request body bytes captured for hashing. Default 102_400.
    * Applied by `attest()` only (it configures `rawBodyCapture`); it has no
@@ -143,7 +159,7 @@ export function rawBodyCapture(options?: { limitBytes?: number }): RequestHandle
         req.pause();
         res.setHeader("Connection", "close");
         res.once("finish", () => req.destroy());
-        res.status(413).json({ error: "payload_too_large" });
+        sendAttestError(res, 413, "payload_too_large");
         return;
       }
       chunks.push(chunk);
@@ -171,7 +187,10 @@ export function attestMiddleware(
   deps: CreateAttestRouterOptions,
   options: AttestOptions,
 ): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction) => {
+  runGuardrails(deps.config);
+  const policy = resolvePolicy(options.policy);
+  const onFailure = createAttestErrorHandler({ onError: deps.onError });
+  const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {
     const ar = req as AttestRequest;
     const path = req.originalUrl || req.path;
 
@@ -179,15 +198,17 @@ export function attestMiddleware(
       const rawPlatform = req.headers[ATTEST_HEADERS.platform.toLowerCase()];
       const platform = Array.isArray(rawPlatform) ? rawPlatform[0] : rawPlatform;
       const verdict = failVerdict(platform ?? "ios", "HASH_MISMATCH");
-      const policyAction = applyPolicy(verdict, options.policy);
+      const policyAction = applyPolicy(verdict, policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
 
       // HASH_MISMATCH is a hard reason: policy always denies.
-      res.status(403).json({
-        error: "attest_denied",
-        reasons: verdict.reasons,
-        verdict,
-      });
+      sendAttestError(
+        res,
+        403,
+        "attest_denied",
+        verdict.reasons,
+        deps.config.debug ? verdict : undefined,
+      );
       return;
     }
 
@@ -209,27 +230,29 @@ export function attestMiddleware(
       },
     );
 
-    const policyAction = applyPolicy(verdict, options.policy);
+    const policyAction = applyPolicy(verdict, policy);
     ar.attest = { verdict, policyAction, rawBody: bodyBytes };
 
-    if (policyAction === "deny") {
-      res.status(403).json({
-        error: "attest_denied",
-        reasons: verdict.reasons,
-        verdict,
-      });
+    // Fail closed (K2): only an explicit "allow" reaches the protected handler.
+    if (policyAction === "allow") {
+      next();
       return;
     }
-    if (policyAction === "step-up") {
-      res.status(428).json({
-        error: "attest_step_up",
-        reasons: verdict.reasons,
-        verdict,
-      });
-      return;
-    }
-    next();
-  };
+    const rejection = rejectionFor(policyAction, verdict.reasons);
+    sendAttestError(
+      res,
+      rejection.status,
+      rejection.error,
+      verdict.reasons,
+      deps.config.debug ? verdict : undefined,
+    );
+  });
+  // Handle verify-stage failures here so attest() stays a plain RequestHandler[]
+  // and attestMiddleware() used on its own also answers 503.
+  return (req, res, next) =>
+    handler(req, res, (err?: unknown) =>
+      err === undefined ? next() : onFailure(err, req, res, next),
+    );
 }
 
 export function attest(

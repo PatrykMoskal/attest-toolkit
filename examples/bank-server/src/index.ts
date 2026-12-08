@@ -1,4 +1,4 @@
-import { assertProdGuardrails, require } from "attest-core";
+import { isDevEnvironment, require } from "attest-core";
 import {
   attest,
   createAttestRouter,
@@ -8,15 +8,15 @@ import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 
 const port = Number(process.env.PORT ?? 3001);
-const env = process.env.NODE_ENV ?? "development";
+const devEnvironment = isDevEnvironment(process.env.NODE_ENV);
 
 const config = {
   mode: (process.env.ATTEST_MODE as "mock" | "real") ?? "mock",
   nonceTtlSec: 300,
-  allowDevelopmentEnvironment: env !== "production",
+  allowDevelopmentEnvironment: devEnvironment,
   apple: {
     appIds: [process.env.APPLE_APP_ID ?? "TEAM.com.example.bank"],
-    allowDevelopmentEnvironment: env !== "production",
+    allowDevelopmentEnvironment: devEnvironment,
   },
   google: {
     packageName: process.env.ANDROID_PACKAGE ?? "com.example.bank",
@@ -24,7 +24,7 @@ const config = {
   },
 };
 
-assertProdGuardrails(env, config);
+// createAttestRouter() and attest() run the production guardrails.
 
 const store = new MemoryAttestStore();
 const deps = { store, config };
@@ -45,7 +45,6 @@ app.post(
     res.json({
       status: "ok",
       policyAction: ar.attest?.policyAction,
-      verdict: ar.attest?.verdict,
     });
   },
 );

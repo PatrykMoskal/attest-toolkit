@@ -34,6 +34,25 @@ function header(
   return v;
 }
 
+/**
+ * K6: the request is routed to the unverified verdict without a nonce or body
+ * when no proof is claimed, the platform is unknown, or its verifier is not
+ * configured. `unconfigured` names the platform to report. null = verify it.
+ */
+export function unverifiedRouting(
+  setup: AttestSetup,
+  headers: Record<string, string | string[] | undefined>,
+): { unconfigured?: string } | null {
+  const platform = header(headers, ATTEST_HEADERS.platform);
+  if (!platform || platform === "unverified") return {};
+  if (platform !== "ios" && platform !== "android") return { unconfigured: platform };
+  if (setup.config.mode === "mock" && header(headers, ATTEST_HEADERS.mockVerdict)) {
+    return null;
+  }
+  const configured = platform === "ios" ? setup.apple : setup.google;
+  return configured ? null : { unconfigured: platform };
+}
+
 export async function verifyAttestedRequest(
   deps: AttestSetup & { store: AttestStore },
 
@@ -46,15 +65,15 @@ export async function verifyAttestedRequest(
   /** S11: the claimed platform has no verifier (reported as verifier_not_configured). */
   unconfiguredPlatform?: string;
 }> {
-  const platform = header(input.headers, ATTEST_HEADERS.platform);
-
-  if (platform === "unverified" || !platform) {
-    return { verdict: unverifiedVerdict() };
+  const routed = unverifiedRouting(deps, input.headers);
+  if (routed) {
+    const p = header(input.headers, ATTEST_HEADERS.platform);
+    return {
+      verdict: unverifiedVerdict(p === "android" ? "android" : "ios"),
+      ...(routed.unconfigured !== undefined ? { unconfiguredPlatform: routed.unconfigured } : {}),
+    };
   }
-  // K6: an unknown platform never does better than no header.
-  if (platform !== "ios" && platform !== "android") {
-    return { verdict: unverifiedVerdict(), unconfiguredPlatform: platform };
-  }
+  const platform = header(input.headers, ATTEST_HEADERS.platform) as "ios" | "android";
 
   const nonce = header(input.headers, ATTEST_HEADERS.nonce);
   if (!nonce) {

@@ -37,7 +37,16 @@ export class RedisAttestStore implements AttestStore {
       sha = String(await this.redis.script("LOAD", script));
       this.shas.set(script, sha);
     }
-    return this.redis.evalsha(sha, 1, key, ...args);
+    try {
+      return await this.redis.evalsha(sha, 1, key, ...args);
+    } catch (err) {
+      // Redis restarted, failed over or ran SCRIPT FLUSH: EVAL runs the
+      // script and puts it back in the cache under the same SHA.
+      if (err instanceof Error && err.message.startsWith("NOSCRIPT")) {
+        return this.redis.eval(script, 1, key, ...args);
+      }
+      throw err;
+    }
   }
 
   async putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void> {

@@ -50,27 +50,30 @@ export function rawBodyCapture(options: {
   limitBytes: number;
   timeoutMs: number;
   onError?: OnAttestError;
+  /** K6: requests that need no body. Default: platform header absent or `unverified`. attest() widens it to unknown and unconfigured platforms. */
+  skipCapture?: (req: IncomingMessage) => boolean;
 }): RequestHandler {
-  const { limitBytes, timeoutMs, onError } = options;
+  const { limitBytes, timeoutMs, onError, skipCapture = claimsNoProof } = options;
   assertLimit("limitBytes", limitBytes);
   assertLimit("timeoutMs", timeoutMs);
   const drainCap = limitBytes + DRAIN_EXTRA_BYTES;
 
   return (req, res, next) => {
     const ar = req as AttestRequest;
-    // 1. A global parser with attestRawBodyVerify already kept the bytes.
-    if (ar.attestRawBody !== undefined) {
-      next();
-      return;
-    }
-    // 2. The hash covers the bytes as sent; a decoded body would not match.
+    // 1. K7: the hash covers the bytes before content decoding. A global
+    //    parser may already have inflated them, so this check comes first.
     const encoding = req.headers["content-encoding"];
     if (encoding !== undefined && encoding.trim().toLowerCase() !== "identity") {
       sendAttestError(res, 415, "unsupported_media_type");
       return;
     }
+    // 2. A global parser with attestRawBodyVerify already kept the bytes.
+    if (ar.attestRawBody !== undefined) {
+      next();
+      return;
+    }
     // 3. K6: leave the stream for downstream parsers.
-    if (claimsNoProof(req)) {
+    if (skipCapture(req)) {
       next();
       return;
     }

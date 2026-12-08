@@ -1,4 +1,5 @@
 import http from "node:http";
+import { gzipSync } from "node:zlib";
 import type { AddressInfo } from "node:net";
 import { require, type AttestServerConfig, type Verdict } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
@@ -120,6 +121,45 @@ describe("S11 — body contract (K6, K7)", () => {
     expect(res.status).toBe(415);
     expect(res.body).toEqual({ error: "unsupported_media_type", reasons: [] });
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("gzip behind a global parser with attestRawBodyVerify still gives 415 (review M1)", async () => {
+    const { app: a, handler } = app({ globalJson: "verify" });
+    const n = await nonce(a);
+    const { server, port } = await listen(a);
+    try {
+      const gz = gzipSync('{"a":1}');
+      const result = await new Promise<{ status?: number; body: string }>((resolve, reject) => {
+        const req = http.request(
+          {
+            host: "127.0.0.1",
+            port,
+            method: "POST",
+            path: "/transfer",
+            headers: {
+              "X-Attest-Platform": "ios",
+              "X-Attest-Nonce": n,
+              "X-Attest-Mock-Verdict": JSON.stringify(goodVerdict),
+              "Content-Type": "application/json",
+              "Content-Encoding": "gzip",
+              "Content-Length": String(gz.length),
+            },
+          },
+          (res) => {
+            let body = "";
+            res.on("data", (c) => (body += c));
+            res.on("end", () => resolve({ status: res.statusCode, body }));
+          },
+        );
+        req.on("error", reject);
+        req.end(gz);
+      });
+      expect(JSON.parse(result.body)).toEqual({ error: "unsupported_media_type", reasons: [] });
+      expect(result.status).toBe(415);
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
   });
 
   it("Content-Encoding: identity is accepted", async () => {
@@ -338,6 +378,35 @@ describe("S11 — unknown or unconfigured platforms", () => {
     expect(onError.mock.calls[0]![1]).toEqual({ stage: "verify", cause: "verifier_not_configured" });
     expect(String(onError.mock.calls[0]![0])).toMatch(/verifier_not_configured: windows/);
   });
+
+  it.each(["android", "windows"])(
+    "%s on an iOS-only server behind a plain global parser routes to onUnverified (review I1)",
+    async (platform) => {
+      const m = await import("./middleware.js");
+      const onError = vi.fn();
+      const deps = {
+        store: new MemoryAttestStore(),
+        config: { mode: "real" as const, apple },
+        appleHooks: stubAppleHooks,
+        onError,
+      };
+      const a = express();
+      a.use(express.json());
+      a.use(m.createAttestRouter(deps));
+      a.post("/transfer", ...m.attest(deps, { policy: allowUnverified }), (req, res) => {
+        res.json({ body: req.body });
+      });
+      for (const nonceHeader of ["stale-nonce", undefined]) {
+        const r = request(a).post("/transfer").set("X-Attest-Platform", platform);
+        if (nonceHeader) r.set("X-Attest-Nonce", nonceHeader);
+        const res = await r.send({ amount: 1 });
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ body: { amount: 1 } });
+      }
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]![1]).toEqual({ stage: "verify", cause: "verifier_not_configured" });
+    },
+  );
 
   it("ios without an Apple verifier in real mode reports once and routes to onUnverified", async () => {
     const m = await import("./middleware.js");

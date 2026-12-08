@@ -325,9 +325,9 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 
 `attest()` returns `[rawBodyCapture(...), verify]`. `rawBodyCapture({ limitBytes, timeoutMs, onError? })` checks, in order:
 
-1. `req.attestRawBody` is already set (by `attestRawBodyVerify`) → continue.
-2. `Content-Encoding` is present and is not `identity` (trimmed, case-insensitive) → 415 `unsupported_media_type`.
-3. `X-Attest-Platform` is absent or `unverified` → continue without capture (K6). The stream stays readable for downstream parsers.
+1. `Content-Encoding` is present and is not `identity` (trimmed, case-insensitive) → 415 `unsupported_media_type`. This comes first because a global parser may already have decoded the body.
+2. `req.attestRawBody` is already set (by `attestRawBodyVerify`) → continue.
+3. The request routes to the unverified verdict (§7.3: platform absent, `unverified`, unknown, or without a configured verifier) → continue without capture (K6). The stream stays readable for downstream parsers.
 4. The body was already consumed by an upstream parser → continue; a proof then gives `HASH_MISMATCH`.
 5. Otherwise capture the body:
    - over `limitBytes` (`AttestOptions.bodyLimitBytes`, else `config.bodyLimitBytes`) → 413 `payload_too_large` with `Connection: close`. Up to 1 MiB more is drained and discarded so the client can read the response;

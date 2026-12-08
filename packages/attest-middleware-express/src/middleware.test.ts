@@ -177,6 +177,7 @@ describe("attest middleware", () => {
       .post("/transfer")
       .set("X-Attest-Platform", "ios")
       .set("X-Attest-Nonce", challenge.body.nonce)
+      .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict))
       .send({ amount: 1 });
     expect(handlerHit).toBe(false);
     expect(res.status).toBe(403);
@@ -315,7 +316,7 @@ describe("attest middleware", () => {
       const res = await request(app)
         .post("/transfer")
         .timeout(2000)
-        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Platform", "android")
         .set("X-Attest-Nonce", challenge.body.nonce)
         .send({ amount: 1 });
       expect(res.status).toBe(403);

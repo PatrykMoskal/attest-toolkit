@@ -24,9 +24,13 @@ import { InMemoryRateLimiter } from "./rate-limit.js";
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
-import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
 import {
-  claimsNoProof,
+  applyPolicy,
+  failVerdict,
+  unverifiedRouting,
+  verifyAttestedRequest,
+} from "./verify.js";
+import {
   DEFAULT_BODY_TIMEOUT_MS,
   platformHeader,
   rawBodyCapture,
@@ -236,7 +240,10 @@ function verifyHandler(
 
     // A proof without captured bytes cannot be bound (an upstream parser ate
     // the body). K6: without a proof there is nothing to bind.
-    if (ar.attestRawBody === undefined && !claimsNoProof(req)) {
+    if (
+      ar.attestRawBody === undefined &&
+      unverifiedRouting(setup, req.headers) === null
+    ) {
       const verdict = failVerdict(platformHeader(req) ?? "ios", "HASH_MISMATCH");
       const policyAction = applyPolicy(verdict, policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
@@ -320,6 +327,7 @@ export function attest(
       limitBytes: options.bodyLimitBytes ?? setup.config.bodyLimitBytes,
       timeoutMs: options.bodyTimeoutMs ?? DEFAULT_BODY_TIMEOUT_MS,
       onError: deps.onError,
+      skipCapture: (req) => unverifiedRouting(setup, req.headers) !== null,
     }),
     verifyHandler(setup, deps, options),
   ];

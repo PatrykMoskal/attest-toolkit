@@ -54,7 +54,7 @@ Normative spec: [docs/hashing-spec.md](./docs/hashing-spec.md). Shared vectors: 
 
 ## Prerequisites (real devices)
 
-Apple Developer App Attest, Play Integrity API, Node 20+ (Node 24+ recommended for `node-app-attest`), pnpm, real iPhone and Android for UAT.
+Apple Developer App Attest, Play Integrity API, Node 24+, pnpm, real iPhone and Android for UAT.
 
 ## License
 

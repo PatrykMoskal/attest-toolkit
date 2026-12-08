@@ -7,6 +7,7 @@ import {
   attest,
   attestMiddleware,
   createAttestRouter,
+  rawBodyCapture,
 } from "./middleware.js";
 
 const mockVerdict: Verdict = {
@@ -345,5 +346,79 @@ describe("attest middleware", () => {
         .set("X-Attest-Mock-Verdict", JSON.stringify(mockVerdict));
       expect(res.status).toBe(200);
     });
+  });
+
+  describe("no usable proof never does better than no header", () => {
+    const realDeps = (store: MemoryAttestStore) => ({
+      store,
+      config: {
+        mode: "real" as const,
+        nonceTtlSec: 300,
+        allowDevelopmentEnvironment: false,
+      },
+    });
+    const lenientPolicy = require({ app: "genuine" })
+      .onUnverified("deny")
+      .onFail("allow")
+      .build();
+
+    async function postWithPlatform(platform: string) {
+      const store = new MemoryAttestStore();
+      const deps = realDeps(store);
+      const handler = vi.fn((_req: unknown, res: express.Response) =>
+        res.json({ ok: true }),
+      );
+      const app = express();
+      app.use(createAttestRouter(deps));
+      app.post("/transfer", ...attest(deps, { policy: lenientPolicy }), handler);
+      const challenge = await request(app).get("/attest/challenge");
+      const res = await request(app)
+        .post("/transfer")
+        .timeout(2000)
+        .set("X-Attest-Platform", platform)
+        .set("X-Attest-Nonce", challenge.body.nonce)
+        .set("Content-Type", "text/plain")
+        .send("{}");
+      return { res, handler };
+    }
+
+    it("denies an unknown platform with a fresh nonce", async () => {
+      const { res, handler } = await postWithPlatform("web");
+      expect(res.status).toBe(403);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("denies ios when no appleHooks are configured", async () => {
+      const { res, handler } = await postWithPlatform("ios");
+      expect(res.status).toBe(403);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("denies a hard reason even under onFail(allow)", async () => {
+      const store = new MemoryAttestStore();
+      const deps = realDeps(store);
+      const handler = vi.fn((_req: unknown, res: express.Response) =>
+        res.json({ ok: true }),
+      );
+      const app = express();
+      app.use(express.json());
+      app.use(createAttestRouter(deps));
+      app.post("/transfer", ...attest(deps, { policy: lenientPolicy }), handler);
+      const challenge = await request(app).get("/attest/challenge");
+      const res = await request(app)
+        .post("/transfer")
+        .timeout(2000)
+        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Nonce", challenge.body.nonce)
+        .send({ amount: 1 });
+      expect(res.status).toBe(403);
+      expect(res.body.reasons).toContain("HASH_MISMATCH");
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rawBodyCapture rejects an invalid limitBytes at construction", () => {
+    expect(() => rawBodyCapture({ limitBytes: Number.NaN })).toThrow(TypeError);
+    expect(() => rawBodyCapture({ limitBytes: -1 })).toThrow(TypeError);
   });
 });

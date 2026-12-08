@@ -25,6 +25,10 @@ export type AppLevel = "genuine" | "unrecognized" | "unknown";
 export interface PolicyRequirements {
   app?: AppLevel;
   device?: DeviceLevel[];
+  /**
+   * @deprecated Has no effect. Trust is derived from the verdict; hard reason
+   * codes always deny and an untrusted verdict follows `onFail`.
+   */
   trusted?: boolean;
 }
 

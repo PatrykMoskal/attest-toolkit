@@ -24,7 +24,7 @@ jobs:
       - run: pnpm test
       - name: No node imports in attest-core
         run: |
-          if rg 'from ["'\'']node:' packages/attest-core/src; then
+          if grep -rE "from [\"']node:" packages/attest-core/src; then
             exit 1
           fi
       - name: Hashing vector count

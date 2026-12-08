@@ -101,7 +101,11 @@ export function createAttestRouter(
 
 export interface AttestOptions {
   policy: PolicyConfig;
-  /** Max request body bytes captured for hashing. Default 102_400. */
+  /**
+   * Max request body bytes captured for hashing. Default 102_400.
+   * Applied by `attest()` only (it configures `rawBodyCapture`); it has no
+   * effect on `attestMiddleware()` used on its own.
+   */
   bodyLimitBytes?: number;
 }
 
@@ -109,6 +113,11 @@ const DEFAULT_BODY_LIMIT_BYTES = 102_400;
 
 export function rawBodyCapture(options?: { limitBytes?: number }): RequestHandler {
   const limit = options?.limitBytes ?? DEFAULT_BODY_LIMIT_BYTES;
+  if (!Number.isFinite(limit) || limit < 0) {
+    throw new TypeError(
+      `rawBodyCapture: limitBytes must be a finite number >= 0, got ${String(limit)}`,
+    );
+  }
   return (req, res, next) => {
     // Body already consumed by an upstream parser: leave attestRawBody unset so
     // attestMiddleware denies with HASH_MISMATCH instead of hanging.
@@ -173,23 +182,12 @@ export function attestMiddleware(
       const policyAction = applyPolicy(verdict, options.policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
 
-      if (policyAction === "deny") {
-        res.status(403).json({
-          error: "attest_denied",
-          reasons: verdict.reasons,
-          verdict,
-        });
-        return;
-      }
-      if (policyAction === "step-up") {
-        res.status(428).json({
-          error: "attest_step_up",
-          reasons: verdict.reasons,
-          verdict,
-        });
-        return;
-      }
-      next();
+      // HASH_MISMATCH is a hard reason: policy always denies.
+      res.status(403).json({
+        error: "attest_denied",
+        reasons: verdict.reasons,
+        verdict,
+      });
       return;
     }
 

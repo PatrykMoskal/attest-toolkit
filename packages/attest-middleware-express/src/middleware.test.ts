@@ -712,4 +712,81 @@ describe("attest middleware", () => {
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
     });
   });
+
+  describe("S8 — policy input and fail-closed dispatch", () => {
+    const mockDeps = () => ({
+      store: new MemoryAttestStore(),
+      config: {
+        mode: "mock" as const,
+        nonceTtlSec: 300,
+        allowDevelopmentEnvironment: true,
+      },
+    });
+
+    async function send(
+      policy: Parameters<typeof attest>[1]["policy"],
+      verdict: Verdict,
+    ) {
+      const deps = mockDeps();
+      const handler = vi.fn((_req: express.Request, res: express.Response) => {
+        res.json({ ok: true });
+      });
+      const app = express();
+      app.use(createAttestRouter(deps));
+      app.post("/transfer", ...attest(deps, { policy }), handler);
+      const challenge = await request(app).get("/attest/challenge");
+      const res = await request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "ios")
+        .set("X-Attest-Nonce", challenge.body.nonce)
+        .set("X-Attest-Mock-Verdict", JSON.stringify(verdict))
+        .send("{}");
+      return { res, handler };
+    }
+
+    it("attest() accepts a builder without .build() and allows a good verdict", async () => {
+      const { res, handler } = await send(
+        require({ app: "genuine" }).onUnverified("deny").onFail("deny"),
+        mockVerdict,
+      );
+      expect(res.status).toBe(200);
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
+
+    it("attest() with a builder without .build() denies an untrusted verdict", async () => {
+      const { res, handler } = await send(
+        require({ app: "genuine" }).onUnverified("deny").onFail("deny"),
+        { ...mockVerdict, trusted: false, reasons: ["DEVICE_INTEGRITY_LOW"] },
+      );
+      expect(res.status).toBe(403);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it.each(["Deny", "block"])(
+      "attest() throws at construction for onFail %s",
+      (action) => {
+        expect(() =>
+          attest(mockDeps(), {
+            policy: { requirements: {}, onUnverified: "deny", onFail: action } as never,
+          }),
+        ).toThrow(/attest: invalid policy/);
+      },
+    );
+
+    it("attest() throws at construction when onFail is missing", () => {
+      expect(() =>
+        attest(mockDeps(), {
+          policy: { requirements: {}, onUnverified: "deny" } as never,
+        }),
+      ).toThrow(/attest: invalid policy/);
+    });
+
+    it("attestMiddleware() validates the policy too", () => {
+      expect(() =>
+        attestMiddleware(mockDeps(), {
+          policy: { requirements: {}, onUnverified: "Allow", onFail: "deny" } as never,
+        }),
+      ).toThrow(/attest: invalid policy/);
+    });
+  });
 });

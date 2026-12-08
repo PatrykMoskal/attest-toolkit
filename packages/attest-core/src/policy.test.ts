@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { evaluatePolicy, require, unverifiedVerdict } from "./policy.js";
+import {
+  evaluatePolicy,
+  require,
+  resolvePolicy,
+  unverifiedVerdict,
+} from "./policy.js";
 import type { Verdict } from "./types.js";
 
 const trustedVerdict: Verdict = {
@@ -124,5 +129,39 @@ describe("evaluatePolicy", () => {
   it("still allows unverified when onUnverified is allow", () => {
     const policy = require({}).onUnverified("allow").onFail("deny").build();
     expect(evaluatePolicy(unverifiedVerdict(), policy)).toBe("allow");
+  });
+});
+
+describe("resolvePolicy", () => {
+  it("accepts a builder without .build()", () => {
+    expect(resolvePolicy(require({ app: "genuine" }).onFail("deny"))).toEqual({
+      requirements: { app: "genuine" },
+      onUnverified: "deny",
+      onFail: "deny",
+    });
+  });
+
+  it("accepts a plain PolicyConfig", () => {
+    const config = {
+      requirements: { device: ["strong" as const] },
+      onUnverified: "allow" as const,
+      onFail: "step-up" as const,
+    };
+    expect(resolvePolicy(config)).toEqual(config);
+  });
+
+  it.each([
+    ["capitalised action", { requirements: {}, onUnverified: "deny", onFail: "Deny" }],
+    ["unknown action", { requirements: {}, onUnverified: "block", onFail: "deny" }],
+    ["missing onFail", { requirements: {}, onUnverified: "deny" }],
+    ["typo key", { requirements: {}, onUnverified: "deny", onfail: "deny" }],
+    [
+      "unknown device level",
+      { requirements: { device: ["high"] }, onUnverified: "deny", onFail: "deny" },
+    ],
+    ["missing requirements", { onUnverified: "deny", onFail: "deny" }],
+  ])("throws TypeError for %s", (_name, input) => {
+    expect(() => resolvePolicy(input as never)).toThrow(TypeError);
+    expect(() => resolvePolicy(input as never)).toThrow(/attest: invalid policy/);
   });
 });

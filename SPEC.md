@@ -206,12 +206,14 @@ interface AttestStore {
 ### 7.7 Policy
 
 ```ts
-attest({
-  policy: require({ app: "genuine", device: ["strong", "standard"] })
-    .onUnverified("deny")
-    .onFail("step-up"),
-});
+const policy = require({ app: "genuine", device: ["strong", "standard"] })
+  .onUnverified("deny")
+  .onFail("step-up");
+
+app.post("/transfer", ...attest(deps, { policy }), handler);
 ```
+
+`policy` is a builder (`.build()` optional) or a plain `PolicyConfig`. An invalid policy throws when `attest()` is called.
 
 Proof failures (the hard set: `NONCE_UNKNOWN`, `NONCE_REUSED`, `NONCE_EXPIRED`, `HASH_MISMATCH`, `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `KEY_UNKNOWN`, `TOKEN_EXPIRED`, `ENVIRONMENT_MISMATCH`) always deny, overriding both `onUnverified` and `onFail`; `onFail` covers only integrity-level failures.
 

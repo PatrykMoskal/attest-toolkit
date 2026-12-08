@@ -1,3 +1,4 @@
+import { policyConfigSchema } from "./schemas.js";
 import type { PolicyAction, ReasonCode, Verdict } from "./types.js";
 
 // Proof failures: never softened by onFail/onUnverified (SPEC §7.7).
@@ -38,7 +39,7 @@ export interface PolicyConfig {
   onFail: PolicyAction;
 }
 
-class PolicyBuilder {
+export class PolicyBuilder {
   private requirements: PolicyRequirements = {};
   private unverifiedAction: PolicyAction = "deny";
   private failAction: PolicyAction = "deny";
@@ -65,6 +66,31 @@ class PolicyBuilder {
       onFail: this.failAction,
     };
   }
+}
+
+export type PolicyInput = PolicyBuilder | PolicyConfig;
+
+/**
+ * Normalise a policy given to attest(): call `.build()` on a builder, then
+ * validate. Throws TypeError at construction so a bad policy never reaches a
+ * request.
+ */
+export function resolvePolicy(input: PolicyInput): PolicyConfig {
+  // Duck type, not instanceof: two installed copies of attest-core must work.
+  const candidate =
+    input !== null &&
+    typeof input === "object" &&
+    typeof (input as { build?: unknown }).build === "function"
+      ? (input as PolicyBuilder).build()
+      : input;
+  const parsed = policyConfigSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+      .join("; ");
+    throw new TypeError(`attest: invalid policy: ${issues}`);
+  }
+  return parsed.data;
 }
 
 export function require(req: PolicyRequirements): PolicyBuilder {

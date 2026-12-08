@@ -6,7 +6,8 @@ import {
   iosAttestBodySchema,
   type AttestStore,
   type ConsumeNonceResult,
-  type PolicyConfig,
+  resolvePolicy,
+  type PolicyInput,
   type ReasonCode,
 } from "attest-core";
 import { verifyIosAttestation, type AppleVerifyHooks } from "attest-apple";
@@ -112,7 +113,8 @@ export function createAttestRouter(
 }
 
 export interface AttestOptions {
-  policy: PolicyConfig;
+  /** A builder (`.build()` optional) or a plain PolicyConfig. Validated at construction. */
+  policy: PolicyInput;
   /**
    * Max request body bytes captured for hashing. Default 102_400.
    * Applied by `attest()` only (it configures `rawBodyCapture`); it has no
@@ -183,6 +185,7 @@ export function attestMiddleware(
   deps: CreateAttestRouterOptions,
   options: AttestOptions,
 ): RequestHandler {
+  const policy = resolvePolicy(options.policy);
   const onFailure = createAttestErrorHandler({ onError: deps.onError });
   const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {
     const ar = req as AttestRequest;
@@ -192,7 +195,7 @@ export function attestMiddleware(
       const rawPlatform = req.headers[ATTEST_HEADERS.platform.toLowerCase()];
       const platform = Array.isArray(rawPlatform) ? rawPlatform[0] : rawPlatform;
       const verdict = failVerdict(platform ?? "ios", "HASH_MISMATCH");
-      const policyAction = applyPolicy(verdict, options.policy);
+      const policyAction = applyPolicy(verdict, policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
 
       // HASH_MISMATCH is a hard reason: policy always denies.
@@ -222,15 +225,12 @@ export function attestMiddleware(
       },
     );
 
-    const policyAction = applyPolicy(verdict, options.policy);
+    const policyAction = applyPolicy(verdict, policy);
     ar.attest = { verdict, policyAction, rawBody: bodyBytes };
 
-    if (policyAction === "deny") {
-      res.status(403).json({
-        error: "attest_denied",
-        reasons: verdict.reasons,
-        verdict,
-      });
+    // Fail closed (K2): only an explicit "allow" reaches the protected handler.
+    if (policyAction === "allow") {
+      next();
       return;
     }
     if (policyAction === "step-up") {
@@ -241,7 +241,11 @@ export function attestMiddleware(
       });
       return;
     }
-    next();
+    res.status(403).json({
+      error: "attest_denied",
+      reasons: verdict.reasons,
+      verdict,
+    });
   });
   // Handle verify-stage failures here so attest() stays a plain RequestHandler[]
   // and attestMiddleware() used on its own also answers 503.

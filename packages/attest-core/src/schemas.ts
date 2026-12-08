@@ -15,11 +15,36 @@ const reasonCodeSchema = z.enum([
   "UNSUPPORTED_DEVICE",
 ]);
 
+const appLevelSchema = z.enum(["genuine", "unrecognized", "unknown"]);
+const deviceLevelSchema = z.enum([
+  "strong",
+  "standard",
+  "basic",
+  "none",
+  "unverified",
+]);
+
+export const policyActionSchema = z.enum(["allow", "step-up", "deny"]);
+
+export const policyConfigSchema = z
+  .object({
+    requirements: z
+      .object({
+        app: appLevelSchema.optional(),
+        device: z.array(deviceLevelSchema).optional(),
+        trusted: z.boolean().optional(),
+      })
+      .strict(),
+    onUnverified: policyActionSchema,
+    onFail: policyActionSchema,
+  })
+  .strict();
+
 export const verdictSchema = z.object({
   trusted: z.boolean(),
   platform: z.enum(["ios", "android"]),
-  app: z.enum(["genuine", "unrecognized", "unknown"]),
-  device: z.enum(["strong", "standard", "basic", "none", "unverified"]),
+  app: appLevelSchema,
+  device: deviceLevelSchema,
   risk: z.enum(["low", "medium", "high"]),
   reasons: z.array(reasonCodeSchema),
   keyId: z.string().optional(),

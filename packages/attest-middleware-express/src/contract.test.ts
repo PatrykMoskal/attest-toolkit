@@ -123,6 +123,31 @@ type Row = {
 
 const rows: Row[] = [
   {
+    name: "protected Content-Encoding gzip",
+    run: async () => {
+      const b = build();
+      const res = await request(b.app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "ios")
+        .set("Content-Encoding", "gzip")
+        .send("{}");
+      return { b, res };
+    },
+    status: 415,
+    error: "unsupported_media_type",
+    reasons: [],
+  },
+  {
+    name: "unverified without a captured body → onUnverified",
+    run: async () => {
+      const b = build({ before: express.json() });
+      return { b, res: await request(b.app).post("/transfer").send({ amount: 1 }) };
+    },
+    status: 403,
+    error: "attest_denied",
+    reasons: ["UNSUPPORTED_DEVICE"],
+  },
+  {
     name: "challenge rate-limited",
     run: async () => {
       const b = build({ deps: { rateLimit: { check: async () => false } } });

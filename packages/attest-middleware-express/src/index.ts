@@ -2,7 +2,6 @@ export {
   createAttestRouter,
   attest,
   attestMiddleware,
-  rawBodyCapture,
   type AttestOptions,
   type CreateAttestRouterOptions,
 } from "./middleware.js";
@@ -21,5 +20,6 @@ export {
   type AttestErrorCode,
 } from "./responses.js";
 export { verifyAttestedRequest, applyPolicy } from "./verify.js";
+export { attestRawBodyVerify, rawBodyCapture } from "./body.js";
 export type { AttestRequest, AttestVerdictEvent } from "./types.js";
 export { InMemoryRateLimiter } from "./rate-limit.js";

@@ -43,11 +43,17 @@ export async function verifyAttestedRequest(
   consumeError?: ReasonCode;
   /** O1: what a verifier hook threw (reported as proof_rejected). */
   proofError?: unknown;
+  /** S11: the claimed platform has no verifier (reported as verifier_not_configured). */
+  unconfiguredPlatform?: string;
 }> {
   const platform = header(input.headers, ATTEST_HEADERS.platform);
 
   if (platform === "unverified" || !platform) {
     return { verdict: unverifiedVerdict() };
+  }
+  // K6: an unknown platform never does better than no header.
+  if (platform !== "ios" && platform !== "android") {
+    return { verdict: unverifiedVerdict(), unconfiguredPlatform: platform };
   }
 
   const nonce = header(input.headers, ATTEST_HEADERS.nonce);
@@ -143,7 +149,8 @@ export async function verifyAttestedRequest(
   // No usable proof (unknown platform, or hooks not configured): never do
   // better than a request that omits the header, so route to onUnverified.
   return {
-    verdict: unverifiedVerdict(platform === "android" ? "android" : "ios"),
+    verdict: unverifiedVerdict(platform),
+    unconfiguredPlatform: platform,
   };
 }
 

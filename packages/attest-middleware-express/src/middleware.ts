@@ -1,5 +1,4 @@
 import {
-  ATTEST_HEADERS,
   challengeExpiresAt,
   generateNonce,
   iosAttestBodySchema,
@@ -26,6 +25,45 @@ import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
 import { applyPolicy, failVerdict, verifyAttestedRequest } from "./verify.js";
+import {
+  claimsNoProof,
+  DEFAULT_BODY_TIMEOUT_MS,
+  platformHeader,
+  rawBodyCapture,
+} from "./body.js";
+
+export { rawBodyCapture } from "./body.js";
+
+// S11: report each missing verifier once per process. Unknown header values
+// share one slot so clients cannot grow this set.
+const reportedUnconfigured = new Set<string>();
+
+function reportUnconfigured(deps: AttestMiddlewareDeps, platform: string): void {
+  const slot = platform === "ios" || platform === "android" ? platform : "other";
+  if (reportedUnconfigured.has(slot)) return;
+  reportedUnconfigured.add(slot);
+  safeInvoke(
+    deps.onError,
+    new Error(`verifier_not_configured: ${platform.slice(0, 64)}`),
+    { stage: "verify", cause: "verifier_not_configured" },
+  );
+}
+
+/** K7: after allow, a JSON body the app has not parsed is parsed from the captured bytes. */
+function populateJsonBody(req: Request): boolean {
+  const ar = req as AttestRequest & { _body?: boolean };
+  if (ar.attestRawBody === undefined || ar._body || !req.is("application/json")) {
+    return true;
+  }
+  const text = Buffer.from(ar.attestRawBody).toString("utf8");
+  try {
+    req.body = text.trim() === "" ? {} : JSON.parse(text);
+  } catch {
+    return false;
+  }
+  ar._body = true;
+  return true;
+}
 
 function nonceConsumeReason(
   consume: Exclude<ConsumeNonceResult, "ok">,
@@ -115,6 +153,7 @@ export function createAttestRouter(
       };
       const apple = setup.apple;
       if (!apple) {
+        reportUnconfigured(options, "ios");
         sendAttestError(res, 501, "verifier_not_configured");
         return;
       }
@@ -172,64 +211,8 @@ export interface AttestOptions {
    * configures `rawBodyCapture`); no effect on `attestMiddleware()` alone.
    */
   bodyLimitBytes?: number;
-}
-
-const DEFAULT_BODY_LIMIT_BYTES = 102_400;
-
-export function rawBodyCapture(options?: { limitBytes?: number }): RequestHandler {
-  const limit = options?.limitBytes ?? DEFAULT_BODY_LIMIT_BYTES;
-  if (!Number.isFinite(limit) || limit < 0) {
-    throw new TypeError(
-      `rawBodyCapture: limitBytes must be a finite number >= 0, got ${String(limit)}`,
-    );
-  }
-  return (req, res, next) => {
-    // Body already consumed by an upstream parser: leave attestRawBody unset so
-    // attestMiddleware denies with HASH_MISMATCH instead of hanging.
-    if (req.readableEnded) {
-      next();
-      return;
-    }
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let done = false;
-    const cleanup = () => {
-      req.off("data", onData);
-      req.off("end", onEnd);
-      req.off("error", onError);
-    };
-    const onData = (chunk: Buffer) => {
-      if (done) return;
-      size += chunk.length;
-      if (size > limit) {
-        done = true;
-        cleanup();
-        chunks.length = 0;
-        req.pause();
-        res.setHeader("Connection", "close");
-        res.once("finish", () => req.destroy());
-        sendAttestError(res, 413, "payload_too_large");
-        return;
-      }
-      chunks.push(chunk);
-    };
-    const onEnd = () => {
-      if (done) return;
-      done = true;
-      cleanup();
-      (req as AttestRequest).attestRawBody = new Uint8Array(Buffer.concat(chunks));
-      next();
-    };
-    const onError = (err: Error) => {
-      if (done) return;
-      done = true;
-      cleanup();
-      next(err);
-    };
-    req.on("data", onData);
-    req.on("end", onEnd);
-    req.on("error", onError);
-  };
+  /** Time allowed for the whole request body to arrive (408 after). Default 10_000. `attest()` only. */
+  bodyTimeoutMs?: number;
 }
 
 export function attestMiddleware(
@@ -251,10 +234,10 @@ function verifyHandler(
     const ar = req as AttestRequest;
     const path = req.originalUrl || req.path;
 
-    if (ar.attestRawBody === undefined) {
-      const rawPlatform = req.headers[ATTEST_HEADERS.platform.toLowerCase()];
-      const platform = Array.isArray(rawPlatform) ? rawPlatform[0] : rawPlatform;
-      const verdict = failVerdict(platform ?? "ios", "HASH_MISMATCH");
+    // A proof without captured bytes cannot be bound (an upstream parser ate
+    // the body). K6: without a proof there is nothing to bind.
+    if (ar.attestRawBody === undefined && !claimsNoProof(req)) {
+      const verdict = failVerdict(platformHeader(req) ?? "ios", "HASH_MISMATCH");
       const policyAction = applyPolicy(verdict, policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
       emitVerdict(deps, req, startedAt, {
@@ -274,9 +257,9 @@ function verifyHandler(
       return;
     }
 
-    const bodyBytes = ar.attestRawBody;
+    const bodyBytes = ar.attestRawBody ?? new Uint8Array();
 
-    const { verdict, proofError } = await verifyAttestedRequest(
+    const { verdict, proofError, unconfiguredPlatform } = await verifyAttestedRequest(
       { ...setup, store: deps.store },
       {
         method: req.method,
@@ -286,6 +269,9 @@ function verifyHandler(
       },
     );
 
+    if (unconfiguredPlatform !== undefined) {
+      reportUnconfigured(deps, unconfiguredPlatform);
+    }
     if (proofError !== undefined) {
       safeInvoke(deps.onError, proofError, { stage: "verify", cause: "proof_rejected" });
     }
@@ -300,6 +286,10 @@ function verifyHandler(
 
     // Fail closed (K2): only an explicit "allow" reaches the protected handler.
     if (policyAction === "allow") {
+      if (!populateJsonBody(req)) {
+        sendAttestError(res, 400, "invalid_request");
+        return;
+      }
       next();
       return;
     }
@@ -328,6 +318,8 @@ export function attest(
   return [
     rawBodyCapture({
       limitBytes: options.bodyLimitBytes ?? setup.config.bodyLimitBytes,
+      timeoutMs: options.bodyTimeoutMs ?? DEFAULT_BODY_TIMEOUT_MS,
+      onError: deps.onError,
     }),
     verifyHandler(setup, deps, options),
   ];

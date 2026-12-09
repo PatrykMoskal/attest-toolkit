@@ -14,7 +14,7 @@ import type { NextFunction, Request, RequestHandler, Response, Router } from "ex
 import { createHash } from "node:crypto";
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
-import { clientIp, compileTrust, InMemoryRateLimiter } from "./rate-limit.js";
+import { clientIp, compileTrust, InMemoryRateLimiter, rateLimitIpKey } from "./rate-limit.js";
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
@@ -104,7 +104,7 @@ export function createAttestRouter(options: CreateAttestRouterOptions): Router {
   router.get(
     "/attest/challenge",
     wrapAsync("challenge", async (req, res) => {
-      const ip = clientIp(req, trust);
+      const ip = rateLimitIpKey(clientIp(req, trust));
       if (!(await rateLimit.hit(`challenge:ip:${ip}`, limits.challengePerIpPerMinute, 60))) {
         sendAttestError(res, 429, "rate_limited");
         return;
@@ -135,7 +135,7 @@ export function createAttestRouter(options: CreateAttestRouterOptions): Router {
         sendAttestError(res, 501, "verifier_not_configured");
         return;
       }
-      const ip = clientIp(req, trust);
+      const ip = rateLimitIpKey(clientIp(req, trust));
       if (!(await rateLimit.hit(`register:ip:${ip}`, limits.registerPerIpPerMinute, 60))) {
         sendAttestError(res, 429, "rate_limited");
         return;

@@ -33,7 +33,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     (timeoutMs) => {
       expect(() =>
         createGoogleApiDecodeHooks({
-          credentials: {},
           packageName: "com.example.bank",
           client: clientWith(() => Promise.resolve({ data: {} })),
           timeoutMs,
@@ -45,7 +44,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("timeoutMs 2147483647 is accepted", () => {
     expect(() =>
       createGoogleApiDecodeHooks({
-        credentials: {},
         packageName: "com.example.bank",
         client: clientWith(() => Promise.resolve({ data: {} })),
         timeoutMs: 2147483647,
@@ -56,7 +54,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("returns tokenPayloadExternal from the client", async () => {
     const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "com.example.bank",
       client: clientWith(decode),
     });
@@ -70,7 +67,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("passes a custom timeoutMs to the client", async () => {
     const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       timeoutMs: 1234,
       client: clientWith(decode),
@@ -83,7 +79,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     "an HTTP 400 (%s) is a plain Error, not a dependency error",
     async (shape) => {
       const hooks = createGoogleApiDecodeHooks({
-        credentials: {},
         packageName: "p",
         client: clientWith(() => Promise.reject(httpError(400, shape))),
       });
@@ -95,7 +90,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
 
   it("a 400 without config.url (injected client) is a plain Error", async () => {
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       client: clientWith(() =>
         Promise.reject(Object.assign(new Error("x"), { response: { status: 400 } })),
@@ -128,7 +122,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   ])("a 400 from OAuth credentials (%s) is a dependency error", async (_n, shape) => {
     const e = Object.assign(new Error("oauth"), shape, { status: 400, code: "400" });
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       client: clientWith(() => Promise.reject(e)),
     });
@@ -137,7 +130,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
 
   it("a response without tokenPayloadExternal is a plain Error", async () => {
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       client: clientWith(() => Promise.resolve({ data: {} })),
     });
@@ -150,7 +142,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     "HTTP %i throws AttestDependencyError",
     async (status) => {
       const hooks = createGoogleApiDecodeHooks({
-        credentials: {},
         packageName: "p",
         client: clientWith(() => Promise.reject(httpError(status))),
       });
@@ -163,7 +154,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     async (code) => {
       const e = Object.assign(new Error("net"), { code });
       const hooks = createGoogleApiDecodeHooks({
-        credentials: {},
         packageName: "p",
         client: clientWith(() => Promise.reject(e)),
       });
@@ -175,7 +165,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
 
   it("an unknown error shape throws AttestDependencyError", async () => {
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       client: clientWith(() => Promise.reject("weird")),
     });
@@ -185,7 +174,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("a hung client is bounded by timeoutMs and gives AttestDependencyError", async () => {
     vi.useFakeTimers();
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       timeoutMs: 50,
       client: clientWith(() => new Promise(() => {})),
@@ -200,7 +188,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     vi.useFakeTimers();
     let seenSignal: AbortSignal | undefined;
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       timeoutMs: 50,
       client: clientWith((_p, o) => {
@@ -217,7 +204,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("a decode that completes in time is not aborted", async () => {
     let seenSignal: AbortSignal | undefined;
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       client: clientWith((_p, o) => {
         seenSignal = o.signal;
@@ -231,7 +217,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("a client that rejects with AbortError after the deadline still gives the timeout AttestDependencyError", async () => {
     vi.useFakeTimers();
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       timeoutMs: 50,
       client: clientWith(
@@ -253,7 +238,6 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("clears the timer after a fast success", async () => {
     vi.useFakeTimers();
     const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
       packageName: "p",
       client: clientWith(() => Promise.resolve({ data: { tokenPayloadExternal: payload } })),
     });
@@ -314,6 +298,78 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     expect(warn.mock.calls).toEqual([]);
     emit.mockRestore();
     warn.mockRestore();
+  });
+
+  it("neither credentials nor client throws TypeError at creation", () => {
+    expect(() => createGoogleApiDecodeHooks({ packageName: "p" })).toThrow(
+      new TypeError("attest-google: pass exactly one of credentials or client"),
+    );
+  });
+
+  it("both credentials and client throws TypeError at creation", () => {
+    expect(() =>
+      createGoogleApiDecodeHooks({
+        credentials: { client_email: "a@b", private_key: "k" },
+        client: clientWith(() => Promise.resolve({ data: {} })),
+        packageName: "p",
+      }),
+    ).toThrow(new TypeError("attest-google: pass exactly one of credentials or client"));
+  });
+
+  it("a client alone works and runs no credential checks", async () => {
+    const hooks = createGoogleApiDecodeHooks({
+      client: clientWith(() => Promise.resolve({ data: { tokenPayloadExternal: payload } })),
+      packageName: "p",
+    });
+    await expect(hooks.decodeToken("t")).resolves.toEqual(payload);
+  });
+
+  it("passes universe_domain and quota_project_id to the JWT when non-empty strings", async () => {
+    const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
+    const JWT = vi.fn();
+    const importer = vi
+      .fn()
+      .mockResolvedValue({ auth: { JWT }, playintegrity: () => clientWith(decode) });
+    const hooks = createGoogleApiDecodeHooksWithImporter(
+      {
+        credentials: {
+          client_email: "a@b",
+          private_key: "k",
+          universe_domain: "example.com",
+          quota_project_id: "proj",
+        },
+        packageName: "p",
+      },
+      importer,
+    );
+    await hooks.decodeToken("t");
+    expect(JWT).toHaveBeenCalledWith(
+      expect.objectContaining({ universeDomain: "example.com", quotaProjectId: "proj" }),
+    );
+  });
+
+  it("omits universeDomain and quotaProjectId when absent or empty", async () => {
+    const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
+    const JWT = vi.fn();
+    const importer = vi
+      .fn()
+      .mockResolvedValue({ auth: { JWT }, playintegrity: () => clientWith(decode) });
+    const hooks = createGoogleApiDecodeHooksWithImporter(
+      {
+        credentials: {
+          client_email: "a@b",
+          private_key: "k",
+          universe_domain: "",
+          quota_project_id: 5,
+        },
+        packageName: "p",
+      },
+      importer,
+    );
+    await hooks.decodeToken("t");
+    const opts = JWT.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect("universeDomain" in opts).toBe(false);
+    expect("quotaProjectId" in opts).toBe(false);
   });
 
   it.each([

@@ -167,6 +167,7 @@ Behaviour:
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.
 - If the provider has expired on Android (`INTEGRITY_TOKEN_PROVIDER_INVALID`), the module re-prepares it once and retries.
+- Android: `isSupported()` is `false` when Google Play services is unavailable. Then `attest()` does nothing and `signRequest` returns only `X-Attest-Platform: unverified` and `X-Attest-Nonce`. On a supported device every Play Integrity failure rejects `E_INTEGRITY_<errorCode>` (never a fallback to `unverified`), and Android never rejects `E_KEY_INVALID`. A missing or non-numeric `androidCloudProjectNumber` in `real` mode is `E_NOT_CONFIGURED`. `mock` requires a debuggable app (`FLAG_DEBUGGABLE`), else `E_UNSUPPORTED`. `resetKey()` drops the cached provider.
 
 ### 7.2 Request hashing spec (normative, the single most important contract) — K7, K8
 

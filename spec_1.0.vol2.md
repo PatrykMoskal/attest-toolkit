@@ -329,19 +329,20 @@ All B-tasks keep the JS API in SPEC §7.1. B1 changes only JS and can start befo
   - adds `resetKey(): Promise<void>`
   - removes `computeHashHex` from the public client; it stays in Spec for tests only, as `computeHashHexForTest`
 - `attestFetch` algorithm (B5):
-  1. URL: a `URL` object, or a string with a scheme (`/^[a-z][a-z0-9+.-]*:/i`), is used as-is. A string that starts with `/` becomes `new URL(baseUrl + input)`, so a `baseUrl` path prefix is kept (`new URL("/pay", ".../v1/")` would drop `/v1`). Any other string becomes `new URL(input, baseUrl + "/")`. PATH = `url.pathname + url.search` (K8), and the request goes to exactly `url.href`, so the bytes signed are the bytes sent. Method = `(init.method ?? "GET").toUpperCase()`. Body bytes: a string as UTF-8, `ArrayBuffer`/`Uint8Array` as-is, absent as empty. Any other body type rejects with `E_UNSUPPORTED`. For `GET` and `HEAD`, the empty bytes are signed and `body` is left out of the `fetch` init (the RN fetch polyfill rejects a GET/HEAD with a body); a non-empty body on `GET` or `HEAD` rejects with `E_UNSUPPORTED` before anything is signed or sent.
+  1. URL: a `URL` object, or a string with a scheme (`/^[a-z][a-z0-9+.-]*:/i`), is used as-is. A string that starts with `/` becomes `new URL(baseUrl + input)`, so a `baseUrl` path prefix is kept (`new URL("/pay", ".../v1/")` would drop `/v1`). Any other string becomes `new URL(input, baseUrl + "/")`. PATH = `url.pathname + url.search` (K8), and the request goes to exactly `url.href`, so the bytes signed are the bytes sent. Method = `(init.method ?? "GET").toUpperCase()`. Body bytes: a string as UTF-8, `ArrayBuffer`/`Uint8Array` as-is, absent as empty. Any other body type rejects with `E_UNSUPPORTED`. For `GET` and `HEAD`, the empty bytes are signed and the `fetch` init has no `body` key at all (the RN fetch polyfill and Node reject a GET/HEAD with any body, even `""`); a non-empty body on `GET` or `HEAD` rejects with `E_UNSUPPORTED` before anything is signed or sent.
   2. Run step 3 in a FIFO queue (`queue.ts`, one queue per client).
-  3. `attestHeaders = await signRequest({ method, path, body: bytes })`; `const h = new Headers(init.headers); for (const [k, v] of Object.entries(attestHeaders)) h.set(k, v);` (this keeps caller headers given as a `Headers`, an array of pairs or a record); `fetch(url.href, { ...init, headers: h, body })`, where `body` is the signed bytes, or left out for `GET`/`HEAD`.
+  3. `attestHeaders = await signRequest({ method, path, body: bytes })`; `const h = new Headers(init.headers); for (const [k, v] of Object.entries(attestHeaders)) h.set(k, v);` (this keeps caller headers given as a `Headers`, an array of pairs or a record); `const { body: _ignored, ...rest } = init;` then `fetch(url.href, { ...rest, headers: h, ...(sendsBody ? { body: bytes } : {}) })`, where `sendsBody` is false for `GET`/`HEAD`; spreading `init` directly would carry a caller's `body: ""` back into a GET.
   4. A 401 whose JSON `error === "attest_key_unknown"`, or a sign rejection with `E_KEY_INVALID`, runs `resetKey()`, then `attest()`, then steps 3–4 once more. It does not recover a second time; the second response or error is returned as-is.
 
 - [ ] **Step 1: Write the failing tests**
 ```ts
 it("signs and sends the same bytes", ...);                            // fake native records body; fetch receives identical Uint8Array
 it("PATH is pathname + search, percent-encoded (K8 vector)", ...);    // "/pay/café x?to=a%2Fb&n=1" → "/pay/caf%C3%A9%20x?to=a%2Fb&n=1"; the query is sent as the caller encoded it (K8: never re-encode) — Review Focus 5
-it("GET signs empty bytes and sends no body", ...);                    // fetch init has no body key
+it.each(["GET", "HEAD"])("%s signs empty bytes and sends no body", ...);   // fetch init has no body key, also when the caller passed body: ""
 it("GET with a non-empty body rejects E_UNSUPPORTED and sends nothing", ...);
 it.each(["Headers", "array", "record"])("caller headers given as %s are kept beside the attest headers", ...);
 it("an absolute URL input is used as-is", ...);
+it("a relative input without a leading / resolves under baseUrl", ...);  // baseUrl ".../v1", input "pay?x=1" → PATH "/v1/pay?x=1"
 it("baseUrl with a path prefix is kept in PATH", ...);               // baseUrl ".../v1", input "/pay" → PATH "/v1/pay" — Review Focus 3
 it("requests are signed and sent in FIFO order", ...);
 it("401 attest_key_unknown → resetKey, attest, one retry", ...);

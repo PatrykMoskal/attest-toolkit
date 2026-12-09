@@ -1,4 +1,5 @@
 import { AttestDependencyError } from "attest-core";
+import { auth, playintegrity } from "@googleapis/playintegrity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createGoogleApiDecodeHooks,
@@ -260,5 +261,21 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     expect(() =>
       createGoogleApiDecodeHooks({ credentials: "{nope", packageName: "p" }),
     ).toThrow(TypeError);
+  });
+
+  it("the real client accepts the adapter's call and has every payload field we read (type-level)", () => {
+    // Never called: no network and no credentials. `pnpm typecheck` is the real assertion.
+    // Not a plain assignment to PlayIntegrityClientLike: that matches the first (streaming)
+    // overload, and googleapis types fields as `T | null`, which the verifier already treats
+    // like a missing field (it reads every field through ?., ?? or typeof).
+    const call = () =>
+      playintegrity({ version: "v1", auth: new auth.GoogleAuth({}) }).v1.decodeIntegrityToken(
+        { packageName: "p", requestBody: { integrityToken: "t" } },
+        { timeout: 1, signal: new AbortController().signal },
+      );
+    type RealPayload = NonNullable<Awaited<ReturnType<typeof call>>["data"]["tokenPayloadExternal"]>;
+    type Missing = Exclude<keyof PlayIntegrityPayload, keyof RealPayload>;
+    const noMissingFields: [Missing] extends [never] ? true : Missing = true;
+    expect(noMissingFields).toBe(true);
   });
 });

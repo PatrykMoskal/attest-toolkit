@@ -51,11 +51,12 @@ export function runStoreContract(
 
     it("an unconsumed nonce reports expired late in the tombstone window, then unknown after 2 × TTL", () =>
       withStore(async (store) => {
+        // Both nonces start together (ttl 1 s): the waits are cumulative, 2.5 s in total.
         await store.putNonce("late", 1, "assert");
-        await new Promise((r) => setTimeout(r, 1900));
-        expect(await store.consumeNonce("late", "assert")).toBe("expired");
         await store.putNonce("gone", 1, "assert");
-        await new Promise((r) => setTimeout(r, 2100));
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(await store.consumeNonce("late", "assert")).toBe("expired");
+        await new Promise((r) => setTimeout(r, 1000));
         expect(await store.consumeNonce("gone", "assert")).toBe("unknown");
       }));
 

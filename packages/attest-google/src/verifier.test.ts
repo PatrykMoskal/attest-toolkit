@@ -8,7 +8,11 @@ import {
   resolvePolicy,
 } from "attest-core";
 import { describe, expect, it } from "vitest";
-import { verifyAndroidToken, type PlayIntegrityPayload } from "./verifier.js";
+import {
+  createPlayIntegrityDecodeHooks,
+  verifyAndroidToken,
+  type PlayIntegrityPayload,
+} from "./verifier.js";
 
 describe("A6 — Android mapping (K4, K5)", () => {
   const cfg = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
@@ -374,5 +378,15 @@ describe("A8 — verifyAndroidToken dependency errors (R8)", () => {
       input,
     );
     expect(r).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
+  });
+});
+
+describe("createPlayIntegrityDecodeHooks", () => {
+  it("wraps the decode callback as decodeToken", async () => {
+    const payload: PlayIntegrityPayload = {};
+    const decode = async () => payload;
+    const hooks = createPlayIntegrityDecodeHooks(decode);
+    expect(hooks.decodeToken).toBe(decode);
+    expect(await hooks.decodeToken("t")).toBe(payload);
   });
 });

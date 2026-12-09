@@ -48,3 +48,39 @@ describe("MemoryAttestStore limits", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("MemoryAttestStore deleteKey and clear", () => {
+  const rec = {
+    publicKey: "pk",
+    counter: 1,
+    environment: "production" as const,
+    createdAt: 1_700_000_000_000,
+  };
+
+  it("deleteKey removes one key", async () => {
+    const store = new MemoryAttestStore();
+    try {
+      await store.saveKey("a", rec);
+      await store.saveKey("b", rec);
+      await store.deleteKey("a");
+      expect(await store.getKey("a")).toBeNull();
+      expect(await store.getKey("b")).not.toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+
+  it("clear drops every nonce and key", async () => {
+    const store = new MemoryAttestStore();
+    try {
+      await store.saveKey("a", rec);
+      await store.putNonce("n", 60, "assert");
+      await store.clear();
+      expect(await store.getKey("a")).toBeNull();
+      expect(store.size).toBe(0);
+      expect(await store.consumeNonce("n", "assert")).toBe("unknown");
+    } finally {
+      store.close();
+    }
+  });
+});

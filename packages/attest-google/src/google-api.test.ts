@@ -275,13 +275,13 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     // Not a plain assignment to PlayIntegrityClientLike: that matches the first (streaming)
     // overload, and googleapis types fields as `T | null`, which the verifier already treats
     // like a missing field (it reads every field through ?., ?? or typeof).
-    const call = () =>
+    const _call = () =>
       playintegrity({ version: "v1", auth: new auth.GoogleAuth({}) }).v1.decodeIntegrityToken(
         { packageName: "p", requestBody: { integrityToken: "t" } },
         { timeout: 1, signal: new AbortController().signal },
       );
     type RealPayload = NonNullable<
-      Awaited<ReturnType<typeof call>>["data"]["tokenPayloadExternal"]
+      Awaited<ReturnType<typeof _call>>["data"]["tokenPayloadExternal"]
     >;
     type Missing = Exclude<keyof PlayIntegrityPayload, keyof RealPayload>;
     const noMissingFields: [Missing] extends [never] ? true : Missing = true;

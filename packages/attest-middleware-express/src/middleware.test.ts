@@ -6,7 +6,7 @@ import {
   type Verdict,
 } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
-import express from "express";
+import express, { type Request, type Response } from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attest, attestMiddleware, createAttestRouter } from "./middleware.js";
@@ -439,6 +439,8 @@ describe("attest middleware", () => {
         createAttestRouter({
           store,
           config: baseConfig,
+          // Deliberately async: proves a rejecting onError hook cannot crash the request.
+          // eslint-disable-next-line @typescript-eslint/no-misused-promises
           onError: async () => {
             throw new Error("async logging failed");
           },
@@ -453,7 +455,7 @@ describe("attest middleware", () => {
       const onError = vi.fn();
       const store = new ThrowingStore("consumeNonce");
       const deps = { store, config: baseConfig, onError };
-      const handler = vi.fn((_req, res) => res.json({ ok: true }));
+      const handler = vi.fn((_req: Request, res: Response) => res.json({ ok: true }));
       const app = express();
       app.use(createAttestRouter(deps));
       app.post(
@@ -488,7 +490,7 @@ describe("attest middleware", () => {
       onError = vi.fn(),
     ) {
       const deps = { store, config: realConfig, appleHooks, onError };
-      const handler = vi.fn((_req, res) => res.json({ ok: true }));
+      const handler = vi.fn((_req: Request, res: Response) => res.json({ ok: true }));
       const app = express();
       app.use(createAttestRouter(deps));
       app.post(

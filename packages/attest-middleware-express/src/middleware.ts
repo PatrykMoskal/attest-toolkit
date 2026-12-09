@@ -2,7 +2,6 @@ import {
   challengeExpiresAt,
   generateNonce,
   iosAttestBodySchema,
-  type AttestStore,
   type ConsumeNonceResult,
   resolvePolicy,
   type PolicyAction,
@@ -78,7 +77,7 @@ function emitVerdict(
 ): void {
   if (!deps.onVerdict) return;
   safeInvoke(deps.onVerdict, {
-    route: req.baseUrl + (req.route?.path ?? req.path),
+    route: req.baseUrl + ((req.route as { path?: string } | undefined)?.path ?? req.path),
     platform: e.platform,
     action: e.action,
     reasons: [...e.reasons],
@@ -285,7 +284,7 @@ function verifyHandler(
       {
         method: req.method,
         path,
-        headers: req.headers as Record<string, string | string[] | undefined>,
+        headers: req.headers,
         bodyBytes,
       },
     );

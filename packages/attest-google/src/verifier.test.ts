@@ -95,11 +95,7 @@ describe("A6 — Android mapping (K4, K5)", () => {
     [["KNOWN_INSTALLED"], "low"],
     [undefined, "low"],
   ])("appsDetected %j → risk %s", async (apps, risk) => {
-    const r = await verifyAndroidToken(
-      hooks(await payload({ appsDetected: apps as string[] | undefined })),
-      cfg,
-      input,
-    );
+    const r = await verifyAndroidToken(hooks(await payload({ appsDetected: apps })), cfg, input);
     expect(r.verdict).toMatchObject({ trusted: true, risk });
   });
 

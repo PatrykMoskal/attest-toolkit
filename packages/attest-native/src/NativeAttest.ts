@@ -19,6 +19,8 @@ export interface Spec extends TurboModule {
   configure(options: ConfigureOptions): Promise<void>;
   isSupported(): Promise<boolean>;
   attest(): Promise<void>;
+  // `Object` (not `object`) is what the React Native codegen spec parser accepts here.
+  // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types
   signRequest(req: SignRequestInput): Promise<Object>;
   computeHashHex(method: string, path: string, nonce: string, body: string): Promise<string>;
 }

@@ -182,12 +182,12 @@ describe("S9 — mock-mode warning", () => {
 describe("A7 - google.maxTokenAgeSec reaches the verifier config", () => {
   const google = { packageName: "com.b", cloudProjectNumber: "1" };
   it("defaults to 60", () => {
-    const setup = resolveAttestSetup(deps({ mode: "real", google }, { googleHooks }) as never);
+    const setup = resolveAttestSetup(deps({ mode: "real", google }, { googleHooks }));
     expect(setup.google?.config.maxTokenAgeSec).toBe(60);
   });
   it("passes a configured value through", () => {
     const setup = resolveAttestSetup(
-      deps({ mode: "real", google: { ...google, maxTokenAgeSec: 30 } }, { googleHooks }) as never,
+      deps({ mode: "real", google: { ...google, maxTokenAgeSec: 30 } }, { googleHooks }),
     );
     expect(setup.google?.config.maxTokenAgeSec).toBe(30);
   });

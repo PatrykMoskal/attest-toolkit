@@ -13,7 +13,7 @@ export async function signRequestWithRecovery(
     headers,
   }).catch(() => null);
   if (probe?.status === 401) {
-    const body = await probe.json().catch(() => ({}));
+    const body = (await probe.json().catch(() => ({}))) as { reason?: string } | null;
     if (body?.reason === "KEY_UNKNOWN") {
       await AttestModule.attest();
       return sign(req);

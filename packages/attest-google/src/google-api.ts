@@ -64,6 +64,9 @@ function isTokenRejection(err: unknown): boolean {
   const url = e.config?.url;
   if (url === undefined) return true;
   try {
+    // config.url is `unknown` on purpose (gaxios may hand us a string or a URL); String() is the
+    // intended coercion and a failure is handled by the catch below.
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string
     return new URL(String(url)).host === "playintegrity.googleapis.com";
   } catch {
     return false;

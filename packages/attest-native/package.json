@@ -23,6 +23,7 @@
   ],
   "scripts": {
     "build": "node ../../scripts/run-bob.mjs build",
+    "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "node ../../scripts/run-vitest.mjs run"
   },

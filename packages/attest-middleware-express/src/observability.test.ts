@@ -269,14 +269,17 @@ describe("O1 — onError causes", () => {
     "a %s-throwing onVerdict does not change the response",
     async (kind) => {
       const b = build({
+        // The async variant deliberately returns a Promise to prove a rejecting hook is contained.
+        /* eslint-disable @typescript-eslint/no-misused-promises */
         onVerdict:
           kind === "sync"
             ? () => {
                 throw new Error("boom");
               }
-            : ((async () => {
+            : async () => {
                 throw new Error("boom");
-              }) as never),
+              },
+        /* eslint-enable @typescript-eslint/no-misused-promises */
       });
       const res = await protectedMock(b.app, verdict());
       expect(res.status).toBe(200);

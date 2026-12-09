@@ -13,6 +13,6 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/attest-toolkit/attest-toolkit.git", :tag => "#{s.version}" }
   s.source_files = ["ios/*.{h,m,mm,swift}", "ios/AttestKit/Sources/**/*.swift"]
   s.swift_version = "5.0"
-  s.dependency "React-Core"
-  s.dependency "ReactCommon/turbomodule/core"
+  # Pulls in React-Core, codegen, ReactCommon/turbomodule and the new-architecture flags.
+  install_modules_dependencies(s)
 end

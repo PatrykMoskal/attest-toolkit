@@ -3,9 +3,8 @@ package com.attestnative
 import android.util.Base64
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReactContextBaseJavaModule
-import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.module.annotations.ReactModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,8 +14,9 @@ import kotlinx.coroutines.sync.withLock
 import java.net.HttpURLConnection
 import java.net.URL
 
+@ReactModule(name = AttestModule.NAME)
 class AttestModule(reactContext: ReactApplicationContext) :
-  ReactContextBaseJavaModule(reactContext) {
+  NativeAttestSpec(reactContext) {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val signMutex = Mutex()
@@ -25,10 +25,9 @@ class AttestModule(reactContext: ReactApplicationContext) :
   private var cloudProjectNumber: String = ""
   @Volatile private var providerPrepared: Boolean = false
 
-  override fun getName(): String = "Attest"
+  override fun getName(): String = NAME
 
-  @ReactMethod
-  fun configure(options: ReadableMap, promise: Promise) {
+  override fun configure(options: ReadableMap, promise: Promise) {
     if (!options.hasKey("baseUrl")) {
       promise.reject("E_CONFIG", "baseUrl required")
       return
@@ -44,8 +43,7 @@ class AttestModule(reactContext: ReactApplicationContext) :
     promise.resolve(null)
   }
 
-  @ReactMethod
-  fun isSupported(promise: Promise) {
+  override fun isSupported(promise: Promise) {
     if (mode == "mock") {
       promise.resolve(true)
       return
@@ -54,8 +52,7 @@ class AttestModule(reactContext: ReactApplicationContext) :
     promise.resolve(true)
   }
 
-  @ReactMethod
-  fun attest(promise: Promise) {
+  override fun attest(promise: Promise) {
     if (mode == "mock") {
       providerPrepared = true
       promise.resolve(null)
@@ -65,8 +62,13 @@ class AttestModule(reactContext: ReactApplicationContext) :
     promise.resolve(null)
   }
 
-  @ReactMethod
-  fun signRequest(req: ReadableMap, promise: Promise) {
+  override fun resetKey(promise: Promise) {
+    // B5: delete the stored Play Integrity state. For now clear the prepared flag.
+    providerPrepared = false
+    promise.resolve(null)
+  }
+
+  override fun signRequest(req: ReadableMap, promise: Promise) {
     scope.launch {
       signMutex.withLock {
         try {
@@ -98,11 +100,16 @@ class AttestModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  @ReactMethod
-  fun computeHashHex(method: String, path: String, nonce: String, bodyB64: String, promise: Promise) {
+  override fun computeHashHexForTest(
+    method: String,
+    path: String,
+    nonce: String,
+    body: String,
+    promise: Promise,
+  ) {
     try {
-      val body = Base64.decode(bodyB64, Base64.DEFAULT)
-      promise.resolve(AttestHashing.computeClientHashHex(method, path, nonce, body))
+      val bytes = Base64.decode(body, Base64.DEFAULT)
+      promise.resolve(AttestHashing.computeClientHashHex(method, path, nonce, bytes))
     } catch (e: Exception) {
       promise.reject("E_HASH", e.message, e)
     }
@@ -135,5 +142,9 @@ class AttestModule(reactContext: ReactApplicationContext) :
     map.putString("X-Attest-Platform", "unverified")
     map.putString("X-Attest-Nonce", nonce)
     return map
+  }
+
+  companion object {
+    const val NAME = "Attest"
   }
 }

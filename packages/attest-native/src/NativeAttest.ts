@@ -17,7 +17,8 @@ export interface SignRequestInput {
 
 export interface ConfigureOptions {
   baseUrl: string;
-  mode: AttestationMode;
+  /** "real" | "mock" (AttestationMode). Typed `string` because codegen rejects union types in object structs. */
+  mode: string;
   androidCloudProjectNumber?: string;
 }
 

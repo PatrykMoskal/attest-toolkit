@@ -16,6 +16,7 @@ examples/bank-host/ios/build/
 examples/bank-host/android/.gradle/
 examples/bank-host/android/app/build/
 examples/bank-host/android/build/
+packages/attest-native/android/build/
 examples/bank-host/.metro-health-check*
 packages/attest-native/ios/AttestKit/.build/
 packages/attest-native/ios/AttestKit/.swiftpm/

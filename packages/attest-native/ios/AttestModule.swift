@@ -3,20 +3,18 @@ import DeviceCheck
 import Foundation
 import React
 
-@objc(Attest)
-class AttestModule: NSObject, RCTBridgeModule {
-  static func moduleName() -> String! {
-    "Attest"
-  }
+/// Swift implementation behind the ObjC++ TurboModule shim (`AttestModule.mm`).
+@objc(AttestImpl)
+public class AttestImpl: NSObject {
+  @objc public override init() { super.init() }
+
   private var baseUrl: String = ""
   private var mode: String = "real"
   private let signQueue = DispatchQueue(label: "com.attest.sign")
   private var keyId: String?
   private let keychainService = "com.attest.toolkit"
 
-  @objc static func requiresMainQueueSetup() -> Bool { false }
-
-  @objc func configure(
+  @objc public func configure(
     _ options: NSDictionary,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
@@ -30,7 +28,7 @@ class AttestModule: NSObject, RCTBridgeModule {
     resolve(nil)
   }
 
-  @objc func isSupported(
+  @objc public func isSupported(
     _ resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -45,7 +43,7 @@ class AttestModule: NSObject, RCTBridgeModule {
     }
   }
 
-  @objc func attest(
+  @objc public func attest(
     _ resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -72,7 +70,16 @@ class AttestModule: NSObject, RCTBridgeModule {
     }
   }
 
-  @objc func signRequest(
+  @objc public func resetKey(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    deleteKeyId()
+    self.keyId = nil
+    resolve(nil)
+  }
+
+  @objc public func signRequest(
     _ req: NSDictionary,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
@@ -128,11 +135,11 @@ class AttestModule: NSObject, RCTBridgeModule {
     }
   }
 
-  @objc func computeHashHex(
+  @objc public func computeHashHexForTest(
     _ method: String,
     path: String,
     nonce: String,
-    bodyB64: String,
+    body bodyB64: String,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -190,6 +197,15 @@ class AttestModule: NSObject, RCTBridgeModule {
     ]
     SecItemDelete(query as CFDictionary)
     SecItemAdd(query as CFDictionary, nil)
+  }
+
+  private func deleteKeyId() {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: keychainService,
+      kSecAttrAccount as String: "attestKeyId",
+    ]
+    SecItemDelete(query as CFDictionary)
   }
 
   private func loadKeyId() -> String? {

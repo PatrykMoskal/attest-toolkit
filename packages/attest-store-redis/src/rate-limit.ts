@@ -11,8 +11,9 @@ interface ScriptCommands {
 }
 
 /**
- * Fixed-window rate limiter on Redis. One Lua script runs INCR, then EXPIRE NX
- * so the window starts at the first hit and later hits never extend it.
+ * Fixed-window rate limiter on Redis. One Lua script runs INCR, then EXPIRE only
+ * when the key has no TTL, so the window starts at the first hit and later hits
+ * never extend it. It uses no EXPIRE option, so it does not need Redis 7.
  *
  * Cluster: keys are `${prefix}{attest}:rl:<key>`, the same `{attest}` hash tag
  * as `RedisAttestStore`.

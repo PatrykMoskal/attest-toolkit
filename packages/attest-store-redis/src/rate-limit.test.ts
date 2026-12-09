@@ -1,5 +1,6 @@
 import type { Redis } from "ioredis";
 import { describe, expect, it, vi } from "vitest";
+import { RATE_HIT_SCRIPT } from "./lua.js";
 import { RedisRateLimiter } from "./rate-limit.js";
 
 function fakeRedis() {
@@ -35,5 +36,16 @@ describe("RedisRateLimiter", () => {
     const l = new RedisRateLimiter(fakeRedis().redis);
     await expect(l.hit("k", 0, 60)).rejects.toThrow(TypeError);
     await expect(l.hit("k", 1, 1.5)).rejects.toThrow(TypeError);
+  });
+
+  it("the script avoids EXPIRE options (works on Redis before 7.0)", () => {
+    expect(RATE_HIT_SCRIPT).not.toMatch(/"NX"|"XX"|"GT"|"LT"/);
+    expect(RATE_HIT_SCRIPT).toContain('redis.call("INCR", KEYS[1])');
+  });
+
+  it("the script sets the expiry only when the key has none (TTL < 0)", () => {
+    expect(RATE_HIT_SCRIPT).toContain('redis.call("TTL", KEYS[1]) < 0');
+    expect(RATE_HIT_SCRIPT).toContain('redis.call("EXPIRE", KEYS[1], tonumber(ARGV[2]))');
+    expect(RATE_HIT_SCRIPT.indexOf("INCR")).toBeLessThan(RATE_HIT_SCRIPT.indexOf('"TTL"'));
   });
 });

@@ -63,11 +63,15 @@ return 1
 `;
 
 // KEYS[1] = counter, ARGV[1] = limit, ARGV[2] = window seconds.
-// INCR, then EXPIRE NX: the window starts at the first hit and is never extended.
+// INCR, then EXPIRE only when the key has no expiry (TTL < 0): the window starts
+// at the first hit and is never extended. A key left without a TTL is repaired
+// on the next hit. No EXPIRE option (NX needs Redis 7), so older servers work.
 // Returns 1 when allowed, 0 when over the limit.
 export const RATE_HIT_SCRIPT = `
 local count = redis.call("INCR", KEYS[1])
-redis.call("EXPIRE", KEYS[1], tonumber(ARGV[2]), "NX")
+if redis.call("TTL", KEYS[1]) < 0 then
+  redis.call("EXPIRE", KEYS[1], tonumber(ARGV[2]))
+end
 if count > tonumber(ARGV[1]) then
   return 0
 end

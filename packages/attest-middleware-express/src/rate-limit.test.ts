@@ -87,7 +87,36 @@ describe("rate limiting in the router", () => {
     expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
   });
 
-  it("trustProxy true keys by the first untrusted X-Forwarded-For hop", async () => {
+  it("ignores the app's own `trust proxy` setting: config.trustProxy false still limits a spoofed X-Forwarded-For", async () => {
+    const app = build(limits({ c: 1 }));
+    app.set("trust proxy", true); // req.ip would now follow X-Forwarded-For
+    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
+    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+  });
+
+  it("POST /attest: a spoofed X-Forwarded-For does not reset the IP limit (trust proxy true on the app, trustProxy false)", async () => {
+    const app = build(limits({ r: 1 }));
+    app.set("trust proxy", true);
+    const post = (ip: string, keyId: string) =>
+      request(app)
+        .post("/attest")
+        .set("X-Forwarded-For", ip)
+        .send({ keyId, attestation: "dGVzdA==", nonce: "n" });
+    expect((await post("1.1.1.1", "k1")).status).not.toBe(429);
+    const res = await post("2.2.2.2", "k2");
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+  });
+
+  it("a limiter whose hit() rejects gives 503 attest_unavailable (fail closed)", async () => {
+    const hit = vi.fn().mockRejectedValue(new Error("redis down"));
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const res = await request(app).get("/attest/challenge");
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+  });
+
+  it("trustProxy 1 keys by the first untrusted X-Forwarded-For hop", async () => {
     // With trustProxy: 1 only the socket peer is trusted, so the last XFF entry is the client.
     const app = build({ trustProxy: 1, ...limits({ c: 1 }) });
     const get = (xff: string) => request(app).get("/attest/challenge").set("X-Forwarded-For", xff);

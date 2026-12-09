@@ -36,8 +36,8 @@ export interface GoogleDecodeHooks {
 export interface GoogleVerifierConfig {
   packageName: string;
   cloudProjectNumber: string;
-  /** Tokens older than this are rejected (TOKEN_EXPIRED). Schema default 60. */
-  maxTokenAgeSec: number;
+  /** Tokens older than this are rejected (TOKEN_EXPIRED). Default 60 when omitted. */
+  maxTokenAgeSec?: number;
 }
 
 /** A token timestamp more than this far ahead of the server clock is rejected. */
@@ -109,6 +109,11 @@ export async function verifyAndroidToken(
   | { ok: true; verdict: Verdict }
   | { ok: false; reason: ReasonCode; verdict: Verdict; error?: unknown }
 > {
+  // Fail closed: an absent value uses the default; a present one must be valid.
+  const maxAgeSec = config.maxTokenAgeSec ?? 60;
+  if (typeof maxAgeSec !== "number" || !Number.isFinite(maxAgeSec) || maxAgeSec <= 0) {
+    throw new TypeError("maxTokenAgeSec must be a finite number greater than 0");
+  }
   const clientHash = await computeClientHash(
     input.method,
     input.path,
@@ -156,7 +161,7 @@ export async function verifyAndroidToken(
   const nowMs = input.nowMs ?? Date.now();
   if (
     issuedAt === undefined ||
-    nowMs - issuedAt > config.maxTokenAgeSec * 1000 ||
+    nowMs - issuedAt > maxAgeSec * 1000 ||
     issuedAt - nowMs > MAX_FUTURE_SKEW_MS
   ) {
     reasons.push("TOKEN_EXPIRED");

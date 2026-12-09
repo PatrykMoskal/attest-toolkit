@@ -224,7 +224,7 @@ describe("A7 — Android token freshness", () => {
 
   async function run(
     ts: unknown,
-    over: { hash?: string; config?: typeof cfg } = {},
+    over: { hash?: string; config?: Partial<typeof cfg> & Pick<typeof cfg, "packageName" | "cloudProjectNumber"> } = {},
   ) {
     const good = encodeClientHashBase64(await computeClientHash("POST", "/transfer", "n1", body));
     const payload = {
@@ -275,6 +275,23 @@ describe("A7 — Android token freshness", () => {
     expect((await run(String(NOW - 5000), { config: cfg2 })).ok).toBe(true);
     expect((await run(String(NOW - 5001), { config: cfg2 })).ok).toBe(false);
   });
+
+  it("defaults maxTokenAgeSec to 60 when the config omits it (fail closed)", async () => {
+    const { maxTokenAgeSec: _omit, ...noAge } = cfg;
+    expect((await run(String(NOW - 60_000), { config: noAge })).ok).toBe(true);
+    const r = await run(String(NOW - 61_000), { config: noAge });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe("TOKEN_EXPIRED");
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, "60"])(
+    "throws TypeError for an invalid maxTokenAgeSec %j",
+    async (bad) => {
+      await expect(
+        run(String(NOW), { config: { ...cfg, maxTokenAgeSec: bad as number } }),
+      ).rejects.toThrow(TypeError);
+    },
+  );
 
   it("collects reasons in order: HASH_MISMATCH before TOKEN_EXPIRED", async () => {
     const r = await run(String(NOW - 120_000), { hash: "wrong" });

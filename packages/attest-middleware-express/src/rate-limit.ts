@@ -90,7 +90,8 @@ function ipv6Groups(ip: string): number[] {
 /**
  * Rate-limit key part for a client address. One IPv6 host owns a whole /64, so
  * IPv6 is keyed by its /64 (`xxxx:xxxx:xxxx:xxxx::/64`, lowercase, zero-padded);
- * an IPv4-mapped address (`::ffff:a.b.c.d`, or the hex form) keys as IPv4. IPv4
+ * an IPv4-mapped address (`::ffff:a.b.c.d`, or the hex form) and a NAT64 address
+ * (`64:ff9b::/96`) key as the embedded IPv4. IPv4
  * and anything that is not an IP (such as "unknown") come back unchanged.
  * Never throws.
  */
@@ -99,7 +100,10 @@ export function rateLimitIpKey(ip: string): string {
   if (isIP(addr) !== 6) return ip;
   const g = ipv6Groups(addr);
   if (g.length !== 8) return ip;
-  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
+  const mapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff;
+  // NAT64 well-known prefix 64:ff9b::/96: the last 32 bits are the client's IPv4 address.
+  const nat64 = g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0);
+  if (mapped || nat64) {
     const [a = 0, b = 0] = g.slice(6);
     return `${a >> 8}.${a & 0xff}.${b >> 8}.${b & 0xff}`;
   }

@@ -169,6 +169,13 @@ describe("rate limiting in the router", () => {
       expect(rateLimitIpKey("::ffff:cb00:7107")).toBe("203.0.113.7");
     });
 
+    it("a NAT64 (64:ff9b::/96) address keys as its embedded IPv4", () => {
+      expect(rateLimitIpKey("64:ff9b::192.0.2.1")).toBe("192.0.2.1");
+      expect(rateLimitIpKey("64:ff9b::c000:201")).toBe("192.0.2.1");
+      expect(rateLimitIpKey("64:ff9b::192.0.2.1")).not.toBe(rateLimitIpKey("64:ff9b::192.0.2.2"));
+      expect(rateLimitIpKey("64:ff9b:1::1")).toBe("0064:ff9b:0001:0000::/64");
+    });
+
     it("strips a zone id, and returns IPv4 and non-IP input unchanged", () => {
       expect(rateLimitIpKey("fe80::1%eth0")).toBe("fe80:0000:0000:0000::/64");
       expect(rateLimitIpKey("203.0.113.7")).toBe("203.0.113.7");

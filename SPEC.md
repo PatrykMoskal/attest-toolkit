@@ -284,6 +284,8 @@ interface AttestStore {
 
 Nonce rules: `putNonce` throws a `TypeError` when `ttlSec` is not a positive integer. After the TTL, `consumeNonce` returns `"expired"` (not `"unknown"`) for at least 2 × TTL: the store keeps a tombstone until `expiresAt + ttl`. The memory store caps live nonces plus tombstones at `maxNonces` (default 100 000; `putNonce` throws above it), sweeps every 60 s, and has `close()` to stop the sweep timer.
 
+Redis store: `new RedisAttestStore(redis, { prefix?: string /* "attest:", must end with ":" */, keyTtlSec?: number })`. Keys are `${prefix}{attest}:nonce:<n>` and `${prefix}{attest}:key:<id>`; the `{attest}` hash tag keeps them in one Cluster slot. A nonce key lives for 2 × TTL (live window, then tombstone reporting `"expired"`). Scripts are registered with `defineCommand`; a Lua TTL of `-1` counts as expired; `exec()` command errors are thrown. `keyTtlSec` sets an expiry on key records (set on save, refreshed on `advanceCounter`).
+
 Counter rule (K10, ruling R1): the store does not check an expected value, so parallel assertions from one device never give a false `COUNTER_REGRESSED`. The single-use nonce blocks replay. `advanceCounter` sets `max(stored, next)`. The regression check (`next > stored`) runs in the verifier against the counter `getKey` read; a later request with an older counter gives `COUNTER_REGRESSED`. `advanceCounter` returning `false` means the key was deleted meanwhile and gives `KEY_UNKNOWN`.
 
 ### 7.7 Policy — K2, K3, K4

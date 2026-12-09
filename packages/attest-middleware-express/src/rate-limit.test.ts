@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { MemoryAttestStore } from "attest-store-memory";
 import type { AttestServerConfig } from "attest-core";
 import express from "express";
@@ -139,6 +140,56 @@ describe("rate limiting in the router", () => {
     const ip = (hit.mock.calls[0]![0] as string).slice("challenge:ip:".length);
     expect(hit).toHaveBeenCalledWith(`challenge:ip:${ip}`, 120, 60);
     expect(hit).toHaveBeenCalledWith(`register:ip:${ip}`, 30, 60);
-    expect(hit).toHaveBeenCalledWith("register:key:kid", 10, 3600);
+    expect(hit).toHaveBeenCalledWith(
+      `register:key:${createHash("sha256").update("kid").digest("hex")}`,
+      10,
+      3600,
+    );
+  });
+
+  it("an unparseable JSON body counts against the IP limit (limiter runs before the parser)", async () => {
+    const app = build(limits({ r: 1 }));
+    const bad = () =>
+      request(app).post("/attest").set("Content-Type", "application/json").send("{not json");
+    expect((await bad()).status).toBe(400);
+    const res = await bad();
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+  });
+
+  it("an oversize body counts against the IP limit", async () => {
+    const app = build(limits({ r: 1 }));
+    const big = () =>
+      request(app)
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .send(JSON.stringify({ pad: "x".repeat(70_000) }));
+    expect((await big()).status).toBe(413);
+    expect((await big()).status).toBe(429);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["oversize", "A".repeat(65)],
+    ["non-base64 characters", "bad key!"],
+  ])("a %s keyId gives 400 and never reaches the keyId limit", async (_n, keyId) => {
+    const hit = vi.fn().mockResolvedValue(true);
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const res = await request(app).post("/attest").send({ keyId, attestation: "x", nonce: "n" });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
+    expect(hit.mock.calls.filter(([k]) => (k as string).startsWith("register:key:"))).toHaveLength(0);
+  });
+
+  it("a valid 44-char keyId is counted under a hashed key", async () => {
+    const hit = vi.fn().mockResolvedValue(true);
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const keyId = "A".repeat(43) + "=";
+    await request(app).post("/attest").send({ keyId, attestation: "x", nonce: "n" });
+    expect(hit).toHaveBeenCalledWith(
+      `register:key:${createHash("sha256").update(keyId).digest("hex")}`,
+      10,
+      3600,
+    );
   });
 });

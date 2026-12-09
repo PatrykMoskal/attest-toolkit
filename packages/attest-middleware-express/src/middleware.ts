@@ -18,6 +18,7 @@ import type {
   Response,
   Router,
 } from "express";
+import { createHash } from "node:crypto";
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
 import { clientIp, compileTrust, InMemoryRateLimiter } from "./rate-limit.js";
@@ -147,6 +148,21 @@ export function createAttestRouter(
 
   router.post(
     "/attest",
+    // The IP limit runs before the JSON parser so unparseable or oversize
+    // bodies count too. The 501 check stays first.
+    wrapAsync("register", async (req, res, next) => {
+      if (!setup.apple) {
+        reportUnconfigured(options, "ios");
+        sendAttestError(res, 501, "verifier_not_configured");
+        return;
+      }
+      const ip = clientIp(req, trust);
+      if (!(await rateLimit.hit(`register:ip:${ip}`, limits.registerPerIpPerMinute, 60))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
+      next();
+    }),
     express.json({ limit: "64kb" }),
     wrapAsync("register", async (req, res) => {
       const startedAt = performance.now();
@@ -160,19 +176,13 @@ export function createAttestRouter(
         sendAttestError(res, 501, "verifier_not_configured");
         return;
       }
-      // The IP limit runs before parsing so malformed bodies count too.
-      const ip = clientIp(req, trust);
-      if (!(await rateLimit.hit(`register:ip:${ip}`, limits.registerPerIpPerMinute, 60))) {
-        sendAttestError(res, 429, "rate_limited");
-        return;
-      }
       const parsed = iosAttestBodySchema.safeParse(req.body);
       if (!parsed.success) {
         sendAttestError(res, 400, "invalid_request");
         return;
       }
       const { keyId, attestation, nonce } = parsed.data;
-      if (!(await rateLimit.hit(`register:key:${keyId}`, limits.registerPerKeyIdPerHour, 3600))) {
+      if (!(await rateLimit.hit(`register:key:${createHash("sha256").update(keyId).digest("hex")}`, limits.registerPerKeyIdPerHour, 3600))) {
         sendAttestError(res, 429, "rate_limited");
         return;
       }

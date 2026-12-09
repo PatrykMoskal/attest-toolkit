@@ -122,7 +122,9 @@ export const attestServerConfigSchema = z
   .strict();
 
 export const iosAttestBodySchema = z.object({
-  keyId: z.string(),
+  // App Attest keyIds are base64 of a SHA-256 (44 chars). Bounded at 64 so the
+  // rate limiter never sees an unbounded key.
+  keyId: z.string().regex(/^[A-Za-z0-9+/=_-]{1,64}$/),
   attestation: z.string(),
   nonce: z.string(),
 });

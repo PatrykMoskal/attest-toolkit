@@ -36,6 +36,10 @@ describe("schemas", () => {
     });
     expect(parsed.success).toBe(true);
   });
+
+  it.each(["", "A".repeat(65), "has space"])("rejects ios keyId %j", (keyId) => {
+    expect(iosAttestBodySchema.safeParse({ keyId, attestation: "a", nonce: "n" }).success).toBe(false);
+  });
 });
 
 describe("attestServerConfigSchema (K12)", () => {

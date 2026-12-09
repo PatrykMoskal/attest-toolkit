@@ -57,14 +57,14 @@ export const challengeResponseSchema = z.object({
 
 const appleConfigSchema = z
   .object({
-    teamId: z.string().min(1).optional(),
+    teamId: z.string().regex(/^[^.]+$/, "teamId must not contain a dot").optional(),
     bundleId: z.string().min(1).optional(),
     /** Full app IDs, `TEAMID.bundle.id`. Each is tried on an appId mismatch. */
     appIds: z
       .array(z.string().regex(/^[^.]+\..+$/, "expected TEAMID.bundle.id"))
       .default([]),
     allowDevelopmentEnvironment: z.boolean().default(false),
-    /** Enforced by A5 (phase 3). 4 = App Store; 2 = TestFlight. */
+    /** Apple validation categories accepted (A5). 4 = App Store; 2 = TestFlight. */
     allowedValidationCategories: z.array(z.number().int()).default([4]),
   })
   .strict()
@@ -99,6 +99,8 @@ export const attestServerConfigSchema = z
       .object({
         packageName: z.string().min(1),
         cloudProjectNumber: z.string().regex(/^\d+$/, "expected digits"),
+        /** Reject tokens older than this many seconds (A7). Future skew is fixed at 10 s. */
+        maxTokenAgeSec: z.number().int().min(1).max(600).default(60),
       })
       .strict()
       .optional(),
@@ -109,11 +111,22 @@ export const attestServerConfigSchema = z
     trustProxy: z
       .union([z.boolean(), z.number().int().min(0), z.string().min(1)])
       .default(false),
+    /** R10: per-client request limits. Fixed windows (1 minute, 1 minute, 1 hour). */
+    rateLimits: z
+      .object({
+        challengePerIpPerMinute: z.number().int().min(1).default(120),
+        registerPerIpPerMinute: z.number().int().min(1).default(30),
+        registerPerKeyIdPerHour: z.number().int().min(1).default(10),
+      })
+      .strict()
+      .default({}),
   })
   .strict();
 
 export const iosAttestBodySchema = z.object({
-  keyId: z.string(),
+  // App Attest keyIds are base64 of a SHA-256 (44 chars). Bounded at 64 so the
+  // rate limiter never sees an unbounded key.
+  keyId: z.string().regex(/^[A-Za-z0-9+/=_-]{1,64}$/),
   attestation: z.string(),
   nonce: z.string(),
 });

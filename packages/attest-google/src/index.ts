@@ -5,3 +5,8 @@ export {
   type GoogleDecodeHooks,
   type GoogleVerifierConfig,
 } from "./verifier.js";
+export {
+  createGoogleApiDecodeHooks,
+  type GoogleApiDecodeOptions,
+  type PlayIntegrityClientLike,
+} from "./google-api.js";

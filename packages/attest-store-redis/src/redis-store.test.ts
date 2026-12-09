@@ -7,6 +7,40 @@ import {
   SAVE_KEY_SCRIPT,
 } from "./lua.js";
 
+type Fn = ReturnType<typeof vi.fn>;
+interface Fake {
+  defineCommand: Fn;
+  multi: Fn;
+  hgetall: Fn;
+  del: Fn;
+  attestConsume: Fn;
+  attestSaveKey: Fn;
+  attestAdvance: Fn;
+}
+
+function makeFake(execResult: unknown = [[null, 1], [null, 1]]): {
+  fake: Fake;
+  chain: { hset: ReturnType<typeof vi.fn>; expire: ReturnType<typeof vi.fn>; exec: ReturnType<typeof vi.fn> };
+} {
+  const chain = {
+    hset: vi.fn(() => chain),
+    expire: vi.fn(() => chain),
+    exec: vi.fn(async () => execResult),
+  };
+  const fake = {
+    defineCommand: vi.fn(),
+    multi: vi.fn(() => chain),
+    hgetall: vi.fn(async () => ({})),
+    del: vi.fn(async () => 1),
+    attestConsume: vi.fn(async () => "ok"),
+    attestSaveKey: vi.fn(async () => 1),
+    attestAdvance: vi.fn(async () => 1),
+  };
+  return { fake, chain };
+}
+
+const asRedis = (f: unknown): Redis => f as Redis;
+
 describe("lua scripts", () => {
   it("consume checks purpose before use", () => {
     expect(CONSUME_NONCE_SCRIPT).toContain('HGET", key, "purpose"');
@@ -15,8 +49,18 @@ describe("lua scripts", () => {
     );
   });
 
+  it("consume treats a missing expiry (-1) and a passed logical expiry as expired", () => {
+    expect(CONSUME_NONCE_SCRIPT).toContain('"PTTL", key');
+    expect(CONSUME_NONCE_SCRIPT).toContain("pttl < 0");
+    expect(CONSUME_NONCE_SCRIPT).toContain("pttl <= ");
+  });
+
   it("saveKey never overwrites", () => {
     expect(SAVE_KEY_SCRIPT).toContain('"EXISTS", key) == 1');
+  });
+
+  it("saveKey applies the optional key expiry", () => {
+    expect(SAVE_KEY_SCRIPT).toContain('"EXPIRE", key');
   });
 
   it("advanceCounter keeps the max", () => {
@@ -24,39 +68,126 @@ describe("lua scripts", () => {
   });
 });
 
-describe("RedisAttestStore script cache (review M5)", () => {
-  it("recovers when Redis lost the script cache (NOSCRIPT after a restart)", async () => {
-    let cacheHasScript = true;
-    const fake = {
-      script: vi.fn(async () => "sha1"),
-      evalsha: vi.fn(async () => {
-        if (!cacheHasScript) {
-          throw new Error("NOSCRIPT No matching script. Please use EVAL.");
-        }
-        return 1;
-      }),
-      eval: vi.fn(async () => {
-        cacheHasScript = true;
-        return 1;
-      }),
-    };
-    const store = new RedisAttestStore(fake as unknown as Redis);
-    expect(await store.advanceCounter("k", 1)).toBe(true);
-    cacheHasScript = false; // Redis restarted or SCRIPT FLUSH
-    expect(await store.advanceCounter("k", 2)).toBe(true);
-    expect(fake.eval).toHaveBeenCalledTimes(1);
+describe("lua consume logic (small interpreter of the decision table)", () => {
+  // Mirrors CONSUME_NONCE_SCRIPT branch by branch; the script text tests above
+  // pin the same branches. The real script runs in the CI redis job.
+  type S = { exists: boolean; purpose: string; used: string; ttlSec: number; pttl: number };
+  const run = (s: S, purpose: string): string => {
+    if (!s.exists) return "unknown";
+    if (s.purpose !== purpose) return "unknown";
+    if (s.used === "1") return "reused";
+    if (s.pttl < 0 || s.pttl <= s.ttlSec * 1000) return "expired";
+    return "ok";
+  };
+  const base: S = { exists: true, purpose: "assert", used: "0", ttlSec: 10, pttl: 15_000 };
+  it("live nonce is ok", () => expect(run(base, "assert")).toBe("ok"));
+  it("-1 TTL is expired", () => expect(run({ ...base, pttl: -1 }, "assert")).toBe("expired"));
+  it("tombstone window (remaining <= ttl) is expired", () =>
+    expect(run({ ...base, pttl: 10_000 }, "assert")).toBe("expired"));
+  it("gone key is unknown", () => expect(run({ ...base, exists: false }, "assert")).toBe("unknown"));
+});
+
+describe("RedisAttestStore", () => {
+  it("registers the three scripts with defineCommand", () => {
+    const { fake } = makeFake();
+    new RedisAttestStore(asRedis(fake));
+    const calls = fake.defineCommand.mock.calls as [string, { numberOfKeys: number; lua: string }][];
+    const byName = Object.fromEntries(calls.map(([n, d]) => [n, d]));
+    expect(byName.attestConsume).toEqual({ numberOfKeys: 1, lua: CONSUME_NONCE_SCRIPT });
+    expect(byName.attestSaveKey).toEqual({ numberOfKeys: 1, lua: SAVE_KEY_SCRIPT });
+    expect(byName.attestAdvance).toEqual({ numberOfKeys: 1, lua: ADVANCE_COUNTER_SCRIPT });
   });
 
-  it("does not hide other Redis errors", async () => {
-    const fake = {
-      script: vi.fn(async () => "sha1"),
-      evalsha: vi.fn(async () => {
-        throw new Error("ECONNREFUSED");
-      }),
-      eval: vi.fn(),
-    };
-    const store = new RedisAttestStore(fake as unknown as Redis);
-    await expect(store.advanceCounter("k", 1)).rejects.toThrow("ECONNREFUSED");
-    expect(fake.eval).not.toHaveBeenCalled();
+  it("does not use evalsha or script LOAD", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake));
+    await store.consumeNonce("n", "assert");
+    expect(fake.attestConsume).toHaveBeenCalledWith("attest:{attest}:nonce:n", "assert");
+  });
+
+  it("throws when an exec() command result is an error", async () => {
+    const { fake } = makeFake([[new Error("OOM command not allowed"), null], [null, 1]]);
+    const store = new RedisAttestStore(asRedis(fake));
+    await expect(store.putNonce("n", 60, "assert")).rejects.toThrow(/OOM/);
+  });
+
+  it("throws when exec() returns null (aborted transaction)", async () => {
+    const { fake } = makeFake(null);
+    const store = new RedisAttestStore(asRedis(fake));
+    await expect(store.putNonce("n", 60, "assert")).rejects.toThrow(/aborted/);
+  });
+
+  it("putNonce keeps the key for 2 x ttl and records the ttl", async () => {
+    const { fake, chain } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake));
+    await store.putNonce("n", 60, "attest");
+    expect(chain.hset).toHaveBeenCalledWith("attest:{attest}:nonce:n", {
+      used: "0",
+      purpose: "attest",
+      ttl: "60",
+    });
+    expect(chain.expire).toHaveBeenCalledWith("attest:{attest}:nonce:n", 120);
+  });
+
+  it("putNonce rejects a ttl that is not a positive integer", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake));
+    for (const ttl of [0, -1, 1.5, Number.NaN]) {
+      await expect(store.putNonce("n", ttl, "assert")).rejects.toThrow(TypeError);
+    }
+  });
+
+  it("keyTtlSec sets an expiry on saveKey", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake), { keyTtlSec: 3600 });
+    await store.saveKey("k", { publicKey: "pk", counter: 1, environment: "production", createdAt: 5 });
+    const args = fake.attestSaveKey.mock.calls[0] as string[];
+    expect(args[0]).toBe("attest:{attest}:key:k");
+    expect(args[1]).toBe("3600");
+  });
+
+  it("saveKey passes 0 (no expiry) when keyTtlSec is not set", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake));
+    await store.saveKey("k", { publicKey: "pk", counter: 1, environment: "production", createdAt: 5 });
+    expect((fake.attestSaveKey.mock.calls[0] as string[])[1]).toBe("0");
+  });
+
+  it("rejects a prefix option without a trailing colon", () => {
+    const { fake } = makeFake();
+    expect(() => new RedisAttestStore(asRedis(fake), { prefix: "attest" })).toThrow(TypeError);
+  });
+
+  it("rejects an invalid keyTtlSec", () => {
+    const { fake } = makeFake();
+    expect(() => new RedisAttestStore(asRedis(fake), { keyTtlSec: 0 })).toThrow(TypeError);
+  });
+
+  it("uses a custom prefix with the hash tag", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake), { prefix: "app:" });
+    await store.deleteKey("k");
+    expect(fake.del).toHaveBeenCalledWith("app:{attest}:key:k");
+  });
+
+  it("getKey maps a hash to a record and returns null when missing", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake));
+    expect(await store.getKey("k")).toBeNull();
+    fake.hgetall.mockResolvedValueOnce({
+      publicKey: "pk", counter: "3", environment: "development", createdAt: "9", validationCategory: "2",
+    });
+    expect(await store.getKey("k")).toEqual({
+      publicKey: "pk", counter: 3, environment: "development", createdAt: 9, validationCategory: 2,
+    });
+  });
+
+  it("advanceCounter reports script result", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake), { keyTtlSec: 10 });
+    expect(await store.advanceCounter("k", 7)).toBe(true);
+    expect(fake.attestAdvance).toHaveBeenCalledWith("attest:{attest}:key:k", "7", "10");
+    fake.attestAdvance.mockResolvedValueOnce(0);
+    expect(await store.advanceCounter("k", 8)).toBe(false);
   });
 });

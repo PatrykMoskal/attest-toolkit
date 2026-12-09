@@ -36,6 +36,10 @@ describe("schemas", () => {
     });
     expect(parsed.success).toBe(true);
   });
+
+  it.each(["", "A".repeat(65), "has space"])("rejects ios keyId %j", (keyId) => {
+    expect(iosAttestBodySchema.safeParse({ keyId, attestation: "a", nonce: "n" }).success).toBe(false);
+  });
 });
 
 describe("attestServerConfigSchema (K12)", () => {
@@ -46,7 +50,28 @@ describe("attestServerConfigSchema (K12)", () => {
       bodyLimitBytes: 102_400,
       debug: false,
       trustProxy: false,
+      rateLimits: {
+        challengePerIpPerMinute: 120,
+        registerPerIpPerMinute: 30,
+        registerPerKeyIdPerHour: 10,
+      },
     });
+  });
+
+  it("accepts partial rateLimits and rejects bad values", () => {
+    expect(
+      resolveServerConfig({ mode: "real", rateLimits: { registerPerIpPerMinute: 5 } }).rateLimits,
+    ).toEqual({
+      challengePerIpPerMinute: 120,
+      registerPerIpPerMinute: 5,
+      registerPerKeyIdPerHour: 10,
+    });
+    expect(() =>
+      resolveServerConfig({ mode: "real", rateLimits: { challengePerIpPerMinute: 0 } }),
+    ).toThrow(/rateLimits/);
+    expect(() =>
+      resolveServerConfig({ mode: "real", rateLimits: { bogus: 1 } as never }),
+    ).toThrow(/rateLimits/);
   });
 
   it.each([9, 601, 30.5])("rejects nonceTtlSec %s", (n) => {
@@ -63,12 +88,19 @@ describe("attestServerConfigSchema (K12)", () => {
     expect(config.apple?.appIds).toEqual(["T.com.b", "T.com.c"]);
   });
 
+  it("apple.teamId with a dot is rejected", () => {
+    expect(() =>
+      resolveServerConfig({ mode: "real", apple: { teamId: "A.B", bundleId: "c" } } as never),
+    ).toThrow(/teamId/);
+  });
+
   it.each([
     [{ teamId: "", bundleId: "b" }],
     [{ teamId: "T" }],
     [{ bundleId: "com.b" }],
     [{}],
     [{ appIds: ["nodot"] }],
+    [{ teamId: "A.B", bundleId: "c" }],
   ])("rejects apple %j", (apple) => {
     expect(() => resolveServerConfig({ mode: "real", apple } as never)).toThrow(
       /attest: invalid config/,
@@ -83,6 +115,20 @@ describe("attestServerConfigSchema (K12)", () => {
       allowDevelopmentEnvironment: false,
       allowedValidationCategories: [4],
     });
+  });
+
+  it("google.maxTokenAgeSec defaults to 60 and is bounded 1-600", () => {
+    const g = { packageName: "com.b", cloudProjectNumber: "1" };
+    expect(resolveServerConfig({ mode: "real", google: g }).google?.maxTokenAgeSec).toBe(60);
+    expect(
+      resolveServerConfig({ mode: "real", google: { ...g, maxTokenAgeSec: 600 } }).google
+        ?.maxTokenAgeSec,
+    ).toBe(600);
+    for (const bad of [0, 601, 1.5]) {
+      expect(() =>
+        resolveServerConfig({ mode: "real", google: { ...g, maxTokenAgeSec: bad } }),
+      ).toThrow(/maxTokenAgeSec/);
+    }
   });
 
   it("rejects a non-numeric cloudProjectNumber", () => {

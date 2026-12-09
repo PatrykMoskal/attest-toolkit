@@ -182,15 +182,17 @@ Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, 
 
 - `GET /attest/challenge?purpose=attest|assert` returns `{ nonce, expiresAt }`. `purpose` defaults to `assert`; `attest` asks for a registration nonce. The nonce has a TTL of `nonceTtlSec` (default 5 minutes), is single use, and works only for its purpose. Another `purpose` value gives 400.
 - `GET /attest/challenge` sends `Cache-Control: no-store`.
-- `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only, `purpose=attest` nonce) and returns `204`. It never overwrites an existing `keyId`.
+- `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only, `purpose=attest` nonce) and returns `204`. `keyId` is 1 to 64 characters of base64 or base64url (an App Attest keyId is 44); any other value gives 400. Android has no `keyId` on this endpoint. It never overwrites an existing `keyId`.
 - Protected routes are `app.post("/transfer", ...attest(deps, { policy }), handler)`. The verdict is available at `req.attest`.
+
+Rate limits (M3): `RateLimiter` is `{ hit(key, limit, windowSec): Promise<boolean> }` (`true` means allowed), a fixed window per key. The default is `InMemoryRateLimiter({ maxKeys: 10_000 })`, which drops expired windows and then the oldest key when full. Pass `rateLimit: new RedisRateLimiter(redis, { prefix? })` (from `attest-store-redis`) when you run more than one process. Keys are `challenge:ip:<ip>`, `register:ip:<ip>` and `register:key:<sha256 hex of keyId>`. The client IP comes from `config.trustProxy` with `proxy-addr` (the package behind Express `req.ip`); `false` uses the socket address, so a spoofed `X-Forwarded-For` has no effect. Behind a proxy or load balancer you must set `config.trustProxy`, otherwise all clients share one limit (they all appear as the proxy's address). The middleware never changes the app's `trust proxy` setting. The per-IP limit on `POST /attest` runs before the JSON body is parsed (after the 501 check), so unparseable or oversize bodies count. The per-`keyId` limit runs after the body is validated. The `keyId` budget is charged before proof of ownership, so a caller who knows a `keyId` can use up its hourly budget. This is accepted: a `keyId` is the hash of a key that only the device holds until it registers, the per-IP limit runs first, and the app can recover by calling `resetKey()` and then `attest()`, which registers a fresh key (and `keyId`). The client does not do this on 429 by itself. A limiter error gives 503 (K2).
 
 Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `debug: true`, which production rejects.
 
 | Condition | Status | `error` | `reasons` |
 |---|---|---|---|
-| Challenge rate limit exceeded | 429 | `rate_limited` | `[]` |
-| Store or dependency failure | 503 | `attest_unavailable` | `[]` |
+| Rate limit exceeded: `GET /attest/challenge` per IP, or `POST /attest` per IP or per `keyId` | 429 | `rate_limited` | `[]` |
+| Store or dependency failure, or a verifier hook throwing `AttestDependencyError` | 503 | `attest_unavailable` | `[]` |
 | `POST /attest` with no iOS verifier configured | 501 | `verifier_not_configured` | `[]` |
 | Invalid JSON, invalid request body, invalid `purpose`, or a body stream error | 400 | `invalid_request` | `[]` |
 | Body did not arrive within `bodyTimeoutMs` | 408 | `request_timeout` | `[]` |
@@ -222,7 +224,7 @@ onError?: (err: unknown, ctx: {
 ```
 
 - `onVerdict` fires once for every request that reaches a policy decision: protected routes (including the `HASH_MISMATCH` branch) and `POST /attest` (`allow` on 204, `deny` on 403 or 409). It does not fire for the challenge or for the 400, 408, 413, 415, 429, 501 and 503 rows.
-- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), `proof_rejected` when a verifier hook throws, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9.
+- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), including an `AttestDependencyError` thrown by a verifier hook (R8), `proof_rejected` when a verifier hook throws any other error, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9.
 
 ### 7.5 Verdict (public API, versioned, changes only in a major release) — K4, K5
 
@@ -255,7 +257,7 @@ Reason classes (K5), exported as `REASON_CLASS: Record<ReasonCode, "hard" | "sof
 | soft | `APP_UNRECOGNIZED`, `DEVICE_INTEGRITY_LOW` | The proof is valid but describes a weaker app or device. The policy decides. |
 | unverified | `UNSUPPORTED_DEVICE` | No proof was possible. `onUnverified` decides. |
 
-Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`.
+Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`. Freshness (A7): `requestDetails.timestampMillis` (a numeric string or number) older than `google.maxTokenAgeSec` (§7.8), or more than 10 s in the future, or missing or non-numeric, adds `TOKEN_EXPIRED` (hard) and gives `trusted: false`, `risk: "high"`. The check runs after the hash and package checks; reasons collect in that order. `GoogleVerifierConfig` is `{ packageName, cloudProjectNumber, maxTokenAgeSec? }`. An omitted `maxTokenAgeSec` means 60 (fail closed); a present value that is not a finite number greater than 0 makes `verifyAndroidToken` throw a `TypeError`.
 
 ### 7.6 Store interface — K9, K10, K11
 
@@ -282,6 +284,10 @@ interface AttestStore {
 }
 ```
 
+Nonce rules: `putNonce` throws a `TypeError` when `ttlSec` is not a positive integer. After the TTL, `consumeNonce` returns `"expired"` (not `"unknown"`) until 2 × TTL after issue: the store keeps a tombstone until `expiresAt + ttl`. The memory store caps live nonces plus tombstones at `maxNonces` (default 100 000; `putNonce` throws above it), sweeps every 60 s (`new MemoryAttestStore({ maxNonces?, sweepIntervalMs? })`; `sweepIntervalMs` defaults to 60 000), and has `close()` to stop the sweep timer.
+
+Redis store: `new RedisAttestStore(redis, { prefix?: string /* "attest:", must end with ":" */, keyTtlSec?: number })`. Keys are `${prefix}{attest}:nonce:<n>` and `${prefix}{attest}:key:<id>`; the `{attest}` hash tag keeps them in one Cluster slot. A nonce key lives for 2 × TTL (live window, then tombstone reporting `"expired"`). Scripts are registered with `defineCommand`; a Lua TTL of `-1` counts as expired; `exec()` command errors are thrown. `keyTtlSec` sets an expiry on key records (set on save, refreshed on `advanceCounter`). Minimum Redis version: 4.0.0. The scripts use `HSET` with several field/value pairs (4.0.0; `HSET` itself is 2.0.0), `PTTL` (2.6.0), `TTL` (1.0.0; its `-2` for a missing key since 2.8), `EXPIRE` without options, `INCR`, `HGET`, `EXISTS` (one key), and `EVAL`/`EVALSHA` (2.6.0). `EXPIRE ... NX` (7.0.0) is not used. Upgrade note: key records written under the old layout (`<prefix>key:<id>`) are not read. Either re-register the devices, or migrate in this order: (1) stop or drain every old-version worker, so nothing writes `<prefix>key:*` or `<prefix>nonce:*` (a record written after the copy exists only under the old layout and the new version reports `KEY_UNKNOWN`); (2) copy `<prefix>key:*` to `<prefix>{attest}:key:*`, keeping each TTL (`DUMP`, then `PTTL`, then `RESTORE <new key> <ttl> <dump> REPLACE`, where `<ttl>` is `0` when `PTTL` returns `-1` (no expiry); `COPY` works only without Cluster, on Redis 6.2 or later, because the two keys are in different slots); nonces are not copied, so a challenge issued before the cutover is rejected and the client fetches a new one; (3) start the new version. Rollback: once the new version has accepted an assertion or a registration, do not run the old version against the old records: their counters are stale, and keys registered after the cutover are missing. To roll back, re-register the devices, or copy `<prefix>{attest}:key:*` back to `<prefix>key:*` with the same quiesce step and the same `RESTORE ... REPLACE` rule (the old keys still exist, so `REPLACE` is required). Cleanup: only when you have committed to the new version and the rollback window has ended, delete the old-layout `<prefix>key:*` keys. After a rollback they are the live records again: do not delete them.
+
 Counter rule (K10, ruling R1): the store does not check an expected value, so parallel assertions from one device never give a false `COUNTER_REGRESSED`. The single-use nonce blocks replay. `advanceCounter` sets `max(stored, next)`. The regression check (`next > stored`) runs in the verifier against the counter `getKey` read; a later request with an older counter gives `COUNTER_REGRESSED`. `advanceCounter` returning `false` means the key was deleted meanwhile and gives `KEY_UNKNOWN`.
 
 ### 7.7 Policy — K2, K3, K4
@@ -306,18 +312,27 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 |---|---|---|
 | `mode` | `"mock" \| "real"` | required |
 | `nonceTtlSec` | integer, 10–600 | `300` |
-| `apple.teamId` + `apple.bundleId` | strings, set together | — |
+| `apple.teamId` + `apple.bundleId` | strings, set together; `teamId` has no dot | — |
 | `apple.appIds` | `TEAMID.bundle.id` strings; merged with `teamId.bundleId`, de-duplicated, at least one | `[]` |
 | `apple.allowDevelopmentEnvironment` | boolean | `false` |
 | `apple.allowedValidationCategories` | integer[] | `[4]` |
 | `google.packageName` | string | — |
 | `google.cloudProjectNumber` | digit string | — |
+| `google.maxTokenAgeSec` | integer, 1–600 | `60` |
 | `bodyLimitBytes` | integer ≥ 0 | `102400` |
 | `debug` | boolean | `false` |
 | `trustProxy` | boolean \| integer ≥ 0 \| string | `false` |
+| `rateLimits.challengePerIpPerMinute` | integer ≥ 1 | `120` |
+| `rateLimits.registerPerIpPerMinute` | integer ≥ 1 | `30` |
+| `rateLimits.registerPerKeyIdPerHour` | integer ≥ 1 | `10` |
 
 - Removed in 1.0: the top-level `allowDevelopmentEnvironment`, `deps.googleConfig` and `deps.googleDecode` (use `config.google` and `googleHooks`), and the `APPLE_TEAM_ID` / `APPLE_BUNDLE_ID` environment fallbacks.
 - Verifiers: `appleHooks` needs `config.apple`; `googleHooks` needs `config.google`. `mode: "real"` needs at least one configured verifier. Each Apple app ID is tried in turn on an app ID mismatch.
+- Apple environment and validation category (A5). The environment comes from the attestation's AAGUID (`appattestdevelop` = development, `appattest` + seven `0x00` = production). The validation category is Apple's `apple_validation_category_01` (UInt32) in the `extensions` CBOR map of the attestation's authenticator data (Apple, "Validating apps that connect to your server": 2 = TestFlight, 3 = development signing, 4 = App Store). `AppleVerifierConfig` is `{ appIds, allowDevelopmentEnvironment, allowedValidationCategories }`; the hooks pass the list to node-app-attest as `authenticatorExtensions.allowedValidationCategories`.
+  - `POST /attest`: a development attestation when `allowDevelopmentEnvironment` is `false`, or a category not in `allowedValidationCategories`, gives 403 `attest_denied` with `["ENVIRONMENT_MISMATCH"]`. The key record stores `environment` and, when present, `validationCategory` (§7.6). An attestation without the category extension is accepted and stores no `validationCategory`.
+  - Assertions: a stored `development` key when `allowDevelopmentEnvironment` is `false`, or a stored `validationCategory` that is no longer in `allowedValidationCategories`, gives `ENVIRONMENT_MISMATCH` (hard, §7.5).
+  - Production default `[4]` (App Store only; the owner accepted this default, O4). UAT uses `[2, 4]` so TestFlight builds register.
+  - Real-mode development with a dev-signed build (category 3) needs `allowedValidationCategories` to include `3` (for example `[3, 4]`) as well as `allowDevelopmentEnvironment: true`; otherwise registration gives 403 `ENVIRONMENT_MISMATCH`. Never include `3` in production.
 - Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
 - Mock mode (K13) needs `mode: "mock"` and `ATTEST_ALLOW_MOCK=1`. `NODE_ENV` must be `development`, `test` or `sit` (allow-list, case-insensitive). The guardrail runs in `createAttestRouter`, `attest()` and `attestMiddleware()`. Client: the mock branch exists only in debug builds (`#if DEBUG`, `FLAG_DEBUGGABLE`, `__DEV__`).
 
@@ -331,17 +346,23 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 4. The body was already consumed by an upstream parser → continue; a proof then gives `HASH_MISMATCH`.
 5. Otherwise capture the body:
    - over `limitBytes` (`AttestOptions.bodyLimitBytes`, else `config.bodyLimitBytes`) → 413 `payload_too_large` with `Connection: close`. Up to 1 MiB more is drained and discarded so the client can read the response;
-   - not complete within `timeoutMs` (`AttestOptions.bodyTimeoutMs`, default `10_000`) → 408 `request_timeout` with `Connection: close`;
-   - a stream error → `onError(err, { stage: "body", cause: "body_stream_error" })`, then 400 `invalid_request` if the response is not sent yet.
+   - not complete within `timeoutMs` (`AttestOptions.bodyTimeoutMs`, default `10_000`, must be `> 0`) → 408 `request_timeout` with `Connection: close`;
+   - a stream error → `onError(err, { stage: "body", cause: "body_stream_error" })`, then 400 `invalid_request` if the response is not sent yet. A client abort (`req.aborted` or `ECONNRESET`) is not reported and gets no response.
 
 Apps with a global JSON parser use `app.use(express.json({ verify: attestRawBodyVerify }))`, which keeps a copy of the raw bytes for hashing.
 
-After `allow`, when the request is `application/json` (any parameters) and no parser has run (`req._body` unset), the middleware sets `req.body` from the captured bytes (`{}` for an empty body) and sets `req._body = true`. Invalid JSON gives 400 `invalid_request` and the handler does not run. Other content types leave `req.body` untouched.
+After `allow`, when the request is `application/json` (any parameters) and no parser has run (`req._body` unset), the middleware sets `req.body` from the captured bytes (`{}` for an empty body) and sets `req._body = true`. Invalid JSON, or JSON that is not an object or array (`null`, a number, a string), gives 400 `invalid_request`, no `onVerdict` event, and the handler does not run. Other content types leave `req.body` untouched.
 
 ### 7.10 Packaging — K14, K15
 
 - **K14 (implemented by T4):** ESM-only. The exports map has the conditions `types`, `import` and `default`, so Node ≥ 24 `require(esm)` works. `engines.node >= 24` in each server package.
 - **K15 package names: Open — owner decides.** Recommendation: scope all packages as `@attest-toolkit/*` (for example `@attest-toolkit/core`). The unscoped names can collide on npm.
+
+### 7.11 Dependency errors and the Google decoder (R8, A8)
+
+`attest-core` exports `class AttestDependencyError extends Error` (constructor `(message, { cause? })`). A verifier hook throws it when a dependency is unavailable. `verifyIosAttestation`, `verifyIosAssertion` and `verifyAndroidToken` rethrow it instead of mapping it to `SIGNATURE_INVALID`, so the middleware answers 503 `attest_unavailable` and reports `onError` with `cause: "dependency_failed"`. Any other hook error still gives `SIGNATURE_INVALID` plus `proof_rejected`.
+
+`attest-google` exports `createGoogleApiDecodeHooks({ credentials, packageName, timeoutMs = 5000, client? })`, which calls Google's `decodeIntegrityToken` through the optional peer `@googleapis/playintegrity`. HTTP 400 from the Play Integrity endpoint (`playintegrity.googleapis.com`, or an error with no request URL) is a plain error (`SIGNATURE_INVALID`). A 400 from any other host, such as the OAuth token endpoint (`oauth2.googleapis.com`), or an OAuth error body (`invalid_grant`, `invalid_client`, `unauthorized_client`) means our service-account credentials failed (revoked key, deleted account, clock skew), so it is a dependency error. A timeout, a network error, HTTP 401, 403, 404, 429 or 5xx, or a missing peer throws `AttestDependencyError`. Ruling: 401, 403 and 404 mean our credentials or package name are wrong, which is not the client's fault, so they are dependency errors.
 
 ## 8. Environments
 
@@ -349,7 +370,7 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 |---|---|---|
 | dev | `mock` | Simulators allowed; verdict comes from `X-Attest-Mock-Verdict` |
 | SIT | `mock` | Same, but the full flow runs, including the deny, step-up and `KEY_UNKNOWN` paths |
-| UAT | `real` | `allowDevelopmentEnvironment: false`; Apple validation category **2 (TestFlight)**; Play internal testing builds |
+| UAT | `real` | `allowDevelopmentEnvironment: false`; Apple validation category **2 (TestFlight)**: `allowedValidationCategories: [2, 4]`; Play internal testing builds |
 | prod | `real` | Apple validation category **4 (App Store)** only; real Play verdicts |
 
 Guardrails:

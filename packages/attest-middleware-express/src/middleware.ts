@@ -18,9 +18,10 @@ import type {
   Response,
   Router,
 } from "express";
+import { createHash } from "node:crypto";
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
-import { InMemoryRateLimiter } from "./rate-limit.js";
+import { clientIp, compileTrust, InMemoryRateLimiter } from "./rate-limit.js";
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
@@ -61,7 +62,9 @@ function populateJsonBody(req: Request): boolean {
   }
   const text = Buffer.from(ar.attestRawBody).toString("utf8");
   try {
-    req.body = text.trim() === "" ? {} : JSON.parse(text);
+    const parsed: unknown = text.trim() === "" ? {} : JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return false;
+    req.body = parsed;
   } catch {
     return false;
   }
@@ -113,20 +116,17 @@ export function createAttestRouter(
 ): Router {
   const setup = resolveAttestSetup(options);
   const router = express.Router();
-  const rateLimit =
-    options.rateLimit ??
-    new InMemoryRateLimiter(120, 60_000);
+  const rateLimit = options.rateLimit ?? new InMemoryRateLimiter();
+  const limits = setup.config.rateLimits;
+  const trust = compileTrust(setup.config.trustProxy);
 
   const onError = options.onError;
 
   router.get(
     "/attest/challenge",
     wrapAsync("challenge", async (req, res) => {
-      const clientKey =
-        (req.headers["x-forwarded-for"] as string) ??
-        req.socket.remoteAddress ??
-        "anon";
-      if (!(await rateLimit.check(`challenge:${clientKey}`))) {
+      const ip = clientIp(req, trust);
+      if (!(await rateLimit.hit(`challenge:ip:${ip}`, limits.challengePerIpPerMinute, 60))) {
         sendAttestError(res, 429, "rate_limited");
         return;
       }
@@ -148,6 +148,21 @@ export function createAttestRouter(
 
   router.post(
     "/attest",
+    // The IP limit runs before the JSON parser so unparseable or oversize
+    // bodies count too. The 501 check stays first.
+    wrapAsync("register", async (req, res, next) => {
+      if (!setup.apple) {
+        reportUnconfigured(options, "ios");
+        sendAttestError(res, 501, "verifier_not_configured");
+        return;
+      }
+      const ip = clientIp(req, trust);
+      if (!(await rateLimit.hit(`register:ip:${ip}`, limits.registerPerIpPerMinute, 60))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
+      next();
+    }),
     express.json({ limit: "64kb" }),
     wrapAsync("register", async (req, res) => {
       const startedAt = performance.now();
@@ -167,6 +182,10 @@ export function createAttestRouter(
         return;
       }
       const { keyId, attestation, nonce } = parsed.data;
+      if (!(await rateLimit.hit(`register:key:${createHash("sha256").update(keyId).digest("hex")}`, limits.registerPerKeyIdPerHour, 3600))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
       const consume = await options.store.consumeNonce(nonce, "attest");
       if (consume !== "ok") {
         deny(403, "attest_denied", [nonceConsumeReason(consume)], keyId);
@@ -189,6 +208,9 @@ export function createAttestRouter(
         counter: 0,
         environment:
           result.environment === "development" ? "development" : "production",
+        ...(result.validationCategory !== undefined
+          ? { validationCategory: result.validationCategory }
+          : {}),
         createdAt: Date.now(),
       });
       if (!created) {
@@ -284,6 +306,11 @@ function verifyHandler(
     }
     const policyAction = applyPolicy(verdict, policy);
     ar.attest = { verdict, policyAction, rawBody: bodyBytes };
+    // An invalid JSON body answers 400 with no verdict event (no decision was served).
+    if (policyAction === "allow" && !populateJsonBody(req)) {
+      sendAttestError(res, 400, "invalid_request");
+      return;
+    }
     emitVerdict(deps, req, startedAt, {
       platform: eventPlatform(verdict),
       action: policyAction,
@@ -293,10 +320,6 @@ function verifyHandler(
 
     // Fail closed (K2): only an explicit "allow" reaches the protected handler.
     if (policyAction === "allow") {
-      if (!populateJsonBody(req)) {
-        sendAttestError(res, 400, "invalid_request");
-        return;
-      }
       next();
       return;
     }

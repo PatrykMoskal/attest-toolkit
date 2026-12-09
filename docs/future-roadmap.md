@@ -48,7 +48,7 @@ Work is ordered **P0 → P3**. Each item lists **acceptance criteria** so contri
 
 | ID | Work | Acceptance criteria |
 |----|------|---------------------|
-| P0.1 | **iOS counter CAS on verify** | In `packages/attest-middleware-express/src/verify.ts`, if `compareAndSetCounter` returns `false` after a valid assertion, verification fails with an appropriate `ReasonCode` (e.g. `COUNTER_REGRESSED` or documented concurrent-assertion code). Unit test covers race/lost CAS. |
+| P0.1 | **iOS counter rule (K10)** | `advanceCounter(keyId, next)` stores `next` only when `next > stored` (atomic in each store). It returns `false` only when the key is missing, and verify maps that to `KEY_UNKNOWN`. A sign count that is not greater than the stored counter gives `COUNTER_REGRESSED` from `verifyIosAssertion` (`attest-apple/src/verifier.ts`), before the store is called. Tests: missing key → `KEY_UNKNOWN`; equal or lower sign count → `COUNTER_REGRESSED`; two parallel valid assertions both succeed (K10). |
 | P0.2 | **OSS hygiene** | `LICENSE` (MIT) at repo root; README **v0.1 scope** table (what works in mock vs what integrators must finish). |
 | P0.3 | **Clean clone CI parity** | `pnpm install && pnpm build && pnpm test` passes on a fresh checkout (fix Vitest/hoisting if needed). CI runs the same. |
 | P0.4 | **Clarify public API surface** | Document or hide `packages/attest-native/src/http.ts` and experimental endpoints; `AttestClient` matches SPEC §7.1 in README. |

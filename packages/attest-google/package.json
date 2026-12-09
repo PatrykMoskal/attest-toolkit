@@ -17,12 +17,18 @@
   "dependencies": {
     "attest-core": "workspace:*"
   },
+  "peerDependencies": {
+    "@googleapis/playintegrity": ">=18 <29"
+  },
+  "peerDependenciesMeta": {
+    "@googleapis/playintegrity": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@googleapis/playintegrity": "^28.1.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
-  },
-  "optionalDependencies": {
-    "@googleapis/playintegrity": "^18.0.0"
   }
 }

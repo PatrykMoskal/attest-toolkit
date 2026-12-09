@@ -21,5 +21,5 @@ export {
 } from "./responses.js";
 export { verifyAttestedRequest, applyPolicy } from "./verify.js";
 export { attestRawBodyVerify, rawBodyCapture } from "./body.js";
-export type { AttestRequest, AttestVerdictEvent } from "./types.js";
-export { InMemoryRateLimiter } from "./rate-limit.js";
+export type { AttestRequest, AttestVerdictEvent, RateLimiter } from "./types.js";
+export { InMemoryRateLimiter, type InMemoryRateLimiterOptions } from "./rate-limit.js";

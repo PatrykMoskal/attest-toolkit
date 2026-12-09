@@ -1,0 +1,183 @@
+import { AttestDependencyError } from "attest-core";
+import type { GoogleDecodeHooks, PlayIntegrityPayload } from "./verifier.js";
+
+const PACKAGE = "@googleapis/playintegrity";
+const SCOPE = "https://www.googleapis.com/auth/playintegrity";
+const DEFAULT_TIMEOUT_MS = 5000;
+
+export interface PlayIntegrityClientLike {
+  v1: {
+    decodeIntegrityToken(
+      p: { packageName: string; requestBody: { integrityToken: string } },
+      o: { timeout: number; signal: AbortSignal },
+    ): Promise<{ data: { tokenPayloadExternal?: PlayIntegrityPayload } }>;
+  };
+}
+
+export interface GoogleApiDecodeOptions {
+  /** Service-account credentials: an object or its JSON text. */
+  credentials: object | string;
+  packageName: string;
+  /** Per-call bound in ms. Default 5000. */
+  timeoutMs?: number;
+  /** For tests: a ready client. Skips the dynamic import. */
+  client?: PlayIntegrityClientLike;
+  /** @internal For tests: replaces `import()` of the optional peer. */
+  importer?: (specifier: string) => Promise<unknown>;
+}
+
+/** HTTP status as gaxios errors carry it: `response.status`, `status`, or a numeric `code`. */
+function httpStatus(err: unknown): number | undefined {
+  if (err === null || typeof err !== "object") return undefined;
+  const e = err as {
+    response?: { status?: unknown };
+    status?: unknown;
+    code?: unknown;
+  };
+  for (const v of [e.response?.status, e.status, e.code]) {
+    if (typeof v === "number" && Number.isInteger(v)) return v;
+    if (typeof v === "string" && /^[1-5]\d\d$/.test(v)) return Number(v);
+  }
+  return undefined;
+}
+
+const OAUTH_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_grant",
+  "invalid_client",
+  "unauthorized_client",
+]);
+
+/**
+ * True when a 400 means "Google rejected the token". A 400 from the OAuth token
+ * endpoint (bad or revoked service-account key, clock skew) is our credentials
+ * failing, not the client's token. No `config.url` (injected clients) counts as
+ * the Play Integrity call.
+ */
+function isTokenRejection(err: unknown): boolean {
+  if (err === null || typeof err !== "object") return true;
+  const e = err as {
+    config?: { url?: unknown };
+    response?: { data?: { error?: unknown } };
+  };
+  const oauth = e.response?.data?.error;
+  if (typeof oauth === "string" && OAUTH_ERRORS.has(oauth)) return false;
+  const url = e.config?.url;
+  if (url === undefined) return true;
+  try {
+    return new URL(String(url)).host === "playintegrity.googleapis.com";
+  } catch {
+    return false;
+  }
+}
+
+async function loadClient(
+  opts: GoogleApiDecodeOptions,
+  credentials: object,
+): Promise<PlayIntegrityClientLike> {
+  let mod: {
+    auth: { GoogleAuth: new (o: object) => unknown };
+    playintegrity: (o: { version: "v1"; auth: unknown }) => PlayIntegrityClientLike;
+  };
+  try {
+    mod = (await (opts.importer ?? ((s: string) => import(s)))(PACKAGE)) as typeof mod;
+  } catch (cause) {
+    throw new AttestDependencyError(
+      `attest-google: createGoogleApiDecodeHooks needs the optional peer dependency "${PACKAGE}"; install it`,
+      { cause },
+    );
+  }
+  try {
+    const auth = new mod.auth.GoogleAuth({ credentials, scopes: [SCOPE] });
+    return mod.playintegrity({ version: "v1", auth });
+  } catch (cause) {
+    throw new AttestDependencyError(`attest-google: could not create the ${PACKAGE} client`, {
+      cause,
+    });
+  }
+}
+
+/**
+ * A8: decodes Play Integrity tokens through Google's decodeIntegrityToken API.
+ * HTTP 400 from the Play Integrity endpoint (Google rejects the token) throws a plain Error (SIGNATURE_INVALID).
+ * The request is aborted at the deadline (timeoutMs).
+ * Everything else - timeout, network, 401/403/404 (our credentials or package
+ * are misconfigured), 429, 5xx, a missing peer - throws AttestDependencyError (503).
+ */
+export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): GoogleDecodeHooks {
+  // Fail fast on bad credentials JSON, at creation rather than per request.
+  let credentials: object;
+  if (typeof opts.credentials === "string") {
+    try {
+      credentials = JSON.parse(opts.credentials) as object;
+    } catch {
+      // Never echo the value or the parser message: it is a secret.
+      throw new TypeError("attest-google: credentials is not valid JSON");
+    }
+  } else {
+    credentials = opts.credentials;
+  }
+  if (credentials === null || typeof credentials !== "object") {
+    throw new TypeError("attest-google: credentials must be a JSON object");
+  }
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  let clientPromise: Promise<PlayIntegrityClientLike> | undefined;
+  const getClient = (): Promise<PlayIntegrityClientLike> => {
+    if (opts.client) return Promise.resolve(opts.client);
+    clientPromise ??= loadClient(opts, credentials).catch((err: unknown) => {
+      clientPromise = undefined; // do not cache a failure
+      throw err;
+    });
+    return clientPromise;
+  };
+
+  return {
+    async decodeToken(token) {
+      const client = await getClient();
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => {
+            // Reject first so the race settles on the timeout, not on the client's AbortError.
+            reject(new AttestDependencyError(`attest-google: Play Integrity decode timed out after ${timeoutMs} ms`));
+            // Abort so a late OAuth token cannot start the decode request after we gave up.
+            controller.abort();
+          },
+          timeoutMs,
+        );
+      });
+      let res: Awaited<ReturnType<PlayIntegrityClientLike["v1"]["decodeIntegrityToken"]>>;
+      try {
+        res = await Promise.race([
+          client.v1.decodeIntegrityToken(
+            { packageName: opts.packageName, requestBody: { integrityToken: token } },
+            { timeout: timeoutMs, signal: controller.signal },
+          ),
+          timedOut,
+        ]);
+      } catch (err) {
+        if (err instanceof AttestDependencyError) throw err;
+        const status = httpStatus(err);
+        if (status === 400 && isTokenRejection(err)) {
+          throw new Error("attest-google: Play Integrity rejected the token (HTTP 400)", {
+            cause: err,
+          });
+        }
+        throw new AttestDependencyError(
+          status !== undefined
+            ? `attest-google: Play Integrity API failed (HTTP ${status})`
+            : "attest-google: Play Integrity API unreachable",
+          { cause: err },
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+      const payload = res?.data?.tokenPayloadExternal;
+      if (!payload) {
+        throw new Error("attest-google: Play Integrity response had no tokenPayloadExternal");
+      }
+      return payload;
+    },
+  };
+}

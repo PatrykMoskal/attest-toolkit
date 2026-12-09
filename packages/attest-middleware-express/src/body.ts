@@ -33,10 +33,10 @@ export function claimsNoProof(req: IncomingMessage): boolean {
   return platform === undefined || platform === "unverified";
 }
 
-function assertLimit(name: string, value: number): void {
-  if (!Number.isFinite(value) || value < 0) {
+function assertLimit(name: string, value: number, min: "0" | ">0"): void {
+  if (!Number.isFinite(value) || (min === "0" ? value < 0 : value <= 0)) {
     throw new TypeError(
-      `rawBodyCapture: ${name} must be a finite number >= 0, got ${String(value)}`,
+      `rawBodyCapture: ${name} must be a finite number ${min === "0" ? ">= 0" : "> 0"}, got ${String(value)}`,
     );
   }
 }
@@ -54,8 +54,8 @@ export function rawBodyCapture(options: {
   skipCapture?: (req: IncomingMessage) => boolean;
 }): RequestHandler {
   const { limitBytes, timeoutMs, onError, skipCapture = claimsNoProof } = options;
-  assertLimit("limitBytes", limitBytes);
-  assertLimit("timeoutMs", timeoutMs);
+  assertLimit("limitBytes", limitBytes, "0");
+  assertLimit("timeoutMs", timeoutMs, ">0");
   const drainCap = limitBytes + DRAIN_EXTRA_BYTES;
 
   return (req, res, next) => {
@@ -136,6 +136,8 @@ export function rawBodyCapture(options: {
     const onStreamError = (err: Error) => {
       done = true;
       cleanup();
+      // A client abort is not a server fault: nothing to report or answer.
+      if (req.aborted || (err as NodeJS.ErrnoException).code === "ECONNRESET") return;
       safeInvoke(onError, err, { stage: "body", cause: "body_stream_error" });
       if (!res.headersSent && !res.destroyed) {
         sendAttestError(res, 400, "invalid_request");

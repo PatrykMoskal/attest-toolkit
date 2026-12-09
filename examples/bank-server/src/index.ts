@@ -1,5 +1,6 @@
 import { createNodeAppAttestHooks } from "attest-apple";
 import { isDevEnvironment, require, type AttestServerConfig } from "attest-core";
+import { createGoogleApiDecodeHooks } from "attest-google";
 import {
   attest,
   createAttestRouter,
@@ -17,6 +18,8 @@ const config: AttestServerConfig = {
   apple: {
     appIds: [process.env.APPLE_APP_ID ?? "TEAM.com.example.bank"],
     allowDevelopmentEnvironment: devEnvironment,
+    // Dev-signed builds report Apple validation category 3; never allow 3 in production.
+    allowedValidationCategories: devEnvironment ? [3, 4] : [4],
   },
   google: {
     packageName: process.env.ANDROID_PACKAGE ?? "com.example.bank",
@@ -27,11 +30,29 @@ const config: AttestServerConfig = {
 // createAttestRouter() and attest() run the production guardrails.
 
 const store = new MemoryAttestStore();
-// Real mode needs a verifier (S10); the Android decoder arrives with A8.
+// Real mode needs a verifier (S10). The Android decoder is wired when service-account
+// credentials are set; the JSON is parsed once here and invalid JSON stops startup.
+const googleCredentialsJson = process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+let googleHooks: ReturnType<typeof createGoogleApiDecodeHooks> | undefined;
+if (googleCredentialsJson) {
+  let credentials: object;
+  try {
+    credentials = JSON.parse(googleCredentialsJson) as object;
+  } catch {
+    // Never echo the value: it is a secret.
+    console.error("GOOGLE_APPLICATION_CREDENTIALS_JSON is not valid JSON.");
+    process.exit(1);
+  }
+  googleHooks = createGoogleApiDecodeHooks({
+    credentials,
+    packageName: config.google?.packageName ?? "com.example.bank",
+  });
+}
 const deps = {
   store,
   config,
   appleHooks: config.mode === "real" ? createNodeAppAttestHooks() : undefined,
+  googleHooks,
 };
 
 const policy = require({ app: "genuine", device: ["strong", "standard"] })

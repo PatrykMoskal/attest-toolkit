@@ -7,22 +7,68 @@ import type {
 
 interface NonceEntry {
   expiresAt: number;
+  /** The entry stays as an "expired" tombstone until this time (expiresAt + ttl). */
+  evictAt: number;
   purpose: NoncePurpose;
   used: boolean;
 }
 
+export interface MemoryAttestStoreOptions {
+  /** Cap on live nonces plus tombstones. Default 100 000. */
+  maxNonces?: number;
+  /** Interval of the sweep that removes finished tombstones. Default 60 000 ms. */
+  sweepIntervalMs?: number;
+}
+
 /**
- * Single-process store for development and tests. Each method does its
+ * One process, development and tests only. Each method does its
  * check-and-set synchronously (no await in between), so it is atomic within
- * this process.
+ * this process. Call `close()` to stop the sweep timer.
  */
 export class MemoryAttestStore implements AttestStore {
   private nonces = new Map<string, NonceEntry>();
   private keys = new Map<string, AttestKeyRecord>();
+  private readonly maxNonces: number;
+  private readonly timer: ReturnType<typeof setInterval>;
+
+  constructor(opts: MemoryAttestStoreOptions = {}) {
+    this.maxNonces = opts.maxNonces ?? 100_000;
+    this.timer = setInterval(() => this.sweep(), opts.sweepIntervalMs ?? 60_000);
+    this.timer.unref();
+  }
+
+  /** Number of stored nonces, live and tombstones. */
+  get size(): number {
+    return this.nonces.size;
+  }
+
+  close(): void {
+    clearInterval(this.timer);
+  }
+
+  private sweep(): void {
+    const now = Date.now();
+    for (const [nonce, entry] of this.nonces) {
+      if (now > entry.evictAt) {
+        this.nonces.delete(nonce);
+      }
+    }
+  }
 
   async putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void> {
+    if (!Number.isInteger(ttlSec) || ttlSec <= 0) {
+      throw new TypeError("ttlSec must be a positive integer");
+    }
+    if (this.nonces.size >= this.maxNonces && !this.nonces.has(nonce)) {
+      this.sweep();
+      if (this.nonces.size >= this.maxNonces) {
+        throw new Error("nonce store is full");
+      }
+    }
+    const now = Date.now();
     this.nonces.set(nonce, {
-      expiresAt: Date.now() + ttlSec * 1000,
+      expiresAt: now + ttlSec * 1000,
+      evictAt: now + 2 * ttlSec * 1000,
       purpose,
       used: false,
     });
@@ -30,7 +76,7 @@ export class MemoryAttestStore implements AttestStore {
 
   async consumeNonce(nonce: string, purpose: NoncePurpose): Promise<ConsumeNonceResult> {
     const entry = this.nonces.get(nonce);
-    if (!entry || entry.purpose !== purpose) {
+    if (!entry || entry.purpose !== purpose || Date.now() > entry.evictAt) {
       return "unknown";
     }
     if (entry.used) {

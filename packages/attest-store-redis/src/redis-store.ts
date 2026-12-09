@@ -11,61 +11,92 @@ import {
   SAVE_KEY_SCRIPT,
 } from "./lua.js";
 
+export interface RedisAttestStoreOptions {
+  /** Key prefix, must end with ":". Default "attest:". */
+  prefix?: string;
+  /** Expiry in seconds for key records (set on save, refreshed on advance). Default: none. */
+  keyTtlSec?: number;
+}
+
+interface ScriptCommands {
+  attestConsume(key: string, purpose: string): Promise<unknown>;
+  attestSaveKey(key: string, ...args: string[]): Promise<unknown>;
+  attestAdvance(key: string, next: string, keyTtlSec: string): Promise<unknown>;
+}
+
+/**
+ * Redis-backed AttestStore.
+ *
+ * Cluster: every key is `${prefix}{attest}:nonce:<n>` or `${prefix}{attest}:key:<id>`.
+ * The `{attest}` hash tag puts all keys in one slot, so the scripts and
+ * MULTI/EXEC stay valid on Redis Cluster (all keys of this store share one shard).
+ *
+ * Nonces live for 2 x ttl: the first ttl seconds are live, the next ttl seconds
+ * are a tombstone that reports "expired" (or "reused").
+ */
 export class RedisAttestStore implements AttestStore {
-  private readonly shas = new Map<string, string>();
+  private readonly prefix: string;
+  private readonly keyTtlSec: number;
+  private readonly scripts: ScriptCommands;
 
   constructor(
     private readonly redis: Redis,
-    private readonly prefix = "attest:",
-  ) {}
+    opts: RedisAttestStoreOptions = {},
+  ) {
+    const prefix = opts.prefix ?? "attest:";
+    if (!prefix.endsWith(":")) {
+      throw new TypeError('prefix must end with ":"');
+    }
+    const keyTtlSec = opts.keyTtlSec ?? 0;
+    if (opts.keyTtlSec !== undefined && !(Number.isInteger(keyTtlSec) && keyTtlSec > 0)) {
+      throw new TypeError("keyTtlSec must be a positive integer");
+    }
+    this.prefix = prefix;
+    this.keyTtlSec = keyTtlSec;
+    redis.defineCommand("attestConsume", { numberOfKeys: 1, lua: CONSUME_NONCE_SCRIPT });
+    redis.defineCommand("attestSaveKey", { numberOfKeys: 1, lua: SAVE_KEY_SCRIPT });
+    redis.defineCommand("attestAdvance", { numberOfKeys: 1, lua: ADVANCE_COUNTER_SCRIPT });
+    this.scripts = redis as unknown as ScriptCommands;
+  }
 
   private nonceKey(nonce: string): string {
-    return `${this.prefix}nonce:${nonce}`;
+    return `${this.prefix}{attest}:nonce:${nonce}`;
   }
 
   private keyKey(keyId: string): string {
-    return `${this.prefix}key:${keyId}`;
-  }
-
-  private async evalScript(
-    script: string,
-    key: string,
-    args: string[],
-  ): Promise<unknown> {
-    let sha = this.shas.get(script);
-    if (!sha) {
-      sha = String(await this.redis.script("LOAD", script));
-      this.shas.set(script, sha);
-    }
-    try {
-      return await this.redis.evalsha(sha, 1, key, ...args);
-    } catch (err) {
-      // Redis restarted, failed over or ran SCRIPT FLUSH: EVAL runs the
-      // script and puts it back in the cache under the same SHA.
-      if (err instanceof Error && err.message.startsWith("NOSCRIPT")) {
-        return this.redis.eval(script, 1, key, ...args);
-      }
-      throw err;
-    }
+    return `${this.prefix}{attest}:key:${keyId}`;
   }
 
   async putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void> {
+    if (!Number.isInteger(ttlSec) || ttlSec <= 0) {
+      throw new TypeError("ttlSec must be a positive integer");
+    }
     const key = this.nonceKey(nonce);
-    await this.redis
+    const results = await this.redis
       .multi()
-      .hset(key, { used: "0", purpose })
-      .expire(key, ttlSec)
+      .hset(key, { used: "0", purpose, ttl: String(ttlSec) })
+      .expire(key, ttlSec * 2) // live ttl + tombstone ttl
       .exec();
+    if (!results) {
+      throw new Error("Redis transaction aborted");
+    }
+    for (const [err] of results) {
+      if (err) {
+        throw err;
+      }
+    }
   }
 
   async consumeNonce(nonce: string, purpose: NoncePurpose): Promise<ConsumeNonceResult> {
-    return (await this.evalScript(CONSUME_NONCE_SCRIPT, this.nonceKey(nonce), [
+    return (await this.scripts.attestConsume(
+      this.nonceKey(nonce),
       purpose,
-    ])) as ConsumeNonceResult;
+    )) as ConsumeNonceResult;
   }
 
   async saveKey(keyId: string, record: AttestKeyRecord): Promise<boolean> {
     const fields: string[] = [
+      String(this.keyTtlSec),
       "publicKey", record.publicKey,
       "counter", String(record.counter),
       "environment", record.environment,
@@ -74,7 +105,7 @@ export class RedisAttestStore implements AttestStore {
     if (record.validationCategory !== undefined) {
       fields.push("validationCategory", String(record.validationCategory));
     }
-    const created = await this.evalScript(SAVE_KEY_SCRIPT, this.keyKey(keyId), fields);
+    const created = await this.scripts.attestSaveKey(this.keyKey(keyId), ...fields);
     return created === 1;
   }
 
@@ -96,9 +127,11 @@ export class RedisAttestStore implements AttestStore {
   }
 
   async advanceCounter(keyId: string, next: number): Promise<boolean> {
-    const ok = await this.evalScript(ADVANCE_COUNTER_SCRIPT, this.keyKey(keyId), [
+    const ok = await this.scripts.attestAdvance(
+      this.keyKey(keyId),
       String(next),
-    ]);
+      String(this.keyTtlSec),
+    );
     return ok === 1;
   }
 

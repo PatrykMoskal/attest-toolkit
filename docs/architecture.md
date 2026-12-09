@@ -280,10 +280,10 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 ## Cross-cutting concerns
 
 - **Request hashing:** Single normative algorithm in `docs/hashing-spec.md`; implementations in `packages/attest-core/src/hashing.ts`, Swift/Kotlin under `attest-native`, vectors in `test-vectors/hashing.json`. CI requires ≥20 vectors.
-- **Replay protection:** Atomic `consumeNonce` (memory mutex chain or Redis Lua in `packages/attest-store-redis/src/lua.ts`).
+- **Replay protection:** Atomic `consumeNonce` (a synchronous in-process check in the memory store, or Redis Lua in `packages/attest-store-redis/src/lua.ts`).
 - **Counter regression:** the verifier compares the assertion counter with the stored one (`COUNTER_REGRESSED` if lower), then `advanceCounter` stores `max(stored, next)` (`verify.ts`, SPEC §7.6).
-- **Rate limiting:** In-memory limiter on challenge endpoint (`packages/attest-middleware-express/src/rate-limit.ts`).
-- **Error handling:** Verification failures become untrusted `Verdict` with `ReasonCode`; policy decides HTTP status. Router returns 401 with `reason` on failed iOS registration.
+- **Rate limiting:** Fixed-window limits per client IP on `GET /attest/challenge` and `POST /attest`, and per `keyId` on `POST /attest` (`config.rateLimits`). The default limiter is `InMemoryRateLimiter` (`packages/attest-middleware-express/src/rate-limit.ts`); `RedisRateLimiter` (`packages/attest-store-redis/src/rate-limit.ts`) is for multi-process deployments. The client IP follows `config.trustProxy` (SPEC §7.4). A limiter error gives 503.
+- **Error handling:** Verification failures become untrusted `Verdict` with `ReasonCode`; policy decides HTTP status. Router returns 403 `{ error: "attest_denied", reasons }` on failed iOS registration (K1).
 - **Security notes:** Threat model in `docs/threat-model.md`. Middleware must read raw body before parsers (`docs/adr/0003-raw-body-hash.md`). No secrets committed; integrators supply Apple/Google credentials via their own hook implementations.
 
 ## Conventions for contributors
@@ -310,5 +310,5 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 - **iOS client registration:** Who should implement `attestKey` + `POST /attest` — native module only, or JS helper? Current `attest()` stops after `generateKey`.
 - **Android Play Integrity:** `AttestModule.kt` uses a placeholder token; `play:integrity` is on the classpath but not invoked — track against SPEC milestones.
 - **KEY_UNKNOWN auto-recovery:** `packages/attest-native/src/http.ts` references `GET/HEAD /attest/health-key-unknown`, which is **not** defined in `attest-middleware-express`; recovery is not wired into `AttestClient.signRequest`.
-- **Production Apple/Google hooks:** `bank-server` runs without `appleHooks` / `googleHooks`; real verification requires integrator wiring not shown in the minimal demo.
+- **Production Apple/Google hooks:** `bank-server` wires `appleHooks` (`createNodeAppAttestHooks()`) in real mode only; it also wires the Android decoder, `createGoogleApiDecodeHooks` (`attest-google`), when `GOOGLE_APPLICATION_CREDENTIALS_JSON` is set.
 - **Swift hashing CI:** `.github/workflows/ci.yml` references a Swift test package path that may not exist under `packages/attest-native/ios/` (only `AttestHashing.swift` in tree).

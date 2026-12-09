@@ -1,4 +1,4 @@
-import { require, type AttestServerConfig, type Verdict } from "attest-core";
+import { AttestDependencyError, require, type AttestServerConfig, type Verdict } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 import request from "supertest";
@@ -74,6 +74,21 @@ describe("O1 — onVerdict", () => {
     const ev = b.onVerdict.mock.calls[0]![0];
     expect(ev).toMatchObject({ route: "/transfer", platform: "ios", action: "allow", reasons: [] });
     expect(ev.latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("invalid JSON after allow emits no verdict event and answers 400", async () => {
+    const b = build();
+    const nonce = (await request(b.app).get("/attest/challenge")).body.nonce;
+    const res = await request(b.app)
+      .post("/transfer")
+      .set("X-Attest-Platform", "ios")
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Mock-Verdict", JSON.stringify(verdict()))
+      .set("Content-Type", "application/json")
+      .send("{nope");
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
+    expect(b.onVerdict).not.toHaveBeenCalled();
   });
 
   it("emits one event for deny and step-up", async () => {
@@ -177,6 +192,39 @@ describe("O1 — onError causes", () => {
       .send({ keyId: "kid", attestation: "dGVzdA==", nonce });
     expect(res.status).toBe(403);
     expect(b.onError).toHaveBeenCalledWith(thrown, { stage: "register", cause: "proof_rejected" });
+  });
+
+  it("a dependency error in a verifier hook gives 503 with cause dependency_failed", async () => {
+    const dep = new AttestDependencyError("google down");
+    const store = new MemoryAttestStore();
+    await store.saveKey("kid", { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 });
+    const b = build({
+      store,
+      config: { mode: "real", apple },
+      appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn().mockRejectedValue(dep) },
+    });
+    const nonce = (await request(b.app).get("/attest/challenge")).body.nonce;
+    const res = await request(b.app)
+      .post("/transfer")
+      .set("X-Attest-Platform", "ios")
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Key-Id", "kid")
+      .set("X-Attest-Assertion", "dGVzdA==")
+      .send("{}");
+    expect(res.status).toBe(503);
+    expect(b.onError).toHaveBeenCalledTimes(1);
+    expect(b.onError).toHaveBeenCalledWith(dep, { stage: "verify", cause: "dependency_failed" });
+  });
+
+  it("a dependency error in verifyAttestation gives 503 at register", async () => {
+    const dep = new AttestDependencyError("down");
+    const b = build({
+      appleHooks: { verifyAttestation: vi.fn().mockRejectedValue(dep), verifyAssertion: vi.fn() },
+    });
+    const nonce = (await request(b.app).get("/attest/challenge?purpose=attest")).body.nonce;
+    const res = await request(b.app).post("/attest").send({ keyId: "kid", attestation: "dGVzdA==", nonce });
+    expect(res.status).toBe(503);
+    expect(b.onError).toHaveBeenCalledWith(dep, { stage: "register", cause: "dependency_failed" });
   });
 
   it.each(["sync", "async"])("a %s-throwing onVerdict does not change the response", async (kind) => {

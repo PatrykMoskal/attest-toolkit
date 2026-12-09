@@ -8,7 +8,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "node ../../scripts/run-tsup.mjs src/index.ts --format esm --dts --clean",
     "test": "node ../../scripts/run-vitest.mjs run",
@@ -18,10 +20,12 @@
     "attest-apple": "workspace:*",
     "attest-core": "workspace:*",
     "attest-google": "workspace:*",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "proxy-addr": "^2.0.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
+    "@types/proxy-addr": "^2.0.3",
     "@types/supertest": "^6.0.2",
     "attest-store-memory": "workspace:*",
     "supertest": "^7.0.0",

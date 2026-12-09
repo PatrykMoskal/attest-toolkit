@@ -123,6 +123,9 @@ export async function verifyAttestedRequest(
       bodyBytes: input.bodyBytes,
       storedCounter: key.counter,
       environment: key.environment,
+      ...(key.validationCategory !== undefined
+        ? { validationCategory: key.validationCategory }
+        : {}),
     });
     if (!result.ok) {
       return {

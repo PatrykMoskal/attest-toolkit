@@ -1,0 +1,224 @@
+import { createHash } from "node:crypto";
+import { MemoryAttestStore } from "attest-store-memory";
+import type { AttestServerConfig } from "attest-core";
+import express from "express";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runRateLimiterContract } from "../../../test-support/rate-limiter-contract.js";
+import { createAttestRouter } from "./middleware.js";
+import { InMemoryRateLimiter } from "./rate-limit.js";
+
+beforeEach(() => vi.stubEnv("ATTEST_ALLOW_MOCK", "1"));
+afterEach(() => vi.unstubAllEnvs());
+
+runRateLimiterContract("memory", async () => ({
+  limiter: new InMemoryRateLimiter(),
+  close: async () => {},
+}));
+
+const apple = { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: true };
+
+function build(config: Partial<AttestServerConfig> = {}, rateLimit?: InMemoryRateLimiter) {
+  const deps = {
+    store: new MemoryAttestStore(),
+    config: { mode: "mock", apple, ...config } as AttestServerConfig,
+    appleHooks: {
+      verifyAttestation: vi.fn().mockResolvedValue({ publicKey: "pk", environment: "development" }),
+      verifyAssertion: vi.fn(),
+    },
+    ...(rateLimit ? { rateLimit } : {}),
+  };
+  const app = express();
+  app.use(createAttestRouter(deps));
+  return app;
+}
+
+const limits = (o: Partial<{ c: number; r: number; k: number }>) => ({
+  rateLimits: {
+    challengePerIpPerMinute: o.c ?? 1000,
+    registerPerIpPerMinute: o.r ?? 1000,
+    registerPerKeyIdPerHour: o.k ?? 1000,
+  },
+});
+
+describe("InMemoryRateLimiter", () => {
+  it("evicts when maxKeys is reached", async () => {
+    const l = new InMemoryRateLimiter({ maxKeys: 2 });
+    expect(await l.hit("a", 1, 60)).toBe(true);
+    expect(await l.hit("b", 1, 60)).toBe(true);
+    expect(await l.hit("c", 1, 60)).toBe(true); // evicts "a", the oldest
+    expect(await l.hit("b", 1, 60)).toBe(false); // still tracked
+    expect(await l.hit("a", 1, 60)).toBe(true); // was evicted: fresh window
+  });
+
+  it("evicts expired windows before the oldest live key", async () => {
+    vi.useFakeTimers();
+    try {
+      const l = new InMemoryRateLimiter({ maxKeys: 2 });
+      await l.hit("old", 1, 1);
+      vi.advanceTimersByTime(500);
+      await l.hit("live", 1, 60);
+      vi.advanceTimersByTime(600); // "old" expired
+      await l.hit("new", 1, 60); // frees "old", keeps "live"
+      expect(await l.hit("live", 1, 60)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects an invalid maxKeys", () => {
+    expect(() => new InMemoryRateLimiter({ maxKeys: 0 })).toThrow(TypeError);
+  });
+});
+
+describe("rate limiting in the router", () => {
+  it("challenge is limited per IP", async () => {
+    const app = build(limits({ c: 2 }));
+    expect((await request(app).get("/attest/challenge")).status).toBe(200);
+    expect((await request(app).get("/attest/challenge")).status).toBe(200);
+    const res = await request(app).get("/attest/challenge");
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+  });
+
+  it("a spoofed X-Forwarded-For does not reset the limit with trustProxy false", async () => {
+    const app = build(limits({ c: 1 }));
+    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
+    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+  });
+
+  it("ignores the app's own `trust proxy` setting: config.trustProxy false still limits a spoofed X-Forwarded-For", async () => {
+    const app = build(limits({ c: 1 }));
+    app.set("trust proxy", true); // req.ip would now follow X-Forwarded-For
+    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
+    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+  });
+
+  it("POST /attest: a spoofed X-Forwarded-For does not reset the IP limit (trust proxy true on the app, trustProxy false)", async () => {
+    const app = build(limits({ r: 1 }));
+    app.set("trust proxy", true);
+    const post = (ip: string, keyId: string) =>
+      request(app)
+        .post("/attest")
+        .set("X-Forwarded-For", ip)
+        .send({ keyId, attestation: "dGVzdA==", nonce: "n" });
+    expect((await post("1.1.1.1", "k1")).status).not.toBe(429);
+    const res = await post("2.2.2.2", "k2");
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+  });
+
+  it("a limiter whose hit() rejects gives 503 attest_unavailable (fail closed)", async () => {
+    const hit = vi.fn().mockRejectedValue(new Error("redis down"));
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const res = await request(app).get("/attest/challenge");
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+  });
+
+  it("trustProxy 1 keys by the first untrusted X-Forwarded-For hop", async () => {
+    // With trustProxy: 1 only the socket peer is trusted, so the last XFF entry is the client.
+    const app = build({ trustProxy: 1, ...limits({ c: 1 }) });
+    const get = (xff: string) => request(app).get("/attest/challenge").set("X-Forwarded-For", xff);
+    expect((await get("9.9.9.9, 1.1.1.1")).status).toBe(200);
+    expect((await get("8.8.8.8, 1.1.1.1")).status).toBe(429); // same client 1.1.1.1
+    expect((await get("9.9.9.9, 2.2.2.2")).status).toBe(200); // different client
+  });
+
+  it("trustProxy true trusts every hop and keys by the leftmost XFF entry", async () => {
+    const app = build({ trustProxy: true, ...limits({ c: 1 }) });
+    const get = (xff: string) => request(app).get("/attest/challenge").set("X-Forwarded-For", xff);
+    expect((await get("1.1.1.1, 5.5.5.5")).status).toBe(200);
+    expect((await get("1.1.1.1, 6.6.6.6")).status).toBe(429);
+    expect((await get("2.2.2.2, 5.5.5.5")).status).toBe(200);
+  });
+
+  it("POST /attest is limited per IP", async () => {
+    const app = build(limits({ r: 1 }));
+    const post = (keyId: string) =>
+      request(app).post("/attest").send({ keyId, attestation: "dGVzdA==", nonce: "n" });
+    expect((await post("k1")).status).not.toBe(429);
+    const res = await post("k2");
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+  });
+
+  it("POST /attest is limited per keyId across IPs", async () => {
+    const app = build({ trustProxy: true, ...limits({ k: 1 }) });
+    const post = (ip: string, keyId: string) =>
+      request(app)
+        .post("/attest")
+        .set("X-Forwarded-For", ip)
+        .send({ keyId, attestation: "dGVzdA==", nonce: "n" });
+    expect((await post("1.1.1.1", "same")).status).not.toBe(429);
+    expect((await post("2.2.2.2", "same")).status).toBe(429);
+    expect((await post("3.3.3.3", "other")).status).not.toBe(429);
+  });
+
+  it("a malformed POST /attest body still counts against the IP limit", async () => {
+    const app = build(limits({ r: 1 }));
+    expect((await request(app).post("/attest").send({})).status).toBe(400);
+    expect((await request(app).post("/attest").send({})).status).toBe(429);
+  });
+
+  it("uses the injected limiter with the key shapes and limits", async () => {
+    const hit = vi.fn().mockResolvedValue(true);
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    await request(app).get("/attest/challenge");
+    await request(app).post("/attest").send({ keyId: "kid", attestation: "x", nonce: "n" });
+    const ip = (hit.mock.calls[0]![0] as string).slice("challenge:ip:".length);
+    expect(hit).toHaveBeenCalledWith(`challenge:ip:${ip}`, 120, 60);
+    expect(hit).toHaveBeenCalledWith(`register:ip:${ip}`, 30, 60);
+    expect(hit).toHaveBeenCalledWith(
+      `register:key:${createHash("sha256").update("kid").digest("hex")}`,
+      10,
+      3600,
+    );
+  });
+
+  it("an unparseable JSON body counts against the IP limit (limiter runs before the parser)", async () => {
+    const app = build(limits({ r: 1 }));
+    const bad = () =>
+      request(app).post("/attest").set("Content-Type", "application/json").send("{not json");
+    expect((await bad()).status).toBe(400);
+    const res = await bad();
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+  });
+
+  it("an oversize body counts against the IP limit", async () => {
+    const app = build(limits({ r: 1 }));
+    const big = () =>
+      request(app)
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .send(JSON.stringify({ pad: "x".repeat(70_000) }));
+    expect((await big()).status).toBe(413);
+    expect((await big()).status).toBe(429);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["oversize", "A".repeat(65)],
+    ["non-base64 characters", "bad key!"],
+  ])("a %s keyId gives 400 and never reaches the keyId limit", async (_n, keyId) => {
+    const hit = vi.fn().mockResolvedValue(true);
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const res = await request(app).post("/attest").send({ keyId, attestation: "x", nonce: "n" });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
+    expect(hit.mock.calls.filter(([k]) => (k as string).startsWith("register:key:"))).toHaveLength(0);
+  });
+
+  it("a valid 44-char keyId is counted under a hashed key", async () => {
+    const hit = vi.fn().mockResolvedValue(true);
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const keyId = "A".repeat(43) + "=";
+    await request(app).post("/attest").send({ keyId, attestation: "x", nonce: "n" });
+    expect(hit).toHaveBeenCalledWith(
+      `register:key:${createHash("sha256").update(keyId).digest("hex")}`,
+      10,
+      3600,
+    );
+  });
+});

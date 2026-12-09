@@ -81,6 +81,48 @@ describe("attestFetch", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  const lastInit = () => fetchMock.mock.calls.at(-1)![1] as { body?: unknown; headers: Headers };
+
+  it("an empty body sends no body key, for every method", async () => {
+    await AttestClient.attestFetch("/p", { method: "POST", body: "" });
+    expect("body" in lastInit()).toBe(false);
+    await AttestClient.attestFetch("/p", { method: "PUT" });
+    expect("body" in lastInit()).toBe(false);
+    await AttestClient.attestFetch("/p");
+    expect("body" in lastInit()).toBe(false);
+    expect(native.signRequest.mock.calls[0]![0]).toMatchObject({ body: "" });
+  });
+
+  it("a string body without a content type gets text/plain;charset=UTF-8", async () => {
+    await AttestClient.attestFetch("/p", { method: "POST", body: "hi" });
+    expect(lastInit().headers.get("content-type")).toBe("text/plain;charset=UTF-8");
+  });
+
+  it("a Uint8Array or ArrayBuffer body without a content type gets application/octet-stream", async () => {
+    await AttestClient.attestFetch("/p", { method: "POST", body: new Uint8Array([1, 2]) });
+    expect(lastInit().headers.get("content-type")).toBe("application/octet-stream");
+    await AttestClient.attestFetch("/p", { method: "POST", body: new Uint8Array([1]).buffer });
+    expect(lastInit().headers.get("content-type")).toBe("application/octet-stream");
+  });
+
+  it.each(["Headers", "array", "record"])(
+    "a caller content type given as %s is kept unchanged",
+    async (kind) => {
+      const headers =
+        kind === "Headers"
+          ? new Headers({ "Content-Type": "application/json" })
+          : kind === "array"
+            ? [["content-type", "application/json"]]
+            : { "CONTENT-TYPE": "application/json" };
+      await AttestClient.attestFetch("/p", {
+        method: "POST",
+        body: "{}",
+        headers: headers as HeadersInit,
+      });
+      expect(lastInit().headers.get("content-type")).toBe("application/json");
+    },
+  );
+
   it.each(["Headers", "array", "record"])(
     "caller headers given as %s are kept beside the attest headers",
     async (kind) => {

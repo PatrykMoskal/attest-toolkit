@@ -67,11 +67,18 @@ export function createAttestFetch(deps: AttestFetchDeps) {
         for (const [k, v] of Object.entries(attestHeaders)) {
           h.set(k, v);
         }
+        // Android's RN networking rejects a body without a content type.
+        if (bytes.length > 0 && !h.has("content-type")) {
+          h.set(
+            "content-type",
+            typeof init.body === "string" ? "text/plain;charset=UTF-8" : "application/octet-stream",
+          );
+        }
         const { body: _ignored, ...rest } = init;
         return fetch(href, {
           ...rest,
           headers: h,
-          ...(sendsBody ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
+          ...(sendsBody && bytes.length > 0 ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
         });
       };
 

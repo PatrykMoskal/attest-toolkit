@@ -22,7 +22,36 @@ describe("parseHttpUrl", () => {
   it("encodes the path and query sets differently", () => {
     const u = parseHttpUrl('https://h.example/a"<>`{} b?x="<>`{}');
     expect(u.path).toBe("/a%22%3C%3E%60%7B%7D%20b");
-    expect(u.query).toBe("?x=%22%3C%3E`{}");
+    expect(u.query).toBe("?x=%22%3C%3E%60%7B%7D");
+  });
+
+  it.each([
+    ["|", "%7C"],
+    ["^", "%5E"],
+    ["[", "%5B"],
+    ["]", "%5D"],
+  ])("encodes %s as %s in the path and the query", (ch, enc) => {
+    const u = parseHttpUrl(`https://h.example/a${ch}b?q=${ch}`);
+    expect(u.path).toBe(`/a${enc}b`);
+    expect(u.query).toBe(`?q=${enc}`);
+  });
+
+  it.each([
+    ["{", "%7B"],
+    ["}", "%7D"],
+    ["`", "%60"],
+    ["'", "%27"],
+  ])("encodes %s as %s in the query", (ch, enc) => {
+    expect(parseHttpUrl(`https://h.example/p?q=${ch}`).query).toBe(`?q=${enc}`);
+  });
+
+  it("encodes a lone % and a % without two hex digits as %25, and keeps valid %XX", () => {
+    expect(parseHttpUrl("https://h.example/a%b%zz%2f?x=%&y=%zz&z=%2f")).toMatchObject({
+      path: "/a%25b%25zz%2f",
+      query: "?x=%25&y=%25zz&z=%2f",
+    });
+    expect(parseHttpUrl("https://h.example/%").path).toBe("/%25");
+    expect(parseHttpUrl("https://h.example/%4").path).toBe("/%254");
   });
 
   it("drops the fragment, lowercases the scheme, defaults the path", () => {

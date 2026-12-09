@@ -13,8 +13,12 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const HTTP_PREFIX = /^(https?):\/\//i;
 
 // WHATWG percent-encode sets (ASCII part; every non-ASCII code point is always encoded).
-const PATH_SET = new Set(' "#<>?`{}');
-const QUERY_SET = new Set(' "#<>');
+// Extended with the characters Android (OkHttp) and iOS (NSURL) re-encode, so the signed PATH
+// equals the bytes on the wire.
+const PATH_SET = new Set(' "#<>?`{}|^[]');
+const QUERY_SET = new Set(" \"#<>{}|^`[]'");
+const ENCODER = new TextEncoder();
+const HEX2 = /^[0-9a-fA-F]{2}$/;
 
 function reject(message: string): AttestError {
   return new AttestError("E_UNSUPPORTED", message);
@@ -24,13 +28,20 @@ function hex(byte: number): string {
   return "%" + byte.toString(16).toUpperCase().padStart(2, "0");
 }
 
-// Keeps existing %XX sequences exactly (a "%" is never re-encoded).
+// Keeps existing %XX sequences exactly; a "%" not followed by two hex digits becomes %25.
 function encode(s: string, set: Set<string>): string {
   let out = "";
+  let i = 0;
   for (const ch of s) {
+    const at = i;
+    i += ch.length;
+    if (ch === "%" && !HEX2.test(s.slice(at + 1, at + 3))) {
+      out += "%25";
+      continue;
+    }
     const cp = ch.codePointAt(0) ?? 0;
     if (cp < 0x20 || cp === 0x7f || cp > 0x7f || set.has(ch)) {
-      for (const b of new TextEncoder().encode(ch)) {
+      for (const b of ENCODER.encode(ch)) {
         out += hex(b);
       }
     } else {

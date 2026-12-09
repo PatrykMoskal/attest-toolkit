@@ -11,6 +11,6 @@ vi.mock("react-native", () => ({
 it("importing the package does not throw without the native module", async () => {
   const mod = await import("./index");
   expect(mod.AttestClient).toBeDefined();
-  expect(() => mod.getAttestModule()).toThrow("native module missing");
-  await expect(mod.AttestClient.isSupported()).rejects.toBeInstanceOf(mod.AttestError);
+  expect(() => mod.getAttestModule()).toThrow(expect.objectContaining({ code: "E_UNSUPPORTED" }));
+  await expect(mod.AttestClient.isSupported()).rejects.toMatchObject({ code: "E_UNSUPPORTED" });
 });

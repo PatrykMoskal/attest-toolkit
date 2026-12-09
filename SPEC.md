@@ -153,10 +153,14 @@ type AttestErrorCode =
 
 /** Every client rejection is an AttestError. Messages never contain a URL. */
 class AttestError extends Error { code: AttestErrorCode }
+
+/** Maps a native rejection (an object with a `code`) to an AttestError; an unknown code gives E_ATTEST_REJECTED. */
+function toAttestError(e: unknown): AttestError;
 ```
 
 Behaviour:
 - `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
+- `attestFetch` parses URLs itself and never uses the platform `URL` (React Native's `URL` does not implement `pathname`/`search`). Only http(s) is accepted. The path is percent-encoded with the WHATWG path set and the query with the query set (existing `%XX` kept as is; a `#fragment` is dropped). Dot segments (raw or `%2e`), backslashes and user info reject `E_UNSUPPORTED`. PATH and the sent URL come from the same parse. A `URL` object is read through `toString()`; on React Native, pass strings. A missing native module rejects `E_UNSUPPORTED`.
 - `attestFetch(input, init?)` is the main API. `signRequest` stays for advanced use. `attest()` is idempotent.
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.

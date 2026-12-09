@@ -11,7 +11,8 @@ const native = vi.hoisted(() => ({
 
 vi.mock("./NativeAttest", () => ({ getAttestModule: () => native }));
 
-import { AttestClient, AttestError, bodyToBase64 } from "./index";
+import { bodyToBase64 } from "./base64";
+import { AttestClient } from "./index";
 
 const BASE = "https://api.example.com/v1";
 const vectors = JSON.parse(
@@ -196,7 +197,7 @@ describe("attestFetch", () => {
             : new ReadableStream();
       await expect(
         AttestClient.attestFetch("/p", { method: "POST", body: body as never }),
-      ).rejects.toBeInstanceOf(AttestError);
+      ).rejects.toMatchObject({ code: "E_UNSUPPORTED" });
       expect(native.signRequest).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
     },
@@ -237,5 +238,32 @@ describe("configure", () => {
       code: "E_NOT_CONFIGURED",
     });
     expect(native.configure).not.toHaveBeenCalled();
+  });
+});
+
+describe("React Native URL polyfill", () => {
+  it("configure and attestFetch never touch globalThis.URL members", async () => {
+    const Real = globalThis.URL;
+    class Stub {
+      constructor(..._a: unknown[]) {}
+      get pathname(): string {
+        throw new Error("not implemented");
+      }
+      get search(): string {
+        throw new Error("not implemented");
+      }
+      get protocol(): string {
+        throw new Error("not implemented");
+      }
+    }
+    globalThis.URL = Stub as unknown as typeof URL;
+    try {
+      await AttestClient.configure({ baseUrl: BASE, mode: "mock" });
+      await AttestClient.attestFetch("/pay/café x?to=a%2Fb&n=1", { method: "POST", body: "{}" });
+      expect(signedPaths()[0]).toBe("/v1" + k8.path);
+      expect(fetchMock.mock.calls[0]![0]).toBe(BASE + k8.path);
+    } finally {
+      globalThis.URL = Real;
+    }
   });
 });

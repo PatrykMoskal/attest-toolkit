@@ -1,5 +1,6 @@
 import type { TurboModule } from "react-native";
 import { TurboModuleRegistry } from "react-native";
+import { AttestError } from "./errors";
 
 export type AttestationMode = "real" | "mock";
 
@@ -36,6 +37,13 @@ let cached: Spec | undefined;
 
 /** Lazy: the native module is looked up on first use, so importing this file never throws. */
 export function getAttestModule(): Spec {
-  cached ??= TurboModuleRegistry.getEnforcing<Spec>("Attest");
+  if (cached) {
+    return cached;
+  }
+  try {
+    cached = TurboModuleRegistry.getEnforcing<Spec>("Attest");
+  } catch {
+    throw new AttestError("E_UNSUPPORTED", 'attest-native: native module "Attest" is not linked');
+  }
   return cached;
 }

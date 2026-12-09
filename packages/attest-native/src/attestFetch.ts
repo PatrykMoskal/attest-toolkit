@@ -1,5 +1,6 @@
 import { AttestError, toAttestError } from "./errors";
 import { FifoQueue } from "./queue";
+import { resolveInput } from "./url";
 
 export type AttestFetchInit = Omit<RequestInit, "body"> & {
   body?: string | ArrayBuffer | Uint8Array;
@@ -10,21 +11,6 @@ export interface AttestFetchDeps {
   sign(req: { method: string; path: string; body: Uint8Array }): Promise<Record<string, string>>;
   resetKey(): Promise<void>;
   attest(): Promise<void>;
-}
-
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-
-function resolveUrl(input: string | URL, baseUrl: string): URL {
-  if (input instanceof URL) {
-    return input;
-  }
-  if (SCHEME.test(input)) {
-    return new URL(input);
-  }
-  if (input.startsWith("/")) {
-    return new URL(baseUrl + input);
-  }
-  return new URL(input, baseUrl + "/");
 }
 
 function bodyBytes(body: unknown): Uint8Array {
@@ -60,8 +46,9 @@ export function createAttestFetch(deps: AttestFetchDeps) {
 
   return function attestFetch(input: string | URL, init: AttestFetchInit = {}): Promise<Response> {
     return queue.run(async () => {
-      const url = resolveUrl(input, deps.getBaseUrl());
-      const path = url.pathname + url.search;
+      const url = resolveInput(input, deps.getBaseUrl());
+      const path = url.path + url.query;
+      const href = url.origin + path;
       const method = (init.method ?? "GET").toUpperCase();
       const bytes = bodyBytes(init.body);
       const sendsBody = method !== "GET" && method !== "HEAD";
@@ -81,7 +68,7 @@ export function createAttestFetch(deps: AttestFetchDeps) {
           h.set(k, v);
         }
         const { body: _ignored, ...rest } = init;
-        return fetch(url.href, {
+        return fetch(href, {
           ...rest,
           headers: h,
           ...(sendsBody ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),

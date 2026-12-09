@@ -2,8 +2,10 @@ import { createAttestFetch } from "./attestFetch";
 import type { AttestFetchInit } from "./attestFetch";
 import { AttestError, toAttestError } from "./errors";
 import type { AttestErrorCode } from "./errors";
+import { bodyToBase64 } from "./base64";
 import { getAttestModule } from "./NativeAttest";
 import type { AttestationMode } from "./NativeAttest";
+import { validateBaseUrl } from "./url";
 
 export type { AttestationMode, AttestErrorCode, AttestFetchInit };
 export { AttestError, toAttestError, getAttestModule };
@@ -18,15 +20,6 @@ export interface SignRequestParams {
   method: string;
   path: string;
   body: Uint8Array | string;
-}
-
-export function bodyToBase64(body: Uint8Array | string): string {
-  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-  let binary = "";
-  for (const b of bytes) {
-    binary += String.fromCharCode(b);
-  }
-  return btoa(binary);
 }
 
 let baseUrl: string | undefined;
@@ -45,22 +38,7 @@ function validateConfigure(opts: AttestClientConfigure): void {
   if (mode !== "real" && mode !== "mock") {
     throw new AttestError("E_NOT_CONFIGURED", 'configure: mode must be "real" or "mock"');
   }
-  let parsed: URL | undefined;
-  try {
-    parsed = new URL(opts.baseUrl);
-  } catch {
-    parsed = undefined;
-  }
-  if (
-    !parsed ||
-    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-    opts.baseUrl.endsWith("/")
-  ) {
-    throw new AttestError(
-      "E_NOT_CONFIGURED",
-      "configure: baseUrl must be an http(s) URL without a trailing slash",
-    );
-  }
+  validateBaseUrl(opts.baseUrl);
 }
 
 function signRequest(req: SignRequestParams): Promise<Record<string, string>> {

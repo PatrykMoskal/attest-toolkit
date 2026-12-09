@@ -46,7 +46,28 @@ describe("attestServerConfigSchema (K12)", () => {
       bodyLimitBytes: 102_400,
       debug: false,
       trustProxy: false,
+      rateLimits: {
+        challengePerIpPerMinute: 120,
+        registerPerIpPerMinute: 30,
+        registerPerKeyIdPerHour: 10,
+      },
     });
+  });
+
+  it("accepts partial rateLimits and rejects bad values", () => {
+    expect(
+      resolveServerConfig({ mode: "real", rateLimits: { registerPerIpPerMinute: 5 } }).rateLimits,
+    ).toEqual({
+      challengePerIpPerMinute: 120,
+      registerPerIpPerMinute: 5,
+      registerPerKeyIdPerHour: 10,
+    });
+    expect(() =>
+      resolveServerConfig({ mode: "real", rateLimits: { challengePerIpPerMinute: 0 } }),
+    ).toThrow(/rateLimits/);
+    expect(() =>
+      resolveServerConfig({ mode: "real", rateLimits: { bogus: 1 } as never }),
+    ).toThrow(/rateLimits/);
   });
 
   it.each([9, 601, 30.5])("rejects nonceTtlSec %s", (n) => {

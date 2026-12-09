@@ -185,11 +185,13 @@ Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, 
 - `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only, `purpose=attest` nonce) and returns `204`. It never overwrites an existing `keyId`.
 - Protected routes are `app.post("/transfer", ...attest(deps, { policy }), handler)`. The verdict is available at `req.attest`.
 
+Rate limits (M3): `RateLimiter` is `{ hit(key, limit, windowSec): Promise<boolean> }` (`true` means allowed), a fixed window per key. The default is `InMemoryRateLimiter({ maxKeys: 10_000 })`, which drops expired windows and then the oldest key when full. Pass `rateLimit: new RedisRateLimiter(redis, { prefix? })` (from `attest-store-redis`) when you run more than one process. Keys are `challenge:ip:<ip>`, `register:ip:<ip>` and `register:key:<keyId>`. The client IP comes from `config.trustProxy` with `proxy-addr` (the package behind Express `req.ip`); `false` uses the socket address, so a spoofed `X-Forwarded-For` has no effect. The middleware never changes the app's `trust proxy` setting. The per-IP limit on `POST /attest` runs before the body is parsed. A limiter error gives 503 (K2).
+
 Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `debug: true`, which production rejects.
 
 | Condition | Status | `error` | `reasons` |
 |---|---|---|---|
-| Challenge rate limit exceeded | 429 | `rate_limited` | `[]` |
+| Rate limit exceeded: `GET /attest/challenge` per IP, or `POST /attest` per IP or per `keyId` | 429 | `rate_limited` | `[]` |
 | Store or dependency failure | 503 | `attest_unavailable` | `[]` |
 | `POST /attest` with no iOS verifier configured | 501 | `verifier_not_configured` | `[]` |
 | Invalid JSON, invalid request body, invalid `purpose`, or a body stream error | 400 | `invalid_request` | `[]` |
@@ -319,6 +321,9 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 | `bodyLimitBytes` | integer ≥ 0 | `102400` |
 | `debug` | boolean | `false` |
 | `trustProxy` | boolean \| integer ≥ 0 \| string | `false` |
+| `rateLimits.challengePerIpPerMinute` | integer ≥ 1 | `120` |
+| `rateLimits.registerPerIpPerMinute` | integer ≥ 1 | `30` |
+| `rateLimits.registerPerKeyIdPerHour` | integer ≥ 1 | `10` |
 
 - Removed in 1.0: the top-level `allowDevelopmentEnvironment`, `deps.googleConfig` and `deps.googleDecode` (use `config.google` and `googleHooks`), and the `APPLE_TEAM_ID` / `APPLE_BUNDLE_ID` environment fallbacks.
 - Verifiers: `appleHooks` needs `config.apple`; `googleHooks` needs `config.google`. `mode: "real"` needs at least one configured verifier. Each Apple app ID is tried in turn on an app ID mismatch.

@@ -61,3 +61,15 @@ if ttl > 0 then
 end
 return 1
 `;
+
+// KEYS[1] = counter, ARGV[1] = limit, ARGV[2] = window seconds.
+// INCR, then EXPIRE NX: the window starts at the first hit and is never extended.
+// Returns 1 when allowed, 0 when over the limit.
+export const RATE_HIT_SCRIPT = `
+local count = redis.call("INCR", KEYS[1])
+redis.call("EXPIRE", KEYS[1], tonumber(ARGV[2]), "NX")
+if count > tonumber(ARGV[1]) then
+  return 0
+end
+return 1
+`;

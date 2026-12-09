@@ -20,7 +20,7 @@ import type {
 } from "express";
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
-import { InMemoryRateLimiter } from "./rate-limit.js";
+import { clientIp, compileTrust, InMemoryRateLimiter } from "./rate-limit.js";
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
@@ -115,20 +115,17 @@ export function createAttestRouter(
 ): Router {
   const setup = resolveAttestSetup(options);
   const router = express.Router();
-  const rateLimit =
-    options.rateLimit ??
-    new InMemoryRateLimiter(120, 60_000);
+  const rateLimit = options.rateLimit ?? new InMemoryRateLimiter();
+  const limits = setup.config.rateLimits;
+  const trust = compileTrust(setup.config.trustProxy);
 
   const onError = options.onError;
 
   router.get(
     "/attest/challenge",
     wrapAsync("challenge", async (req, res) => {
-      const clientKey =
-        (req.headers["x-forwarded-for"] as string) ??
-        req.socket.remoteAddress ??
-        "anon";
-      if (!(await rateLimit.check(`challenge:${clientKey}`))) {
+      const ip = clientIp(req, trust);
+      if (!(await rateLimit.hit(`challenge:ip:${ip}`, limits.challengePerIpPerMinute, 60))) {
         sendAttestError(res, 429, "rate_limited");
         return;
       }
@@ -163,12 +160,22 @@ export function createAttestRouter(
         sendAttestError(res, 501, "verifier_not_configured");
         return;
       }
+      // The IP limit runs before parsing so malformed bodies count too.
+      const ip = clientIp(req, trust);
+      if (!(await rateLimit.hit(`register:ip:${ip}`, limits.registerPerIpPerMinute, 60))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
       const parsed = iosAttestBodySchema.safeParse(req.body);
       if (!parsed.success) {
         sendAttestError(res, 400, "invalid_request");
         return;
       }
       const { keyId, attestation, nonce } = parsed.data;
+      if (!(await rateLimit.hit(`register:key:${keyId}`, limits.registerPerKeyIdPerHour, 3600))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
       const consume = await options.store.consumeNonce(nonce, "attest");
       if (consume !== "ok") {
         deny(403, "attest_denied", [nonceConsumeReason(consume)], keyId);

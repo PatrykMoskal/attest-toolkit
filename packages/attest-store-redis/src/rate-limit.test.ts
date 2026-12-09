@@ -1,0 +1,39 @@
+import type { Redis } from "ioredis";
+import { describe, expect, it, vi } from "vitest";
+import { RedisRateLimiter } from "./rate-limit.js";
+
+function fakeRedis() {
+  const defineCommand = vi.fn();
+  const attestRateHit = vi.fn();
+  return { redis: { defineCommand, attestRateHit } as unknown as Redis, defineCommand, attestRateHit };
+}
+
+describe("RedisRateLimiter", () => {
+  it("rejects a prefix without a trailing colon", () => {
+    expect(() => new RedisRateLimiter(fakeRedis().redis, { prefix: "x" })).toThrow(TypeError);
+  });
+
+  it("defines one script and keys with the {attest} hash tag", async () => {
+    const f = fakeRedis();
+    f.attestRateHit.mockResolvedValue(1);
+    const l = new RedisRateLimiter(f.redis, { prefix: "p:" });
+    expect(f.defineCommand).toHaveBeenCalledWith("attestRateHit", expect.objectContaining({ numberOfKeys: 1 }));
+    expect(await l.hit("challenge:ip:1.2.3.4", 5, 60)).toBe(true);
+    expect(f.attestRateHit).toHaveBeenCalledWith("p:{attest}:rl:challenge:ip:1.2.3.4", "5", "60");
+  });
+
+  it("maps a 0 script result to refused and propagates Redis errors", async () => {
+    const f = fakeRedis();
+    const l = new RedisRateLimiter(f.redis);
+    f.attestRateHit.mockResolvedValueOnce(0);
+    expect(await l.hit("k", 1, 60)).toBe(false);
+    f.attestRateHit.mockRejectedValueOnce(new Error("down"));
+    await expect(l.hit("k", 1, 60)).rejects.toThrow("down");
+  });
+
+  it("rejects non-positive integer limit or window", async () => {
+    const l = new RedisRateLimiter(fakeRedis().redis);
+    await expect(l.hit("k", 0, 60)).rejects.toThrow(TypeError);
+    await expect(l.hit("k", 1, 1.5)).rejects.toThrow(TypeError);
+  });
+});

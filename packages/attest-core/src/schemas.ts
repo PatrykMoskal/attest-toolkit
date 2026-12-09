@@ -109,6 +109,15 @@ export const attestServerConfigSchema = z
     trustProxy: z
       .union([z.boolean(), z.number().int().min(0), z.string().min(1)])
       .default(false),
+    /** R10: per-client request limits. Fixed windows (1 minute, 1 minute, 1 hour). */
+    rateLimits: z
+      .object({
+        challengePerIpPerMinute: z.number().int().min(1).default(120),
+        registerPerIpPerMinute: z.number().int().min(1).default(30),
+        registerPerKeyIdPerHour: z.number().int().min(1).default(10),
+      })
+      .strict()
+      .default({}),
   })
   .strict();
 

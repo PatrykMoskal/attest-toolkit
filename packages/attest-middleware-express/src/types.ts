@@ -44,5 +44,6 @@ export interface AttestVerdictEvent {
 }
 
 export interface RateLimiter {
-  check(key: string): Promise<boolean>;
+  /** Count one hit for `key` in a fixed window of `windowSec`. `true` means allowed. */
+  hit(key: string, limit: number, windowSec: number): Promise<boolean>;
 }

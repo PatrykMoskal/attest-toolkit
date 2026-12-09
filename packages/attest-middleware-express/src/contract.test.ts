@@ -150,7 +150,7 @@ const rows: Row[] = [
   {
     name: "challenge rate-limited",
     run: async () => {
-      const b = build({ deps: { rateLimit: { check: async () => false } } });
+      const b = build({ deps: { rateLimit: { hit: async () => false } } });
       return { res: await request(b.app).get("/attest/challenge") };
     },
     status: 429,

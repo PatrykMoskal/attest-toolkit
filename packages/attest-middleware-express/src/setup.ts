@@ -54,6 +54,7 @@ export function resolveAttestSetup(deps: AttestMiddlewareDeps): AttestSetup {
       config: {
         appIds: config.apple.appIds,
         allowDevelopmentEnvironment: config.apple.allowDevelopmentEnvironment,
+        allowedValidationCategories: config.apple.allowedValidationCategories,
       },
     };
   }

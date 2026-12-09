@@ -180,3 +180,92 @@ describe("S13 — counter rule (K10)", () => {
     expect(res.body).toEqual({ error: "attest_key_unknown", reasons: ["KEY_UNKNOWN"] });
   });
 });
+
+describe("A5 — environment and validation category", () => {
+  const prodApple = { appIds: ["TEAM.com.example"], allowDevelopmentEnvironment: false };
+
+  async function register(app: express.Express) {
+    return request(app)
+      .post("/attest")
+      .send({ ...attestBody, nonce: await challenge(app, "attest") });
+  }
+
+  async function assertWith(app: express.Express) {
+    const nonce = await challenge(app);
+    return request(app)
+      .post("/transfer")
+      .set("X-Attest-Platform", "ios")
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Key-Id", "kid")
+      .set("X-Attest-Assertion", "dGVzdA==")
+      .send("{}");
+  }
+
+  it("registration stores validationCategory in the key record", async () => {
+    const h = hooks();
+    h.verifyAttestation.mockResolvedValue({
+      publicKey: "pk",
+      environment: "production",
+      validationCategory: 2,
+    });
+    const { app, store } = build(
+      { mode: "real", apple: { ...prodApple, allowedValidationCategories: [2, 4] } },
+      h,
+    );
+    expect((await register(app)).status).toBe(204);
+    expect(await store.getKey("kid")).toMatchObject({
+      environment: "production",
+      validationCategory: 2,
+    });
+    expect(h.verifyAttestation.mock.calls[0]?.[0]).toMatchObject({
+      allowedValidationCategories: [2, 4],
+    });
+  });
+
+  it("registration with a TestFlight category under the default [4] gives ENVIRONMENT_MISMATCH", async () => {
+    const h = hooks();
+    h.verifyAttestation.mockResolvedValue({
+      publicKey: "pk",
+      environment: "production",
+      validationCategory: 2,
+    });
+    const { app, store } = build({ mode: "real", apple: prodApple }, h);
+    const res = await register(app);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["ENVIRONMENT_MISMATCH"] });
+    expect(await store.getKey("kid")).toBeNull();
+  });
+
+  it("an assertion with a stored development key in a production config gives ENVIRONMENT_MISMATCH", async () => {
+    const h = hooks();
+    h.verifyAssertion.mockResolvedValue({ signCount: 1 });
+    const { app, store, handler } = build({ mode: "real", apple: prodApple }, h);
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "development",
+      createdAt: 0,
+    });
+    const res = await assertWith(app);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["ENVIRONMENT_MISMATCH"] });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("an assertion with a stored category outside allowedValidationCategories gives ENVIRONMENT_MISMATCH", async () => {
+    const h = hooks();
+    h.verifyAssertion.mockResolvedValue({ signCount: 1 });
+    const { app, store, handler } = build({ mode: "real", apple: prodApple }, h);
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      validationCategory: 2,
+      createdAt: 0,
+    });
+    const res = await assertWith(app);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["ENVIRONMENT_MISMATCH"] });
+    expect(handler).not.toHaveBeenCalled();
+  });
+});

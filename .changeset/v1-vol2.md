@@ -1,4 +1,5 @@
 ---
+"attest-apple": major
 "attest-core": major
 "attest-middleware-express": major
 "attest-store-memory": major
@@ -14,3 +15,4 @@ Breaking changes:
 - M3 memory store: expired nonces report "expired"; ttlSec validated; maxNonces cap (100 000) and a 60 s sweep; close().
 - M3 Redis store: options object ({ prefix, keyTtlSec }); keys use the {attest} hash tag (Cluster-safe); scripts via defineCommand; exec() errors surface; expired nonces report "expired".
 - M3 rate limiting: RateLimiter is { hit(key, limit, windowSec) }; InMemoryRateLimiter with eviction; RedisRateLimiter; client IP from config.trustProxy; POST /attest limited per IP and keyId; config.rateLimits.
+- A5: registration stores validationCategory and enforces apple.allowedValidationCategories (default [4]); development keys are rejected at assertion time unless allowed.

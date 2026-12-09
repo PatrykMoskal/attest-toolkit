@@ -327,6 +327,10 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 
 - Removed in 1.0: the top-level `allowDevelopmentEnvironment`, `deps.googleConfig` and `deps.googleDecode` (use `config.google` and `googleHooks`), and the `APPLE_TEAM_ID` / `APPLE_BUNDLE_ID` environment fallbacks.
 - Verifiers: `appleHooks` needs `config.apple`; `googleHooks` needs `config.google`. `mode: "real"` needs at least one configured verifier. Each Apple app ID is tried in turn on an app ID mismatch.
+- Apple environment and validation category (A5). The environment comes from the attestation's AAGUID (`appattestdevelop` = development, `appattest` + seven `0x00` = production). The validation category is Apple's `apple_validation_category_01` (UInt32) in the `extensions` CBOR map of the attestation's authenticator data (Apple, "Validating apps that connect to your server": 2 = TestFlight, 3 = development signing, 4 = App Store). `AppleVerifierConfig` is `{ appIds, allowDevelopmentEnvironment, allowedValidationCategories }`; the hooks pass the list to node-app-attest as `authenticatorExtensions.allowedValidationCategories`.
+  - `POST /attest`: a development attestation when `allowDevelopmentEnvironment` is `false`, or a category not in `allowedValidationCategories`, gives 403 `attest_denied` with `["ENVIRONMENT_MISMATCH"]`. The key record stores `environment` and, when present, `validationCategory` (§7.6). An attestation without the category extension is accepted and stores no `validationCategory`.
+  - Assertions: a stored `development` key when `allowDevelopmentEnvironment` is `false`, or a stored `validationCategory` that is no longer in `allowedValidationCategories`, gives `ENVIRONMENT_MISMATCH` (hard, §7.5).
+  - Production default `[4]` (App Store only; O4 not decided). UAT uses `[2, 4]` so TestFlight builds register.
 - Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
 - Mock mode (K13) needs `mode: "mock"` and `ATTEST_ALLOW_MOCK=1`. `NODE_ENV` must be `development`, `test` or `sit` (allow-list, case-insensitive). The guardrail runs in `createAttestRouter`, `attest()` and `attestMiddleware()`. Client: the mock branch exists only in debug builds (`#if DEBUG`, `FLAG_DEBUGGABLE`, `__DEV__`).
 
@@ -358,7 +362,7 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 |---|---|---|
 | dev | `mock` | Simulators allowed; verdict comes from `X-Attest-Mock-Verdict` |
 | SIT | `mock` | Same, but the full flow runs, including the deny, step-up and `KEY_UNKNOWN` paths |
-| UAT | `real` | `allowDevelopmentEnvironment: false`; Apple validation category **2 (TestFlight)**; Play internal testing builds |
+| UAT | `real` | `allowDevelopmentEnvironment: false`; Apple validation category **2 (TestFlight)**: `allowedValidationCategories: [2, 4]`; Play internal testing builds |
 | prod | `real` | Apple validation category **4 (App Store)** only; real Play verdicts |
 
 Guardrails:

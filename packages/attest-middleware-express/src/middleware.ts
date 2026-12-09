@@ -208,6 +208,9 @@ export function createAttestRouter(
         counter: 0,
         environment:
           result.environment === "development" ? "development" : "production",
+        ...(result.validationCategory !== undefined
+          ? { validationCategory: result.validationCategory }
+          : {}),
         createdAt: Date.now(),
       });
       if (!created) {

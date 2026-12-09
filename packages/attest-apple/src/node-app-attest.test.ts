@@ -14,6 +14,7 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 const config = {
   appIds: [`${TEAM}.${BUNDLE}`],
   allowDevelopmentEnvironment: false,
+  allowedValidationCategories: [4],
 };
 
 async function run(opts: {

@@ -8,10 +8,32 @@ export interface AppleVerifierConfig {
   /** Full app IDs, `TEAMID.bundle.id`, tried in order on an appId mismatch. */
   appIds: string[];
   allowDevelopmentEnvironment: boolean;
+  /**
+   * Apple `apple_validation_category_01` values accepted (A5): 4 = App Store,
+   * 2 = TestFlight. An attestation without the extension carries no category
+   * and is not checked against this list.
+   */
+  allowedValidationCategories: number[];
 }
 
 /** node-app-attest's message when the rpIdHash belongs to another app ID. */
 const APP_ID_MISMATCH = "appId does not match";
+
+/** node-app-attest's messages for an environment or category it rejects (A5). */
+const ENVIRONMENT_ERRORS: ReadonlySet<string> = new Set([
+  "development environment is not allowed",
+  "validation category is not allowed",
+]);
+
+function categoryAllowed(
+  config: AppleVerifierConfig,
+  validationCategory: number | undefined,
+): boolean {
+  return (
+    validationCategory === undefined ||
+    config.allowedValidationCategories.includes(validationCategory)
+  );
+}
 
 function splitAppId(appId: string): {
   teamIdentifier: string;
@@ -51,7 +73,13 @@ export interface AppleVerifyHooks {
     bundleIdentifier: string;
     teamIdentifier: string;
     allowDevelopmentEnvironment: boolean;
-  }) => Promise<{ publicKey: string; environment: string }>;
+    allowedValidationCategories: number[];
+  }) => Promise<{
+    publicKey: string;
+    environment: string;
+    /** Apple `apple_validation_category_01`, when the attestation carries it. */
+    validationCategory?: number;
+  }>;
   verifyAssertion: (input: {
     assertion: Uint8Array;
     payload: Uint8Array;
@@ -75,7 +103,7 @@ export async function verifyIosAttestation(
     keyId: string;
   },
 ): Promise<
-  | { ok: true; publicKey: string; environment: string }
+  | { ok: true; publicKey: string; environment: string; validationCategory?: number }
   | { ok: false; reason: ReasonCode; error?: unknown }
 > {
   try {
@@ -88,11 +116,13 @@ export async function verifyIosAttestation(
         keyId: input.keyId,
         ...id,
         allowDevelopmentEnvironment: config.allowDevelopmentEnvironment,
+        allowedValidationCategories: config.allowedValidationCategories,
       }),
     );
     if (
-      !config.allowDevelopmentEnvironment &&
-      result.environment === "development"
+      (!config.allowDevelopmentEnvironment &&
+        result.environment === "development") ||
+      !categoryAllowed(config, result.validationCategory)
     ) {
       return { ok: false, reason: "ENVIRONMENT_MISMATCH" };
     }
@@ -100,8 +130,15 @@ export async function verifyIosAttestation(
       ok: true,
       publicKey: result.publicKey,
       environment: result.environment,
+      ...(result.validationCategory !== undefined
+        ? { validationCategory: result.validationCategory }
+        : {}),
     };
   } catch (error) {
+    // A policy rejection, not a bad proof: no `error`, so no proof_rejected report.
+    if (error instanceof Error && ENVIRONMENT_ERRORS.has(error.message)) {
+      return { ok: false, reason: "ENVIRONMENT_MISMATCH" };
+    }
     return { ok: false, reason: "SIGNATURE_INVALID", error };
   }
 }
@@ -119,6 +156,8 @@ export async function verifyIosAssertion(
     bodyBytes: Uint8Array;
     storedCounter: number;
     environment?: string;
+    /** The stored key's validation category (K11), if it has one. */
+    validationCategory?: number;
   },
 ): Promise<
   | { ok: true; verdict: Verdict; nextCounter: number }
@@ -158,8 +197,8 @@ export async function verifyIosAssertion(
   }
 
   if (
-    !config.allowDevelopmentEnvironment &&
-    environment === "development"
+    (!config.allowDevelopmentEnvironment && environment === "development") ||
+    !categoryAllowed(config, input.validationCategory)
   ) {
     return {
       ok: false,
@@ -204,10 +243,16 @@ export function createNodeAppAttestHooks(): AppleVerifyHooks {
         bundleIdentifier: input.bundleIdentifier,
         teamIdentifier: input.teamIdentifier,
         allowDevelopmentEnvironment: input.allowDevelopmentEnvironment,
+        authenticatorExtensions: {
+          allowedValidationCategories: input.allowedValidationCategories,
+        },
       });
       return {
         publicKey: result.publicKey,
         environment: result.environment,
+        ...(result.validationCategory !== undefined
+          ? { validationCategory: result.validationCategory }
+          : {}),
       };
     },
     async verifyAssertion(input) {

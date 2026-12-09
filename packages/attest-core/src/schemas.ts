@@ -64,7 +64,7 @@ const appleConfigSchema = z
       .array(z.string().regex(/^[^.]+\..+$/, "expected TEAMID.bundle.id"))
       .default([]),
     allowDevelopmentEnvironment: z.boolean().default(false),
-    /** Enforced by A5 (phase 3). 4 = App Store; 2 = TestFlight. */
+    /** Apple validation categories accepted (A5). 4 = App Store; 2 = TestFlight. */
     allowedValidationCategories: z.array(z.number().int()).default([4]),
   })
   .strict()

@@ -47,7 +47,8 @@ class ChallengeClient(
       conn.connectTimeout = timeoutMs
       conn.readTimeout = timeoutMs
       conn.setRequestProperty("Accept", "application/json")
-      val code = conn.responseCode
+      // getResponseCode() is -1 when the reply is not valid HTTP; iOS reports 0 there.
+      val code = conn.responseCode.let { if (it < 100) 0 else it }
       status[0] = code
       if (code !in 200..299) throw AttestException("E_NONCE_HTTP_$code")
       val text = conn.inputStream.bufferedReader().use { it.readText() }

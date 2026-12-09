@@ -115,4 +115,10 @@ class ChallengeClientTest {
     assertEquals("E_NONCE_TIMEOUT", code { c.fetch("assert") })
     assertEquals(1, n.get())
   }
+
+  @Test fun nonHttpResponseIsNonceHttp0LikeIos() {
+    val (c, n) = seam({ FakeConn(it, { -1 }) }, ok())
+    assertEquals("E_NONCE_HTTP_0", code { c.fetch("assert") })
+    assertEquals(1, n.get())
+  }
 }

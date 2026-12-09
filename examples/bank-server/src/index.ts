@@ -17,6 +17,8 @@ const config: AttestServerConfig = {
   apple: {
     appIds: [process.env.APPLE_APP_ID ?? "TEAM.com.example.bank"],
     allowDevelopmentEnvironment: devEnvironment,
+    // Dev-signed builds report Apple validation category 3; never allow 3 in production.
+    allowedValidationCategories: devEnvironment ? [3, 4] : [4],
   },
   google: {
     packageName: process.env.ANDROID_PACKAGE ?? "com.example.bank",

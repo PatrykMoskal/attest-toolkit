@@ -165,7 +165,7 @@ public class AttestImpl: NSObject {
     guard let url = URL(string: "\(base)/attest") else { throw AttestKitError.notConfigured }
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
-    request.timeoutInterval = 15
+    request.timeoutInterval = 10
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONSerialization.data(withJSONObject: [
       "keyId": keyId, "attestation": attestation, "nonce": nonce,

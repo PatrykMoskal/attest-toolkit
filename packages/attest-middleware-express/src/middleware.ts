@@ -61,7 +61,9 @@ function populateJsonBody(req: Request): boolean {
   }
   const text = Buffer.from(ar.attestRawBody).toString("utf8");
   try {
-    req.body = text.trim() === "" ? {} : JSON.parse(text);
+    const parsed: unknown = text.trim() === "" ? {} : JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return false;
+    req.body = parsed;
   } catch {
     return false;
   }
@@ -284,6 +286,11 @@ function verifyHandler(
     }
     const policyAction = applyPolicy(verdict, policy);
     ar.attest = { verdict, policyAction, rawBody: bodyBytes };
+    // An invalid JSON body answers 400 with no verdict event (no decision was served).
+    if (policyAction === "allow" && !populateJsonBody(req)) {
+      sendAttestError(res, 400, "invalid_request");
+      return;
+    }
     emitVerdict(deps, req, startedAt, {
       platform: eventPlatform(verdict),
       action: policyAction,
@@ -293,10 +300,6 @@ function verifyHandler(
 
     // Fail closed (K2): only an explicit "allow" reaches the protected handler.
     if (policyAction === "allow") {
-      if (!populateJsonBody(req)) {
-        sendAttestError(res, 400, "invalid_request");
-        return;
-      }
       next();
       return;
     }

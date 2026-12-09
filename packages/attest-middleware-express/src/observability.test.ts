@@ -76,6 +76,21 @@ describe("O1 — onVerdict", () => {
     expect(ev.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("invalid JSON after allow emits no verdict event and answers 400", async () => {
+    const b = build();
+    const nonce = (await request(b.app).get("/attest/challenge")).body.nonce;
+    const res = await request(b.app)
+      .post("/transfer")
+      .set("X-Attest-Platform", "ios")
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Mock-Verdict", JSON.stringify(verdict()))
+      .set("Content-Type", "application/json")
+      .send("{nope");
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
+    expect(b.onVerdict).not.toHaveBeenCalled();
+  });
+
   it("emits one event for deny and step-up", async () => {
     const b = build();
     await protectedMock(b.app, verdict({ trusted: false, reasons: ["HASH_MISMATCH"] }));

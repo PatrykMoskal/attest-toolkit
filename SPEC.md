@@ -306,7 +306,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 |---|---|---|
 | `mode` | `"mock" \| "real"` | required |
 | `nonceTtlSec` | integer, 10–600 | `300` |
-| `apple.teamId` + `apple.bundleId` | strings, set together | — |
+| `apple.teamId` + `apple.bundleId` | strings, set together; `teamId` has no dot | — |
 | `apple.appIds` | `TEAMID.bundle.id` strings; merged with `teamId.bundleId`, de-duplicated, at least one | `[]` |
 | `apple.allowDevelopmentEnvironment` | boolean | `false` |
 | `apple.allowedValidationCategories` | integer[] | `[4]` |
@@ -331,12 +331,12 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 4. The body was already consumed by an upstream parser → continue; a proof then gives `HASH_MISMATCH`.
 5. Otherwise capture the body:
    - over `limitBytes` (`AttestOptions.bodyLimitBytes`, else `config.bodyLimitBytes`) → 413 `payload_too_large` with `Connection: close`. Up to 1 MiB more is drained and discarded so the client can read the response;
-   - not complete within `timeoutMs` (`AttestOptions.bodyTimeoutMs`, default `10_000`) → 408 `request_timeout` with `Connection: close`;
-   - a stream error → `onError(err, { stage: "body", cause: "body_stream_error" })`, then 400 `invalid_request` if the response is not sent yet.
+   - not complete within `timeoutMs` (`AttestOptions.bodyTimeoutMs`, default `10_000`, must be `> 0`) → 408 `request_timeout` with `Connection: close`;
+   - a stream error → `onError(err, { stage: "body", cause: "body_stream_error" })`, then 400 `invalid_request` if the response is not sent yet. A client abort (`req.aborted` or `ECONNRESET`) is not reported and gets no response.
 
 Apps with a global JSON parser use `app.use(express.json({ verify: attestRawBodyVerify }))`, which keeps a copy of the raw bytes for hashing.
 
-After `allow`, when the request is `application/json` (any parameters) and no parser has run (`req._body` unset), the middleware sets `req.body` from the captured bytes (`{}` for an empty body) and sets `req._body = true`. Invalid JSON gives 400 `invalid_request` and the handler does not run. Other content types leave `req.body` untouched.
+After `allow`, when the request is `application/json` (any parameters) and no parser has run (`req._body` unset), the middleware sets `req.body` from the captured bytes (`{}` for an empty body) and sets `req._body = true`. Invalid JSON, or JSON that is not an object or array (`null`, a number, a string), gives 400 `invalid_request`, no `onVerdict` event, and the handler does not run. Other content types leave `req.body` untouched.
 
 ### 7.10 Packaging — K14, K15
 

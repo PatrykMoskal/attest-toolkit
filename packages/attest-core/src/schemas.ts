@@ -57,7 +57,7 @@ export const challengeResponseSchema = z.object({
 
 const appleConfigSchema = z
   .object({
-    teamId: z.string().min(1).optional(),
+    teamId: z.string().regex(/^[^.]+$/, "teamId must not contain a dot").optional(),
     bundleId: z.string().min(1).optional(),
     /** Full app IDs, `TEAMID.bundle.id`. Each is tried on an appId mismatch. */
     appIds: z

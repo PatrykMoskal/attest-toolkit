@@ -257,6 +257,52 @@ describe("S11 — body contract (K6, K7)", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it.each(["null", "1", "\"s\""])("JSON primitive %s after allow gives 400 invalid_request", async (raw) => {
+    const { app: a, handler } = app();
+    const res = await proven(a, await nonce(a)).set("Content-Type", "application/json").send(raw);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("a client abort mid-upload does not call onError", async () => {
+    const onError = vi.fn();
+    const a = express();
+    a.post(
+      "/up",
+      rawBodyCapture({ limitBytes: 1000, timeoutMs: 5000, onError, skipCapture: () => false }),
+      (_req, res) => {
+        res.end();
+      },
+    );
+    const { server, port } = await listen(a);
+    try {
+      await new Promise<void>((resolve) => {
+        const req = http.request({
+          host: "127.0.0.1",
+          port,
+          method: "POST",
+          path: "/up",
+          headers: { "Content-Length": "100" },
+        });
+        req.on("error", () => {});
+        req.write("partial", () => {
+          setTimeout(() => {
+            req.destroy();
+            setTimeout(resolve, 200);
+          }, 50);
+        });
+      });
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
+  });
+
+  it("bodyTimeoutMs: 0 throws at construction", () => {
+    expect(() => rawBodyCapture({ limitBytes: 1, timeoutMs: 0 })).toThrow(/timeoutMs/);
+  });
+
   it("handles a bodyless GET protected route", async () => {
     const { app: a } = app();
     const res = await request(a)

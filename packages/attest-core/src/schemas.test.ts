@@ -63,12 +63,19 @@ describe("attestServerConfigSchema (K12)", () => {
     expect(config.apple?.appIds).toEqual(["T.com.b", "T.com.c"]);
   });
 
+  it("apple.teamId with a dot is rejected", () => {
+    expect(() =>
+      resolveServerConfig({ mode: "real", apple: { teamId: "A.B", bundleId: "c" } } as never),
+    ).toThrow(/teamId/);
+  });
+
   it.each([
     [{ teamId: "", bundleId: "b" }],
     [{ teamId: "T" }],
     [{ bundleId: "com.b" }],
     [{}],
     [{ appIds: ["nodot"] }],
+    [{ teamId: "A.B", bundleId: "c" }],
   ])("rejects apple %j", (apple) => {
     expect(() => resolveServerConfig({ mode: "real", apple } as never)).toThrow(
       /attest: invalid config/,

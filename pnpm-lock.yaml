@@ -280,7 +280,7 @@ importers:
         specifier: '*'
         version: 18.3.1
       react-native:
-        specifier: '*'
+        specifier: '>=0.76'
         version: 0.76.3(@babel/core@7.29.13)(@babel/preset-env@7.29.14(@babel/core@7.29.13))(@react-native-community/cli-server-api@15.0.1)(@types/react@18.3.32)(react@18.3.1)
     devDependencies:
       react-native-builder-bob:
@@ -7750,9 +7750,7 @@ snapshots:
     transitivePeerDependencies:
       - '@babel/core'
       - '@babel/preset-env'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.76.3': {}
 
@@ -8260,6 +8258,14 @@ snapshots:
       '@vitest/utils': 2.1.9
       chai: 5.3.3
       tinyrainbow: 1.2.0
+
+  '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@22.20.7)(terser@5.51.4))':
+    dependencies:
+      '@vitest/spy': 2.1.9
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 5.4.21(@types/node@22.20.7)(terser@5.51.4)
 
   '@vitest/mocker@2.1.9(vite@5.4.21(@types/node@26.6.11)(terser@5.51.4))':
     dependencies:
@@ -12280,7 +12286,7 @@ snapshots:
   vitest@2.1.9(@types/node@22.20.7)(terser@5.51.4):
     dependencies:
       '@vitest/expect': 2.1.9
-      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@26.6.11)(terser@5.51.4))
+      '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@22.20.7)(terser@5.51.4))
       '@vitest/pretty-format': 2.1.9
       '@vitest/runner': 2.1.9
       '@vitest/snapshot': 2.1.9

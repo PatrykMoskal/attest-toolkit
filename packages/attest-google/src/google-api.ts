@@ -134,6 +134,20 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
   if (credentials === null || typeof credentials !== "object") {
     throw new TypeError("attest-google: credentials must be a JSON object");
   }
+  if (!opts.client) {
+    // Only service-account keys: the client is a JWT. Never echo values (secrets).
+    const sa = credentials as { type?: unknown; client_email?: unknown; private_key?: unknown };
+    const nonEmpty = (v: unknown): boolean => typeof v === "string" && v !== "";
+    if (
+      !nonEmpty(sa.client_email) ||
+      !nonEmpty(sa.private_key) ||
+      (sa.type !== undefined && sa.type !== "service_account")
+    ) {
+      throw new TypeError(
+        "attest-google: credentials must be a service-account key (client_email and private_key strings)",
+      );
+    }
+  }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647) {
     throw new TypeError("attest-google: timeoutMs must be a positive finite integer");

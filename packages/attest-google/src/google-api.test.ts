@@ -259,7 +259,7 @@ describe("A8 createGoogleApiDecodeHooks", () => {
 
   it("a missing @googleapis/playintegrity throws AttestDependencyError naming the package", async () => {
     const hooks = createGoogleApiDecodeHooks({
-      credentials: "{}",
+      credentials: { client_email: "a@b", private_key: "k" },
       packageName: "p",
       importer: () => Promise.reject(new Error("Cannot find package")),
     });
@@ -310,6 +310,31 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     expect(warn.mock.calls).toEqual([]);
     emit.mockRestore();
     warn.mockRestore();
+  });
+
+  it.each([
+    ["empty object", {}],
+    ["external_account", { type: "external_account", audience: "x" }],
+    ["authorized_user", { type: "authorized_user", client_id: "x", refresh_token: "r" }],
+    ["missing private_key", { client_email: "a@b" }],
+    ["empty client_email", { client_email: "", private_key: "k" }],
+    ["non-string private_key", { client_email: "a@b", private_key: 1 }],
+    ["wrong type", { type: "user", client_email: "a@b", private_key: "k" }],
+  ])("credentials %s without a client throw TypeError at creation", (_n, credentials) => {
+    expect(() => createGoogleApiDecodeHooks({ credentials, packageName: "p" })).toThrow(
+      new TypeError(
+        "attest-google: credentials must be a service-account key (client_email and private_key strings)",
+      ),
+    );
+  });
+
+  it('accepts type "service_account" credentials', () => {
+    expect(() =>
+      createGoogleApiDecodeHooks({
+        credentials: { type: "service_account", client_email: "a@b", private_key: "k" },
+        packageName: "p",
+      }),
+    ).not.toThrow();
   });
 
   it("invalid credentials JSON fails fast at creation", () => {

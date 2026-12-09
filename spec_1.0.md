@@ -361,7 +361,7 @@ Pin the versions: Node `24.x` through `.nvmrc`, and pnpm through `packageManager
 | 2. Contracts | K1–K16 decided, D1, S10, S11, S13, A6, O1 | SPEC §7 frozen. ADRs merged. |
 | 3. Real devices | B1, B2, B3, B4, B5, B6, B7, A5, A7, A8, E5 | Real iOS and Android pass end to end in the dev environment |
 | 4. Production hardening | M3, B8, B9, T2, T3 | All CI jobs pass. The Redis job passes. |
-| 5. Release | T4, T5, T6, T7, D2, D3, D4, E1 | `1.0.0-rc.1` published. Milestone 5 demo recorded. |
+| 5. Release | T4, T5, T6, T7, D2, D3, D4, E1 | `1.0.0-rc.0` published. Milestone 5 demo recorded. |
 | 6. GA | Fix rc findings | All §8 rows ≥ 90. Publish `1.0.0`. |
 
 Phases 1 and 3 can run at the same time: server work and native work do not share files. Phase 3 needs the K1, K9 and K11 decisions from phase 2 first.

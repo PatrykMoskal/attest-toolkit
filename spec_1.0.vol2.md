@@ -68,7 +68,7 @@ If an owner decision is not made when its task starts, the executor uses the def
 2. **`attestFetch` with a body that is not a string, `ArrayBuffer` or `Uint8Array`** (a `Blob`, `FormData` or `ReadableStream`). It must reject with `E_UNSUPPORTED` before anything is signed or sent; it must never send unsigned bytes. Test in B1.
 3. **`baseUrl` with a path prefix** (`https://api.example.com/v1`). The challenge URL and the hashed PATH must both include `/v1`, exactly as the server sees `req.originalUrl`. Test in B1, B3 and B5.
 4. **Two concurrent `attest()` calls** (two screens on app start). Only one registration may go out. The second call waits for the first and shares its result. Test in B1 (JS) and B4 (iOS).
-5. **A non-ASCII path through `attestFetch`** (`/pay/café x?to=a/b`). The client PATH must equal the K8 vector's percent-encoded form, byte for byte. Test in B1 with the `encoded-path-query` vector.
+5. **A non-ASCII path through `attestFetch`** (`/pay/café x?to=a%2Fb&n=1`; the query is sent as the caller encoded it). The client PATH must equal the K8 vector's percent-encoded form, byte for byte. Test in B1 with the `encoded-path-query` vector.
 
 ---
 
@@ -329,15 +329,19 @@ All B-tasks keep the JS API in SPEC §7.1. B1 changes only JS and can start befo
   - adds `resetKey(): Promise<void>`
   - removes `computeHashHex` from the public client; it stays in Spec for tests only, as `computeHashHexForTest`
 - `attestFetch` algorithm (B5):
-  1. `url = new URL(input, baseUrl + "/")`. PATH = `url.pathname + url.search` (K8). Method = `(init.method ?? "GET").toUpperCase()`. Body bytes: a string as UTF-8, `ArrayBuffer`/`Uint8Array` as-is, absent as empty. Any other body type rejects with `E_UNSUPPORTED`.
+  1. URL: a `URL` object, or a string with a scheme (`/^[a-z][a-z0-9+.-]*:/i`), is used as-is. A string that starts with `/` becomes `new URL(baseUrl + input)`, so a `baseUrl` path prefix is kept (`new URL("/pay", ".../v1/")` would drop `/v1`). Any other string becomes `new URL(input, baseUrl + "/")`. PATH = `url.pathname + url.search` (K8), and the request goes to exactly `url.href`, so the bytes signed are the bytes sent. Method = `(init.method ?? "GET").toUpperCase()`. Body bytes: a string as UTF-8, `ArrayBuffer`/`Uint8Array` as-is, absent as empty. Any other body type rejects with `E_UNSUPPORTED`. For `GET` and `HEAD`, the empty bytes are signed and `body` is left out of the `fetch` init (the RN fetch polyfill rejects a GET/HEAD with a body); a non-empty body on `GET` or `HEAD` rejects with `E_UNSUPPORTED` before anything is signed or sent.
   2. Run step 3 in a FIFO queue (`queue.ts`, one queue per client).
-  3. `headers = await signRequest({ method, path, body: bytes })`; `fetch(url, { ...init, headers: { ...init.headers, ...headers }, body: bytes })`.
+  3. `attestHeaders = await signRequest({ method, path, body: bytes })`; `const h = new Headers(init.headers); for (const [k, v] of Object.entries(attestHeaders)) h.set(k, v);` (this keeps caller headers given as a `Headers`, an array of pairs or a record); `fetch(url.href, { ...init, headers: h, body })`, where `body` is the signed bytes, or left out for `GET`/`HEAD`.
   4. A 401 whose JSON `error === "attest_key_unknown"`, or a sign rejection with `E_KEY_INVALID`, runs `resetKey()`, then `attest()`, then steps 3–4 once more. It does not recover a second time; the second response or error is returned as-is.
 
 - [ ] **Step 1: Write the failing tests**
 ```ts
 it("signs and sends the same bytes", ...);                            // fake native records body; fetch receives identical Uint8Array
-it("PATH is pathname + search, percent-encoded (K8 vector)", ...);    // "/pay/café x?to=a/b&n=1" → "/pay/caf%C3%A9%20x?to=a%2Fb&n=1" — Review Focus 5
+it("PATH is pathname + search, percent-encoded (K8 vector)", ...);    // "/pay/café x?to=a%2Fb&n=1" → "/pay/caf%C3%A9%20x?to=a%2Fb&n=1"; the query is sent as the caller encoded it (K8: never re-encode) — Review Focus 5
+it("GET signs empty bytes and sends no body", ...);                    // fetch init has no body key
+it("GET with a non-empty body rejects E_UNSUPPORTED and sends nothing", ...);
+it.each(["Headers", "array", "record"])("caller headers given as %s are kept beside the attest headers", ...);
+it("an absolute URL input is used as-is", ...);
 it("baseUrl with a path prefix is kept in PATH", ...);               // baseUrl ".../v1", input "/pay" → PATH "/v1/pay" — Review Focus 3
 it("requests are signed and sent in FIFO order", ...);
 it("401 attest_key_unknown → resetKey, attest, one retry", ...);
@@ -626,7 +630,7 @@ it("the recorded Android payload is TOKEN_EXPIRED 61 s after recordedAt", ...);
 - [ ] **Step 3: Run** `pnpm turbo run build test typecheck lint` and both bank-host builds. Expected: PASS.
 - [ ] **Step 4: Commit.** `feat(E1): reference examples on attestFetch, Redis and real verifiers`.
 
-### Task C7: T6 — release process and `1.0.0-rc.1`
+### Task C7: T6 — release process and `1.0.0-rc.0`
 
 **Files:**
 - Modify: `.changeset/config.json` (`baseBranch: "main"`)
@@ -635,8 +639,8 @@ it("the recorded Android payload is TOKEN_EXPIRED 61 s after recordedAt", ...);
 
 - [ ] **Step 1: Owner (O7).** Set up trusted publishing for each package name on npm.
 - [ ] **Step 2: Implement.** Then run `pnpm changeset pre enter rc` and commit.
-- [ ] **Step 3: Merge to `main`.** Expected: the release workflow opens a "Version Packages (rc)" PR. Merging it publishes `1.0.0-rc.1` with provenance.
-- [ ] **Step 4: Verify** in a clean directory: `npm i <each package>@1.0.0-rc.1` and run the pack-smoke import/require check against the registry. Expected: PASS, and each package shows a provenance badge.
+- [ ] **Step 3: Merge to `main`.** Expected: the release workflow opens a "Version Packages (rc)" PR. Merging it publishes `1.0.0-rc.0` with provenance. The first version after `changeset pre enter rc` is `rc.0`.
+- [ ] **Step 4: Verify** in a clean directory: `npm i <each package>@1.0.0-rc.0` and run the pack-smoke import/require check against the registry. Expected: PASS, and each package shows a provenance badge.
 - [ ] **Step 5: Commit** (with Step 2). `chore(T6): release workflow and rc pre mode`.
 
 ### Task C8: GA — milestone 5 and `1.0.0`
@@ -661,7 +665,7 @@ it("the recorded Android payload is TOKEN_EXPIRED 61 s after recordedAt", ...);
 | 2 | A2, A3, B2, B3, C2, C3 | Contract suite on Redis; TurboModule builds; pack smoke passes |
 | 3 | B4, B5, C4 | Real devices pass (§0.1 partly); all six CI jobs pass |
 | 4 | B6, C5, C6 | Fixtures in CI; docs and examples complete |
-| 5 | C7, C8 | `1.0.0-rc.1`, then `1.0.0` |
+| 5 | C7, C8 | `1.0.0-rc.0`, then `1.0.0` |
 
 Task-to-work-item map:
 

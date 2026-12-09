@@ -41,6 +41,35 @@ function httpStatus(err: unknown): number | undefined {
   return undefined;
 }
 
+const OAUTH_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_grant",
+  "invalid_client",
+  "unauthorized_client",
+]);
+
+/**
+ * True when a 400 means "Google rejected the token". A 400 from the OAuth token
+ * endpoint (bad or revoked service-account key, clock skew) is our credentials
+ * failing, not the client's token. No `config.url` (injected clients) counts as
+ * the Play Integrity call.
+ */
+function isTokenRejection(err: unknown): boolean {
+  if (err === null || typeof err !== "object") return true;
+  const e = err as {
+    config?: { url?: unknown };
+    response?: { data?: { error?: unknown } };
+  };
+  const oauth = e.response?.data?.error;
+  if (typeof oauth === "string" && OAUTH_ERRORS.has(oauth)) return false;
+  const url = e.config?.url;
+  if (url === undefined) return true;
+  try {
+    return new URL(String(url)).host === "playintegrity.googleapis.com";
+  } catch {
+    return false;
+  }
+}
+
 async function loadClient(
   opts: GoogleApiDecodeOptions,
   credentials: object,
@@ -69,7 +98,7 @@ async function loadClient(
 
 /**
  * A8: decodes Play Integrity tokens through Google's decodeIntegrityToken API.
- * HTTP 400 (Google rejects the token) throws a plain Error (SIGNATURE_INVALID).
+ * HTTP 400 from the Play Integrity endpoint (Google rejects the token) throws a plain Error (SIGNATURE_INVALID).
  * Everything else - timeout, network, 401/403/404 (our credentials or package
  * are misconfigured), 429, 5xx, a missing peer - throws AttestDependencyError (503).
  */
@@ -123,7 +152,7 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
       } catch (err) {
         if (err instanceof AttestDependencyError) throw err;
         const status = httpStatus(err);
-        if (status === 400) {
+        if (status === 400 && isTokenRejection(err)) {
           throw new Error("attest-google: Play Integrity rejected the token (HTTP 400)", {
             cause: err,
           });

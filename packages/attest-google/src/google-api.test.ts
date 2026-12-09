@@ -16,6 +16,7 @@ function clientWith(
 
 function httpError(status: number, shape: "response" | "status" | "code" = "response") {
   const e = new Error(`HTTP ${status}`) as unknown as Record<string, unknown>;
+  e.config = { url: "https://playintegrity.googleapis.com/v1/com.example:decodeIntegrityToken" };
   if (shape === "response") e.response = { status };
   if (shape === "status") e.status = status;
   if (shape === "code") e.code = String(status);
@@ -64,6 +65,39 @@ describe("A8 createGoogleApiDecodeHooks", () => {
       expect(err).not.toBeInstanceOf(AttestDependencyError);
     },
   );
+
+  it("a 400 without config.url (injected client) is a plain Error", async () => {
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith(() =>
+        Promise.reject(Object.assign(new Error("x"), { response: { status: 400 } })),
+      ),
+    });
+    const err = await hooks.decodeToken("t").catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(AttestDependencyError);
+  });
+
+  it.each([
+    ["token endpoint url", { response: { status: 400 }, config: { url: "https://oauth2.googleapis.com/token" } }],
+    [
+      "invalid_grant body",
+      {
+        response: { status: 400, data: { error: "invalid_grant" } },
+        config: { url: "https://oauth2.googleapis.com/token" },
+      },
+    ],
+    ["invalid_client body, no url", { response: { status: 400, data: { error: "invalid_client" } } }],
+    ["unauthorized_client body", { response: { status: 400, data: { error: "unauthorized_client" } } }],
+  ])("a 400 from OAuth credentials (%s) is a dependency error", async (_n, shape) => {
+    const e = Object.assign(new Error("oauth"), shape, { status: 400, code: "400" });
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith(() => Promise.reject(e)),
+    });
+    await expect(hooks.decodeToken("t")).rejects.toBeInstanceOf(AttestDependencyError);
+  });
 
   it("a response without tokenPayloadExternal is a plain Error", async () => {
     const hooks = createGoogleApiDecodeHooks({

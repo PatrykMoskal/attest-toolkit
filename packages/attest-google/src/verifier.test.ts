@@ -1,4 +1,5 @@
 import {
+  AttestDependencyError,
   computeClientHash,
   computeClientHashHex,
   encodeClientHashBase64,
@@ -299,5 +300,26 @@ describe("A7 — Android token freshness", () => {
       input,
     );
     expect(r.ok).toBe(true);
+  });
+});
+
+describe("A8 — verifyAndroidToken dependency errors (R8)", () => {
+  const cfg = { packageName: "p", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
+  const input = { token: "t", method: "POST", path: "/x", nonce: "n", bodyBytes: new Uint8Array() };
+
+  it("rethrows AttestDependencyError from decodeToken", async () => {
+    const dep = new AttestDependencyError("down");
+    await expect(
+      verifyAndroidToken({ decodeToken: () => Promise.reject(dep) }, cfg, input),
+    ).rejects.toBe(dep);
+  });
+
+  it("still maps a plain decode error to SIGNATURE_INVALID", async () => {
+    const r = await verifyAndroidToken(
+      { decodeToken: () => Promise.reject(new Error("bad")) },
+      cfg,
+      input,
+    );
+    expect(r).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
   });
 });

@@ -17,6 +17,14 @@
   "dependencies": {
     "attest-core": "workspace:*"
   },
+  "peerDependencies": {
+    "@googleapis/playintegrity": "^18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@googleapis/playintegrity": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",

@@ -192,7 +192,7 @@ Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `de
 | Condition | Status | `error` | `reasons` |
 |---|---|---|---|
 | Rate limit exceeded: `GET /attest/challenge` per IP, or `POST /attest` per IP or per `keyId` | 429 | `rate_limited` | `[]` |
-| Store or dependency failure | 503 | `attest_unavailable` | `[]` |
+| Store or dependency failure, or a verifier hook throwing `AttestDependencyError` | 503 | `attest_unavailable` | `[]` |
 | `POST /attest` with no iOS verifier configured | 501 | `verifier_not_configured` | `[]` |
 | Invalid JSON, invalid request body, invalid `purpose`, or a body stream error | 400 | `invalid_request` | `[]` |
 | Body did not arrive within `bodyTimeoutMs` | 408 | `request_timeout` | `[]` |
@@ -224,7 +224,7 @@ onError?: (err: unknown, ctx: {
 ```
 
 - `onVerdict` fires once for every request that reaches a policy decision: protected routes (including the `HASH_MISMATCH` branch) and `POST /attest` (`allow` on 204, `deny` on 403 or 409). It does not fire for the challenge or for the 400, 408, 413, 415, 429, 501 and 503 rows.
-- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), `proof_rejected` when a verifier hook throws, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9.
+- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), including an `AttestDependencyError` thrown by a verifier hook (R8), `proof_rejected` when a verifier hook throws any other error, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9.
 
 ### 7.5 Verdict (public API, versioned, changes only in a major release) — K4, K5
 
@@ -357,6 +357,12 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 
 - **K14 (implemented by T4):** ESM-only. The exports map has the conditions `types`, `import` and `default`, so Node ≥ 24 `require(esm)` works. `engines.node >= 24` in each server package.
 - **K15 package names: Open — owner decides.** Recommendation: scope all packages as `@attest-toolkit/*` (for example `@attest-toolkit/core`). The unscoped names can collide on npm.
+
+### 7.11 Dependency errors and the Google decoder (R8, A8)
+
+`attest-core` exports `class AttestDependencyError extends Error` (constructor `(message, { cause? })`). A verifier hook throws it when a dependency is unavailable. `verifyIosAttestation`, `verifyIosAssertion` and `verifyAndroidToken` rethrow it instead of mapping it to `SIGNATURE_INVALID`, so the middleware answers 503 `attest_unavailable` and reports `onError` with `cause: "dependency_failed"`. Any other hook error still gives `SIGNATURE_INVALID` plus `proof_rejected`.
+
+`attest-google` exports `createGoogleApiDecodeHooks({ credentials, packageName, timeoutMs = 5000, client? })`, which calls Google's `decodeIntegrityToken` through the optional peer `@googleapis/playintegrity`. HTTP 400 (Google rejects the token) is a plain error (`SIGNATURE_INVALID`). A timeout, a network error, HTTP 401, 403, 404, 429 or 5xx, or a missing peer throws `AttestDependencyError`. Ruling: 401, 403 and 404 mean our credentials or package name are wrong, which is not the client's fault, so they are dependency errors.
 
 ## 8. Environments
 

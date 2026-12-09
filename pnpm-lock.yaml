@@ -127,6 +127,9 @@ importers:
       attest-core:
         specifier: workspace:*
         version: link:../../packages/attest-core
+      attest-google:
+        specifier: workspace:*
+        version: link:../../packages/attest-google
       attest-middleware-express:
         specifier: workspace:*
         version: link:../../packages/attest-middleware-express

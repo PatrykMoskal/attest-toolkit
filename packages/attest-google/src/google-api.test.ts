@@ -1,0 +1,176 @@
+import { AttestDependencyError } from "attest-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createGoogleApiDecodeHooks,
+  type PlayIntegrityClientLike,
+} from "./google-api.js";
+import type { PlayIntegrityPayload } from "./verifier.js";
+
+const payload: PlayIntegrityPayload = { requestDetails: { nonce: "n" } };
+
+function clientWith(
+  decode: PlayIntegrityClientLike["v1"]["decodeIntegrityToken"],
+): PlayIntegrityClientLike {
+  return { v1: { decodeIntegrityToken: decode } };
+}
+
+function httpError(status: number, shape: "response" | "status" | "code" = "response") {
+  const e = new Error(`HTTP ${status}`) as unknown as Record<string, unknown>;
+  if (shape === "response") e.response = { status };
+  if (shape === "status") e.status = status;
+  if (shape === "code") e.code = String(status);
+  return e as unknown as Error;
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("A8 createGoogleApiDecodeHooks", () => {
+  it("returns tokenPayloadExternal from the client", async () => {
+    const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "com.example.bank",
+      client: clientWith(decode),
+    });
+    await expect(hooks.decodeToken("tok")).resolves.toBe(payload);
+    expect(decode).toHaveBeenCalledWith(
+      { packageName: "com.example.bank", requestBody: { integrityToken: "tok" } },
+      { timeout: 5000 },
+    );
+  });
+
+  it("passes a custom timeoutMs to the client", async () => {
+    const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      timeoutMs: 1234,
+      client: clientWith(decode),
+    });
+    await hooks.decodeToken("t");
+    expect(decode.mock.calls[0]![1]).toEqual({ timeout: 1234 });
+  });
+
+  it.each(["response", "status", "code"] as const)(
+    "an HTTP 400 (%s) is a plain Error, not a dependency error",
+    async (shape) => {
+      const hooks = createGoogleApiDecodeHooks({
+        credentials: {},
+        packageName: "p",
+        client: clientWith(() => Promise.reject(httpError(400, shape))),
+      });
+      const err = await hooks.decodeToken("t").catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(err).not.toBeInstanceOf(AttestDependencyError);
+    },
+  );
+
+  it("a response without tokenPayloadExternal is a plain Error", async () => {
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith(() => Promise.resolve({ data: {} })),
+    });
+    const err = await hooks.decodeToken("t").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(AttestDependencyError);
+  });
+
+  it.each([401, 403, 404, 429, 500, 503])("HTTP %i throws AttestDependencyError", async (status) => {
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith(() => Promise.reject(httpError(status))),
+    });
+    await expect(hooks.decodeToken("t")).rejects.toBeInstanceOf(AttestDependencyError);
+  });
+
+  it.each(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND"])(
+    "network error %s throws AttestDependencyError",
+    async (code) => {
+      const e = Object.assign(new Error("net"), { code });
+      const hooks = createGoogleApiDecodeHooks({
+        credentials: {},
+        packageName: "p",
+        client: clientWith(() => Promise.reject(e)),
+      });
+      const err = await hooks.decodeToken("t").catch((x: unknown) => x);
+      expect(err).toBeInstanceOf(AttestDependencyError);
+      expect((err as Error).cause).toBe(e);
+    },
+  );
+
+  it("an unknown error shape throws AttestDependencyError", async () => {
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith(() => Promise.reject("weird")),
+    });
+    await expect(hooks.decodeToken("t")).rejects.toBeInstanceOf(AttestDependencyError);
+  });
+
+  it("a hung client is bounded by timeoutMs and gives AttestDependencyError", async () => {
+    vi.useFakeTimers();
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      timeoutMs: 50,
+      client: clientWith(() => new Promise(() => {})),
+    });
+    const result = hooks.decodeToken("t").catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(await result).toBeInstanceOf(AttestDependencyError);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("clears the timer after a fast success", async () => {
+    vi.useFakeTimers();
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith(() => Promise.resolve({ data: { tokenPayloadExternal: payload } })),
+    });
+    await hooks.decodeToken("t");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a missing @googleapis/playintegrity throws AttestDependencyError naming the package", async () => {
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: "{}",
+      packageName: "p",
+      importer: () => Promise.reject(new Error("Cannot find package")),
+    });
+    const err = await hooks.decodeToken("t").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AttestDependencyError);
+    expect((err as Error).message).toContain("@googleapis/playintegrity");
+  });
+
+  it("builds the client from the imported package with the Play Integrity scope", async () => {
+    const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
+    const GoogleAuth = vi.fn();
+    const playintegrity = vi.fn().mockReturnValue(clientWith(decode));
+    const importer = vi.fn().mockResolvedValue({ auth: { GoogleAuth }, playintegrity });
+    const creds = { client_email: "a@b" };
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: JSON.stringify(creds),
+      packageName: "p",
+      importer,
+    });
+    await hooks.decodeToken("t");
+    await hooks.decodeToken("t2");
+    expect(importer).toHaveBeenCalledTimes(1);
+    expect(GoogleAuth).toHaveBeenCalledWith({
+      credentials: creds,
+      scopes: ["https://www.googleapis.com/auth/playintegrity"],
+    });
+    expect(playintegrity).toHaveBeenCalledWith(
+      expect.objectContaining({ version: "v1" }),
+    );
+  });
+
+  it("invalid credentials JSON fails fast at creation", () => {
+    expect(() =>
+      createGoogleApiDecodeHooks({ credentials: "{nope", packageName: "p" }),
+    ).toThrow(TypeError);
+  });
+});

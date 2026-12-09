@@ -1,4 +1,5 @@
 import {
+  AttestDependencyError,
   computeClientHash,
   encodeClientHashBase64,
   REASON_CLASS,
@@ -120,6 +121,8 @@ export async function verifyAndroidToken(
   try {
     payload = await hooks.decodeToken(input.token);
   } catch (error) {
+    // R8: a dependency failure is not a bad proof; the middleware answers 503.
+    if (error instanceof AttestDependencyError) throw error;
     return {
       ok: false,
       reason: "SIGNATURE_INVALID",

@@ -1,3 +1,4 @@
+import { AttestDependencyError } from "attest-core";
 import { describe, expect, it, vi } from "vitest";
 import {
   createNodeAppAttestHooks,
@@ -282,5 +283,22 @@ describe("A5 — environment and validation category", () => {
       validationCategory: 4,
     });
     expect(r).toMatchObject({ ok: true, nextCounter: 1 });
+  });
+});
+
+describe("A8 — apple verifiers rethrow AttestDependencyError (R8)", () => {
+  const cfg = { appIds: ["TEAM.com.example.app"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] };
+  const dep = new AttestDependencyError("down");
+  const hooks = {
+    verifyAttestation: () => Promise.reject(dep),
+    verifyAssertion: () => Promise.reject(dep),
+  };
+
+  it("verifyIosAttestation rethrows it", async () => {
+    await expect(verifyIosAttestation(hooks, cfg, attestationInput)).rejects.toBe(dep);
+  });
+
+  it("verifyIosAssertion rethrows it", async () => {
+    await expect(verifyIosAssertion(hooks, cfg, assertionInput)).rejects.toBe(dep);
   });
 });

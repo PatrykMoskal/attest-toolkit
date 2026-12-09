@@ -10,7 +10,7 @@ export default tseslint.config(
     // apps with their own toolchain (bank-host keeps its own @react-native ESLint config).
     ignores: [
       "**/dist/**",
-      "**/lib/**",
+      "packages/attest-native/lib/**",
       "**/coverage/**",
       "**/node_modules/**",
       "**/.turbo/**",

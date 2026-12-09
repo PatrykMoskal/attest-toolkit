@@ -117,6 +117,20 @@ describe("attestServerConfigSchema (K12)", () => {
     });
   });
 
+  it("google.maxTokenAgeSec defaults to 60 and is bounded 1-600", () => {
+    const g = { packageName: "com.b", cloudProjectNumber: "1" };
+    expect(resolveServerConfig({ mode: "real", google: g }).google?.maxTokenAgeSec).toBe(60);
+    expect(
+      resolveServerConfig({ mode: "real", google: { ...g, maxTokenAgeSec: 600 } }).google
+        ?.maxTokenAgeSec,
+    ).toBe(600);
+    for (const bad of [0, 601, 1.5]) {
+      expect(() =>
+        resolveServerConfig({ mode: "real", google: { ...g, maxTokenAgeSec: bad } }),
+      ).toThrow(/maxTokenAgeSec/);
+    }
+  });
+
   it("rejects a non-numeric cloudProjectNumber", () => {
     expect(() =>
       resolveServerConfig({

@@ -257,7 +257,7 @@ Reason classes (K5), exported as `REASON_CLASS: Record<ReasonCode, "hard" | "sof
 | soft | `APP_UNRECOGNIZED`, `DEVICE_INTEGRITY_LOW` | The proof is valid but describes a weaker app or device. The policy decides. |
 | unverified | `UNSUPPORTED_DEVICE` | No proof was possible. `onUnverified` decides. |
 
-Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`.
+Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`. Freshness (A7): `requestDetails.timestampMillis` (a numeric string or number) older than `google.maxTokenAgeSec` (§7.8), or more than 10 s in the future, or missing or non-numeric, adds `TOKEN_EXPIRED` (hard) and gives `trusted: false`, `risk: "high"`. The check runs after the hash and package checks; reasons collect in that order. `GoogleVerifierConfig` is `{ packageName, cloudProjectNumber, maxTokenAgeSec }`.
 
 ### 7.6 Store interface — K9, K10, K11
 
@@ -318,6 +318,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 | `apple.allowedValidationCategories` | integer[] | `[4]` |
 | `google.packageName` | string | — |
 | `google.cloudProjectNumber` | digit string | — |
+| `google.maxTokenAgeSec` | integer, 1–600 | `60` |
 | `bodyLimitBytes` | integer ≥ 0 | `102400` |
 | `debug` | boolean | `false` |
 | `trustProxy` | boolean \| integer ≥ 0 \| string | `false` |

@@ -4,6 +4,7 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attest, attestMiddleware, createAttestRouter } from "./middleware.js";
+import { resolveAttestSetup } from "./setup.js";
 
 const policy = require({ app: "genuine" }).onUnverified("deny").onFail("deny");
 
@@ -172,5 +173,19 @@ describe("S9 — mock-mode warning", () => {
     const m = await import("./middleware.js");
     m.createAttestRouter(deps(real));
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("A7 - google.maxTokenAgeSec reaches the verifier config", () => {
+  const google = { packageName: "com.b", cloudProjectNumber: "1" };
+  it("defaults to 60", () => {
+    const setup = resolveAttestSetup(deps({ mode: "real", google }, { googleHooks }) as never);
+    expect(setup.google?.config.maxTokenAgeSec).toBe(60);
+  });
+  it("passes a configured value through", () => {
+    const setup = resolveAttestSetup(
+      deps({ mode: "real", google: { ...google, maxTokenAgeSec: 30 } }, { googleHooks }) as never,
+    );
+    expect(setup.google?.config.maxTokenAgeSec).toBe(30);
   });
 });

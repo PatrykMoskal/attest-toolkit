@@ -99,6 +99,8 @@ export const attestServerConfigSchema = z
       .object({
         packageName: z.string().min(1),
         cloudProjectNumber: z.string().regex(/^\d+$/, "expected digits"),
+        /** Reject tokens older than this many seconds (A7). Future skew is fixed at 10 s. */
+        maxTokenAgeSec: z.number().int().min(1).max(600).default(60),
       })
       .strict()
       .optional(),

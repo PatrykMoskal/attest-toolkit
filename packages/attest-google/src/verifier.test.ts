@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { verifyAndroidToken, type PlayIntegrityPayload } from "./verifier.js";
 
 describe("A6 — Android mapping (K4, K5)", () => {
-  const cfg = { packageName: "com.example.bank", cloudProjectNumber: "1" };
+  const cfg = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
   const body = new TextEncoder().encode("{}");
   const input = { token: "t", method: "POST", path: "/transfer", nonce: "n1", bodyBytes: body };
 
@@ -19,7 +19,7 @@ describe("A6 — Android mapping (K4, K5)", () => {
   ): Promise<PlayIntegrityPayload> {
     const good = encodeClientHashBase64(await computeClientHash("POST", "/transfer", "n1", body));
     return {
-      requestDetails: { requestHash: o.hash ?? good, requestPackageName: o.pkg ?? cfg.packageName },
+      requestDetails: { timestampMillis: String(Date.now()), requestHash: o.hash ?? good, requestPackageName: o.pkg ?? cfg.packageName },
       appIntegrity: { appRecognitionVerdict: o.app ?? "PLAY_RECOGNIZED", packageName: cfg.packageName },
       deviceIntegrity: { deviceRecognitionVerdict: o.device ?? ["MEETS_DEVICE_INTEGRITY"] },
       ...(o.appsDetected
@@ -106,7 +106,7 @@ describe("verifyAndroidToken", () => {
 
     const wrong = await verifyAndroidToken(
       hooks,
-      { packageName: "com.example.bank", cloudProjectNumber: "1" },
+      { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 },
       {
         token: "t",
         method: "POST",
@@ -123,6 +123,7 @@ describe("verifyAndroidToken", () => {
     const hooksOk = {
       decodeToken: async () => ({
         requestDetails: {
+          timestampMillis: String(Date.now()),
           requestHash: correctB64,
           requestPackageName: "com.example.bank",
         },
@@ -138,7 +139,7 @@ describe("verifyAndroidToken", () => {
 
     const ok = await verifyAndroidToken(
       hooksOk,
-      { packageName: "com.example.bank", cloudProjectNumber: "1" },
+      { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 },
       {
         token: "t",
         method: "POST",
@@ -151,7 +152,7 @@ describe("verifyAndroidToken", () => {
   });
 
   describe("package name binding", () => {
-    const config = { packageName: "com.example.bank", cloudProjectNumber: "1" };
+    const config = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
     const body = new TextEncoder().encode("{}");
 
     async function run(overrides: {
@@ -165,6 +166,7 @@ describe("verifyAndroidToken", () => {
       const hooks = {
         decodeToken: async () => ({
           requestDetails: {
+            timestampMillis: String(Date.now()),
             requestHash,
             requestPackageName: overrides.requestPackageName,
           },
@@ -210,5 +212,92 @@ describe("verifyAndroidToken", () => {
         }),
       );
     });
+  });
+});
+
+describe("A7 — Android token freshness", () => {
+  const cfg = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
+  const body = new TextEncoder().encode("{}");
+  const input = { token: "t", method: "POST", path: "/transfer", nonce: "n1", bodyBytes: body };
+  const NOW = 1_800_000_000_000;
+
+  async function run(
+    ts: unknown,
+    over: { hash?: string; config?: typeof cfg } = {},
+  ) {
+    const good = encodeClientHashBase64(await computeClientHash("POST", "/transfer", "n1", body));
+    const payload = {
+      requestDetails: {
+        requestHash: over.hash ?? good,
+        requestPackageName: cfg.packageName,
+        ...(ts === undefined ? {} : { timestampMillis: ts }),
+      },
+      appIntegrity: { appRecognitionVerdict: "PLAY_RECOGNIZED", packageName: cfg.packageName },
+      deviceIntegrity: { deviceRecognitionVerdict: ["MEETS_DEVICE_INTEGRITY"] },
+    } as unknown as PlayIntegrityPayload;
+    return verifyAndroidToken({ decodeToken: async () => payload }, over.config ?? cfg, {
+      ...input,
+      nowMs: NOW,
+    });
+  }
+
+  it.each([
+    [-60_000, true],
+    [-60_001, false],
+    [10_000, true],
+    [10_001, false],
+  ])("token age offset %i ms -> fresh %s", async (offset, fresh) => {
+    const r = await run(String(NOW + offset));
+    expect(r.ok).toBe(fresh);
+    if (!fresh) {
+      expect(r.verdict).toMatchObject({ trusted: false, risk: "high" });
+      expect(r.verdict.reasons).toContain("TOKEN_EXPIRED");
+      if (!r.ok) expect(r.reason).toBe("TOKEN_EXPIRED");
+    }
+  });
+
+  it("accepts a numeric timestampMillis", async () => {
+    expect((await run(NOW - 1000)).ok).toBe(true);
+  });
+
+  it.each([[undefined], ["abc"], [""], [null], [{}], [Number.NaN], ["1e3x"]])(
+    "missing or non-numeric timestampMillis %j gives TOKEN_EXPIRED",
+    async (ts) => {
+      const r = await run(ts);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.reason).toBe("TOKEN_EXPIRED");
+    },
+  );
+
+  it("honours maxTokenAgeSec", async () => {
+    const cfg2 = { ...cfg, maxTokenAgeSec: 5 };
+    expect((await run(String(NOW - 5000), { config: cfg2 })).ok).toBe(true);
+    expect((await run(String(NOW - 5001), { config: cfg2 })).ok).toBe(false);
+  });
+
+  it("collects reasons in order: HASH_MISMATCH before TOKEN_EXPIRED", async () => {
+    const r = await run(String(NOW - 120_000), { hash: "wrong" });
+    expect(r.verdict.reasons).toEqual(["HASH_MISMATCH", "TOKEN_EXPIRED"]);
+    if (!r.ok) expect(r.reason).toBe("HASH_MISMATCH");
+  });
+
+  it("defaults nowMs to Date.now()", async () => {
+    const good = encodeClientHashBase64(await computeClientHash("POST", "/transfer", "n1", body));
+    const r = await verifyAndroidToken(
+      {
+        decodeToken: async () => ({
+          requestDetails: {
+            requestHash: good,
+            requestPackageName: cfg.packageName,
+            timestampMillis: String(Date.now()),
+          },
+          appIntegrity: { appRecognitionVerdict: "PLAY_RECOGNIZED", packageName: cfg.packageName },
+          deviceIntegrity: { deviceRecognitionVerdict: ["MEETS_DEVICE_INTEGRITY"] },
+        }),
+      },
+      cfg,
+      input,
+    );
+    expect(r.ok).toBe(true);
   });
 });

@@ -11,7 +11,7 @@ export interface PlayIntegrityPayload {
     requestPackageName?: string;
     requestHash?: string;
     nonce?: string;
-    timestampMillis?: string;
+    timestampMillis?: string | number;
   };
   appIntegrity?: {
     appRecognitionVerdict?: string;
@@ -35,6 +35,22 @@ export interface GoogleDecodeHooks {
 export interface GoogleVerifierConfig {
   packageName: string;
   cloudProjectNumber: string;
+  /** Tokens older than this are rejected (TOKEN_EXPIRED). Schema default 60. */
+  maxTokenAgeSec: number;
+}
+
+/** A token timestamp more than this far ahead of the server clock is rejected. */
+const MAX_FUTURE_SKEW_MS = 10_000;
+
+/** `timestampMillis` is a string in Google's JSON; accept a numeric string or a number. */
+function parseTimestampMillis(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return undefined;
 }
 
 function mapDevice(
@@ -85,6 +101,8 @@ export async function verifyAndroidToken(
     path: string;
     nonce: string;
     bodyBytes: Uint8Array;
+    /** Clock override for tests. Defaults to `Date.now()`. */
+    nowMs?: number;
   },
 ): Promise<
   | { ok: true; verdict: Verdict }
@@ -128,6 +146,17 @@ export async function verifyAndroidToken(
     reasons.push("APP_UNRECOGNIZED");
   }
   if (packageMismatch) {
+    bound = false;
+  }
+
+  const issuedAt = parseTimestampMillis(payload.requestDetails?.timestampMillis);
+  const nowMs = input.nowMs ?? Date.now();
+  if (
+    issuedAt === undefined ||
+    nowMs - issuedAt > config.maxTokenAgeSec * 1000 ||
+    issuedAt - nowMs > MAX_FUTURE_SKEW_MS
+  ) {
+    reasons.push("TOKEN_EXPIRED");
     bound = false;
   }
 

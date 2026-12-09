@@ -19,7 +19,8 @@ cd ../.. && pnpm run demo:server
 pnpm --filter bank-host start
 
 # Terminal 3 — device
-pnpm run demo:ios      # from repo root (patches missing Simulator.app)
+pnpm run demo:setup    # once after pnpm install: patches hermes podspec and missing Simulator.app handling
+pnpm run demo:ios      # from repo root
 # or
 pnpm --filter bank-host ios
 pnpm run demo:android

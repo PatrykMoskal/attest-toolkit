@@ -22,10 +22,10 @@
     "react-native.config.js"
   ],
   "scripts": {
-    "build": "node ../../scripts/run-bob.mjs build",
+    "build": "bob build",
     "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "node ../../scripts/run-vitest.mjs run"
+    "test": "vitest run"
   },
   "peerDependencies": {
     "react": "*",

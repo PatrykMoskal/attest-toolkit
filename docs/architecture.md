@@ -268,13 +268,14 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 | Typecheck | `pnpm typecheck` |
 | CI | `.github/workflows/ci.yml` — typecheck, test, core no-`node:` import, vector count |
 | Demo server | `pnpm run demo:server` |
+| Demo setup (once after install) | `pnpm run demo:setup` |
 | Demo iOS/Android | `pnpm run demo:ios` / `demo:android` |
 | Publish | `pnpm release` (Changesets) |
 | Deploy | *(not found in repo)* — consumers embed packages in their apps/APIs |
 
 **Package build styles:**
 
-- Node libraries: `scripts/run-tsup.mjs` → `dist/` (`attest-core`, middleware, stores, apple, google).
+- Node libraries: `tsup` → `dist/` (`attest-core`, middleware, stores, apple, google).
 - RN library: `react-native-builder-bob` → `packages/attest-native/lib/`.
 
 ## Cross-cutting concerns

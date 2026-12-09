@@ -20,7 +20,7 @@
     "demo:pod-install": "node scripts/pod-install-bank-host.mjs",
     "demo:ios": "pnpm run demo:pod-install && pnpm --filter bank-host ios",
     "demo:android": "pnpm --filter bank-host android",
-    "postinstall": "node scripts/patch-hermes-podspec.mjs && node scripts/patch-simulator-open.mjs",
+    "demo:setup": "node scripts/patch-hermes-podspec.mjs && node scripts/patch-simulator-open.mjs",
     "lint:root": "eslint eslint.config.js scripts test-support --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

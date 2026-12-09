@@ -1,7 +1,11 @@
 import { AttestDependencyError } from "attest-core";
 import { auth, playintegrity } from "@googleapis/playintegrity";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGoogleApiDecodeHooks, type PlayIntegrityClientLike } from "./google-api.js";
+import {
+  createGoogleApiDecodeHooks,
+  createGoogleApiDecodeHooksWithImporter,
+  type PlayIntegrityClientLike,
+} from "./google-api.js";
 import type { PlayIntegrityPayload } from "./verifier.js";
 
 const payload: PlayIntegrityPayload = { requestDetails: { nonce: "n" } };
@@ -258,11 +262,10 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   });
 
   it("a missing @googleapis/playintegrity throws AttestDependencyError naming the package", async () => {
-    const hooks = createGoogleApiDecodeHooks({
-      credentials: { client_email: "a@b", private_key: "k" },
-      packageName: "p",
-      importer: () => Promise.reject(new Error("Cannot find package")),
-    });
+    const hooks = createGoogleApiDecodeHooksWithImporter(
+      { credentials: { client_email: "a@b", private_key: "k" }, packageName: "p" },
+      () => Promise.reject(new Error("Cannot find package")),
+    );
     const err = await hooks.decodeToken("t").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AttestDependencyError);
     expect((err as Error).message).toContain("@googleapis/playintegrity");
@@ -274,11 +277,10 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     const playintegrity = vi.fn().mockReturnValue(clientWith(decode));
     const importer = vi.fn().mockResolvedValue({ auth: { JWT }, playintegrity });
     const creds = { client_email: "a@b", private_key: "k", private_key_id: "i" };
-    const hooks = createGoogleApiDecodeHooks({
-      credentials: JSON.stringify(creds),
-      packageName: "p",
+    const hooks = createGoogleApiDecodeHooksWithImporter(
+      { credentials: JSON.stringify(creds), packageName: "p" },
       importer,
-    });
+    );
     await hooks.decodeToken("t");
     await hooks.decodeToken("t2");
     expect(importer).toHaveBeenCalledTimes(1);
@@ -294,15 +296,17 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   it("real-mode client construction emits no deprecation warning", async () => {
     const emit = vi.spyOn(process, "emitWarning");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const hooks = createGoogleApiDecodeHooks({
-      credentials: {
-        type: "service_account",
-        client_email: "a@b.iam.gserviceaccount.com",
-        private_key: "x",
+    const hooks = createGoogleApiDecodeHooksWithImporter(
+      {
+        credentials: {
+          type: "service_account",
+          client_email: "a@b.iam.gserviceaccount.com",
+          private_key: "x",
+        },
+        packageName: "p",
       },
-      packageName: "p",
-      importer: () => import("@googleapis/playintegrity"),
-    });
+      () => import("@googleapis/playintegrity"),
+    );
     // The client is built before any request; the dummy key fails at signing, before any network.
     await hooks.decodeToken("t").catch(() => undefined);
     await new Promise((r) => setTimeout(r, 0));

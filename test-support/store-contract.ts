@@ -49,6 +49,16 @@ export function runStoreContract(
         expect(await store.consumeNonce("e", "assert")).toBe("expired");
       }));
 
+    it("an unconsumed nonce reports expired late in the tombstone window, then unknown after 2 × TTL", () =>
+      withStore(async (store) => {
+        await store.putNonce("late", 1, "assert");
+        await new Promise((r) => setTimeout(r, 1900));
+        expect(await store.consumeNonce("late", "assert")).toBe("expired");
+        await store.putNonce("gone", 1, "assert");
+        await new Promise((r) => setTimeout(r, 2100));
+        expect(await store.consumeNonce("gone", "assert")).toBe("unknown");
+      }));
+
     it("ttlSec must be a positive integer", () =>
       withStore(async (store) => {
         for (const ttl of [0, -1, 1.5, Number.NaN]) {

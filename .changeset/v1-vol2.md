@@ -22,3 +22,4 @@ Breaking changes:
 - A8: createGoogleApiDecodeHooks (optional peer @googleapis/playintegrity >=18 <29, install it yourself; 5 s timeout; the decode request is aborted at the deadline). New AttestDependencyError: verifier hooks throw it for network/quota failures, which give 503 instead of SIGNATURE_INVALID.
 - R8: AttestDependencyError.is() recognises the error across duplicate attest-core copies; a decodeToken hook resolving to a non-object gives SIGNATURE_INVALID.
 - attest-google: createGoogleApiDecodeHooks accepts service-account JSON only (client_email and private_key; checked at creation); external_account and authorized_user credentials throw TypeError.
+- Exports MemoryAttestStoreOptions and RedisAttestStoreOptions; the test-only importer option is no longer public.

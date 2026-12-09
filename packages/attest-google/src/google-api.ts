@@ -22,8 +22,6 @@ export interface GoogleApiDecodeOptions {
   timeoutMs?: number;
   /** For tests: a ready client. Skips the dynamic import. */
   client?: PlayIntegrityClientLike;
-  /** @internal For tests: replaces `import()` of the optional peer. */
-  importer?: (specifier: string) => Promise<unknown>;
 }
 
 /** HTTP status as gaxios errors carry it: `response.status`, `status`, or a numeric `code`. */
@@ -76,13 +74,14 @@ function isTokenRejection(err: unknown): boolean {
 async function loadClient(
   opts: GoogleApiDecodeOptions,
   credentials: object,
+  importer: (specifier: string) => Promise<unknown>,
 ): Promise<PlayIntegrityClientLike> {
   let mod: {
     auth: { JWT: new (o: object) => unknown };
     playintegrity: (o: { version: "v1"; auth: unknown }) => PlayIntegrityClientLike;
   };
   try {
-    mod = (await (opts.importer ?? ((s: string) => import(s)))(PACKAGE)) as typeof mod;
+    mod = (await importer(PACKAGE)) as typeof mod;
   } catch (cause) {
     throw new AttestDependencyError(
       `attest-google: createGoogleApiDecodeHooks needs the optional peer dependency "${PACKAGE}"; install it`,
@@ -119,6 +118,14 @@ async function loadClient(
  * are misconfigured), 429, 5xx, a missing peer - throws AttestDependencyError (503).
  */
 export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): GoogleDecodeHooks {
+  return createGoogleApiDecodeHooksWithImporter(opts, (s) => import(s));
+}
+
+/** @internal Test seam: `importer` replaces `import()` of the optional peer. Not exported from the package index. */
+export function createGoogleApiDecodeHooksWithImporter(
+  opts: GoogleApiDecodeOptions,
+  importer: (specifier: string) => Promise<unknown>,
+): GoogleDecodeHooks {
   // Fail fast on bad credentials JSON, at creation rather than per request.
   let credentials: object;
   if (typeof opts.credentials === "string") {
@@ -156,7 +163,7 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
   let clientPromise: Promise<PlayIntegrityClientLike> | undefined;
   const getClient = (): Promise<PlayIntegrityClientLike> => {
     if (opts.client) return Promise.resolve(opts.client);
-    clientPromise ??= loadClient(opts, credentials).catch((err: unknown) => {
+    clientPromise ??= loadClient(opts, credentials, importer).catch((err: unknown) => {
       clientPromise = undefined; // do not cache a failure
       throw err;
     });

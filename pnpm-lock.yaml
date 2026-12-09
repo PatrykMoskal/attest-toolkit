@@ -180,6 +180,9 @@ importers:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.7
+      '@vitest/coverage-v8':
+        specifier: ^2.1.8
+        version: 2.1.9(vitest@2.1.9(@types/node@22.20.7)(terser@5.51.4))
       cbor2:
         specifier: ^2.4.1
         version: 2.4.2
@@ -221,6 +224,9 @@ importers:
       '@googleapis/playintegrity':
         specifier: ^28.1.0
         version: 28.1.0
+      '@vitest/coverage-v8':
+        specifier: ^2.1.8
+        version: 2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -258,6 +264,9 @@ importers:
       '@types/supertest':
         specifier: ^6.0.2
         version: 6.0.3
+      '@vitest/coverage-v8':
+        specifier: ^2.1.8
+        version: 2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))
       attest-store-memory:
         specifier: workspace:*
         version: link:../attest-store-memory
@@ -299,6 +308,9 @@ importers:
         specifier: workspace:*
         version: link:../attest-core
     devDependencies:
+      '@vitest/coverage-v8':
+        specifier: ^2.1.8
+        version: 2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -318,6 +330,9 @@ importers:
         specifier: ^5.4.2
         version: 5.11.1
     devDependencies:
+      '@vitest/coverage-v8':
+        specifier: ^2.1.8
+        version: 2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -8233,6 +8248,24 @@ snapshots:
       eslint-visitor-keys: 5.0.1
 
   '@ungap/structured-clone@1.4.0': {}
+
+  '@vitest/coverage-v8@2.1.9(vitest@2.1.9(@types/node@22.20.7)(terser@5.51.4))':
+    dependencies:
+      '@ampproject/remapping': 2.3.0
+      '@bcoe/v8-coverage': 0.2.3
+      debug: 4.4.3
+      istanbul-lib-coverage: 3.2.2
+      istanbul-lib-report: 3.0.1
+      istanbul-lib-source-maps: 5.0.6
+      istanbul-reports: 3.2.0
+      magic-string: 0.30.21
+      magicast: 0.3.5
+      std-env: 3.10.0
+      test-exclude: 7.0.2
+      tinyrainbow: 1.2.0
+      vitest: 2.1.9(@types/node@22.20.7)(terser@5.51.4)
+    transitivePeerDependencies:
+      - supports-color
 
   '@vitest/coverage-v8@2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))':
     dependencies:

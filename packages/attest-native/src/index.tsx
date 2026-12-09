@@ -8,7 +8,7 @@ import type { AttestationMode } from "./NativeAttest";
 import { validateBaseUrl } from "./url";
 
 export type { AttestationMode, AttestErrorCode, AttestFetchInit };
-export { AttestError, toAttestError, getAttestModule };
+export { AttestError, toAttestError };
 
 export interface AttestClientConfigure {
   baseUrl: string;

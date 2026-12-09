@@ -282,6 +282,8 @@ interface AttestStore {
 }
 ```
 
+Nonce rules: `putNonce` throws a `TypeError` when `ttlSec` is not a positive integer. After the TTL, `consumeNonce` returns `"expired"` (not `"unknown"`) for at least 2 × TTL: the store keeps a tombstone until `expiresAt + ttl`. The memory store caps live nonces plus tombstones at `maxNonces` (default 100 000; `putNonce` throws above it), sweeps every 60 s, and has `close()` to stop the sweep timer.
+
 Counter rule (K10, ruling R1): the store does not check an expected value, so parallel assertions from one device never give a false `COUNTER_REGRESSED`. The single-use nonce blocks replay. `advanceCounter` sets `max(stored, next)`. The regression check (`next > stored`) runs in the verifier against the counter `getKey` read; a later request with an older counter gives `COUNTER_REGRESSED`. `advanceCounter` returning `false` means the key was deleted meanwhile and gives `KEY_UNKNOWN`.
 
 ### 7.7 Policy — K2, K3, K4

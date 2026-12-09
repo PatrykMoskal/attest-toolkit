@@ -1,6 +1,7 @@
 ---
 "attest-core": major
 "attest-middleware-express": major
+"attest-store-memory": major
 ---
 
 1.0 volume 2 (server and client completion).
@@ -9,3 +10,4 @@ Breaking changes:
 
 - Ruling: O5 kept R6 (owner accepted defaults)
 - Phase 2 leftovers: no onVerdict for an invalid-JSON 400; client aborts are not reported to onError; bodyTimeoutMs must be > 0; JSON bodies must be an object or array; apple.teamId may not contain a dot.
+- M3 memory store: expired nonces report "expired"; ttlSec validated; maxNonces cap (100 000) and a 60 s sweep; close().

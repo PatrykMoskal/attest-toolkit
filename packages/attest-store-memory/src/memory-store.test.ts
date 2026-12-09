@@ -1,85 +1,50 @@
-import type { AttestKeyRecord } from "attest-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runStoreContract } from "../../../test-support/store-contract.js";
 import { MemoryAttestStore } from "./memory-store.js";
 
-const rec: AttestKeyRecord = {
-  publicKey: "pk",
-  counter: 4,
-  environment: "production",
-  createdAt: 1_700_000_000_000,
-};
+runStoreContract("memory", async () => {
+  const store = new MemoryAttestStore();
+  return { store, close: async () => store.close() };
+});
 
-describe("MemoryAttestStore", () => {
-  it("consumes nonce once", async () => {
-    const store = new MemoryAttestStore();
-    await store.putNonce("n1", 60, "assert");
-    expect(await store.consumeNonce("n1", "assert")).toBe("ok");
-    expect(await store.consumeNonce("n1", "assert")).toBe("reused");
+describe("MemoryAttestStore limits", () => {
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("a nonce only works for its purpose, and a mismatch does not burn it", async () => {
-    const store = new MemoryAttestStore();
-    await store.putNonce("n", 60, "attest");
-    expect(await store.consumeNonce("n", "assert")).toBe("unknown");
-    expect(await store.consumeNonce("n", "attest")).toBe("ok");
+  it("putNonce above maxNonces throws", async () => {
+    const store = new MemoryAttestStore({ maxNonces: 2 });
+    try {
+      await store.putNonce("a", 60, "assert");
+      await store.putNonce("b", 60, "assert");
+      await expect(store.putNonce("c", 60, "assert")).rejects.toThrow();
+    } finally {
+      store.close();
+    }
   });
 
-  it("saveKey does not overwrite", async () => {
-    const store = new MemoryAttestStore();
-    expect(await store.saveKey("k", rec)).toBe(true);
-    expect(await store.saveKey("k", { ...rec, publicKey: "other" })).toBe(false);
-    expect((await store.getKey("k"))?.publicKey).toBe("pk");
+  it("the sweep removes expired entries", async () => {
+    vi.useFakeTimers();
+    const store = new MemoryAttestStore({ sweepIntervalMs: 1000 });
+    try {
+      await store.putNonce("a", 1, "assert");
+      expect(store.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(store.size).toBe(1); // tombstone still held
+      expect(await store.consumeNonce("a", "assert")).toBe("expired");
+      await vi.advanceTimersByTimeAsync(3000); // past expiresAt + ttl, plus a sweep
+      expect(store.size).toBe(0);
+      expect(await store.consumeNonce("a", "assert")).toBe("unknown");
+    } finally {
+      store.close();
+    }
   });
 
-  it("getKey returns the full record", async () => {
+  it("close clears the sweep timer", () => {
+    vi.useFakeTimers();
     const store = new MemoryAttestStore();
-    await store.saveKey("k", { ...rec, environment: "development", validationCategory: 2 });
-    expect(await store.getKey("k")).toEqual({
-      ...rec,
-      environment: "development",
-      validationCategory: 2,
-    });
-  });
-
-  it("advanceCounter keeps the max in any order", async () => {
-    const store = new MemoryAttestStore();
-    await store.saveKey("k", rec);
-    expect(await store.advanceCounter("k", 6)).toBe(true);
-    expect(await store.advanceCounter("k", 5)).toBe(true);
-    expect((await store.getKey("k"))?.counter).toBe(6);
-  });
-
-  it("advanceCounter returns false for an unknown key", async () => {
-    const store = new MemoryAttestStore();
-    expect(await store.advanceCounter("nope", 1)).toBe(false);
-  });
-
-  it("exactly one winner under concurrent consume", async () => {
-    const store = new MemoryAttestStore();
-    await store.putNonce("race", 60, "assert");
-    const results = await Promise.all(
-      Array.from({ length: 100 }, () => store.consumeNonce("race", "assert")),
-    );
-    expect(results.filter((r) => r === "ok").length).toBe(1);
-    expect(results.filter((r) => r === "reused").length).toBe(99);
-  });
-
-  it("exactly one winner under concurrent saveKey", async () => {
-    const store = new MemoryAttestStore();
-    const results = await Promise.all(
-      Array.from({ length: 20 }, (_, i) =>
-        store.saveKey("k", { ...rec, publicKey: `pk${i}` }),
-      ),
-    );
-    expect(results.filter(Boolean).length).toBe(1);
-  });
-
-  it("concurrent advanceCounter ends at the max", async () => {
-    const store = new MemoryAttestStore();
-    await store.saveKey("k", { ...rec, counter: 0 });
-    await Promise.all(
-      Array.from({ length: 100 }, (_, i) => store.advanceCounter("k", i + 1)),
-    );
-    expect((await store.getKey("k"))?.counter).toBe(100);
+    expect(vi.getTimerCount()).toBe(1);
+    store.close();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

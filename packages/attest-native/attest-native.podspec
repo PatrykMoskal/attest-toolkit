@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
   s.homepage     = "https://github.com/attest-toolkit/attest-toolkit"
   s.platforms    = { :ios => "14.0" }
   s.source       = { :git => "https://github.com/attest-toolkit/attest-toolkit.git", :tag => "#{s.version}" }
-  s.source_files = "ios/**/*.{h,m,mm,swift}"
+  s.source_files = ["ios/*.{h,m,mm,swift}", "ios/AttestKit/Sources/**/*.swift"]
   s.swift_version = "5.0"
   s.dependency "React-Core"
   s.dependency "ReactCommon/turbomodule/core"

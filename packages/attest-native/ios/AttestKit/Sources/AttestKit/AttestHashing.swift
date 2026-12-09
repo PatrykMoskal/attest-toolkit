@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-enum AttestHashing {
-  static func computeClientHashHex(
+public enum AttestHashing {
+  public static func computeClientHashHex(
     method: String,
     path: String,
     nonce: String,
@@ -18,7 +18,7 @@ enum AttestHashing {
     return digest.map { String(format: "%02x", $0) }.joined()
   }
 
-  static func concatPayload(
+  public static func concatPayload(
     method: String,
     path: String,
     nonce: String,

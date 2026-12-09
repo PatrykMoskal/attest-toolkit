@@ -162,7 +162,7 @@ final class AttestorTests: XCTestCase {
     }
   }
 
-  func testKeychainErrorIsNotUnverified() async {
+  func testKeychainErrorNeverFallsBackToUnverified() async {
     store.loadError = AttestKitError.keychain(-25308)
     let a = makeAttestor()
     do {
@@ -173,20 +173,33 @@ final class AttestorTests: XCTestCase {
     }
   }
 
-  func testUnsupportedServiceFailsClosed() async {
+  func testUnsupportedAttestIsNoOp() async throws {
     service.isSupported = false
-    store.value = "key-9"
     let a = makeAttestor()
+    try await a.attest()
+    XCTAssertEqual(reg.calls.count, 0)
+    XCTAssertEqual(service.generated, 0)
+    XCTAssertNil(store.value)
+    XCTAssertTrue(StubProtocol.requests.isEmpty)
+  }
+
+  func testUnsupportedSignSendsUnverifiedHeaders() async throws {
+    service.isSupported = false
+    let a = makeAttestor()
+    let h = try await a.sign(method: "GET", path: "/", body: Data())
+    XCTAssertEqual(h, ["X-Attest-Platform": "unverified", "X-Attest-Nonce": "nonce-1"])
+    XCTAssertEqual(StubProtocol.requests.count, 1)
+    XCTAssertTrue(StubProtocol.requests[0].url!.absoluteString.contains("purpose=assert"))
+    XCTAssertTrue(service.assertHashes.isEmpty)
+  }
+
+  func testUnsupportedSignPropagatesNonceError() async {
+    service.isSupported = false
+    StubProtocol.handler = { _ in (503, Data()) }
     do {
-      _ = try await a.sign(method: "GET", path: "/", body: Data())
+      _ = try await makeAttestor().sign(method: "GET", path: "/", body: Data())
       XCTFail("expected throw")
-    } catch let e as AttestKitError { XCTAssertEqual(e.code, "E_UNSUPPORTED") } catch {
-      XCTFail("\(error)")
-    }
-    do {
-      try await a.attest()
-      XCTFail("expected throw")
-    } catch let e as AttestKitError { XCTAssertEqual(e.code, "E_UNSUPPORTED") } catch {
+    } catch let e as AttestKitError { XCTAssertEqual(e.code, "E_NONCE_HTTP_503") } catch {
       XCTFail("\(error)")
     }
   }

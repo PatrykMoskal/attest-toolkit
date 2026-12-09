@@ -77,7 +77,8 @@ public actor Attestor {
   }
 
   private func performAttest() async throws {
-    guard service.isSupported else { throw AttestKitError.unsupported }
+    // Unsupported device (e.g. simulator): nothing to register; requests go out as "unverified".
+    guard service.isSupported else { return }
     if try keyStore.load() != nil { return }
     let nonce = try await challenges.fetch(purpose: "attest")
     let hash = Data(SHA256.hash(data: Data(nonce.utf8)))
@@ -109,7 +110,11 @@ public actor Attestor {
   private func performSign(method: String, path: String, body: Data) async throws -> [String:
     String]
   {
-    guard service.isSupported else { throw AttestKitError.unsupported }
+    guard service.isSupported else {
+      // Explicit unverified marker (SPEC 7.1, D8). Only when App Attest is unsupported.
+      let nonce = try await challenges.fetch(purpose: "assert")
+      return ["X-Attest-Platform": "unverified", "X-Attest-Nonce": nonce]
+    }
     guard let keyId = try keyStore.load() else { throw AttestKitError.keyInvalid }
     let nonce = try await challenges.fetch(purpose: "assert")
     let payload = AttestHashing.concatPayload(

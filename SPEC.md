@@ -131,7 +131,10 @@ interface AttestClient {
   attest(): Promise<void>;
 
   /** Main entry point: signs and sends the request, with KEY_UNKNOWN recovery. */
-  attestFetch(input: string | URL, init?: RequestInit): Promise<Response>;
+  attestFetch(
+    input: string | URL,
+    init?: Omit<RequestInit, "body"> & { body?: string | ArrayBuffer | Uint8Array },
+  ): Promise<Response>;
 
   /** Advanced use: returns headers to attach to a request the app sends itself. Serialized per device (see D5). */
   signRequest(req: {
@@ -143,9 +146,17 @@ interface AttestClient {
   /** Deletes the local key; the next attest() registers a new one. */
   resetKey(): Promise<void>;
 }
+
+type AttestErrorCode =
+  | "E_NOT_CONFIGURED" | "E_UNSUPPORTED" | "E_NONCE_TIMEOUT" | "E_ATTEST_REJECTED"
+  | "E_KEY_INVALID" | "E_KEYCHAIN" | `E_NONCE_HTTP_${number}` | `E_INTEGRITY_${string}`;
+
+/** Every client rejection is an AttestError. Messages never contain a URL. */
+class AttestError extends Error { code: AttestErrorCode }
 ```
 
 Behaviour:
+- `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
 - `attestFetch(input, init?)` is the main API. `signRequest` stays for advanced use. `attest()` is idempotent.
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.

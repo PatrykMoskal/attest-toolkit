@@ -1,0 +1,241 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const native = vi.hoisted(() => ({
+  configure: vi.fn(),
+  isSupported: vi.fn(),
+  attest: vi.fn(),
+  resetKey: vi.fn(),
+  signRequest: vi.fn(),
+}));
+
+vi.mock("./NativeAttest", () => ({ getAttestModule: () => native }));
+
+import { AttestClient, AttestError, bodyToBase64 } from "./index";
+
+const BASE = "https://api.example.com/v1";
+const vectors = JSON.parse(
+  readFileSync(new URL("../../../test-vectors/hashing.json", import.meta.url), "utf8"),
+) as { vectors: { id: string; path: string }[] };
+const k8 = vectors.vectors.find((v) => v.id === "encoded-path-query")!;
+
+const fetchMock = vi.fn();
+const b64ToBytes = (b: string) => Uint8Array.from(Buffer.from(b, "base64"));
+const unknownKey = () =>
+  new Response(JSON.stringify({ error: "attest_key_unknown", reasons: ["KEY_UNKNOWN"] }), {
+    status: 401,
+  });
+
+beforeEach(async () => {
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockReset().mockImplementation(() => Promise.resolve(new Response("ok")));
+  for (const f of Object.values(native)) f.mockReset();
+  native.configure.mockResolvedValue(undefined);
+  native.attest.mockResolvedValue(undefined);
+  native.resetKey.mockResolvedValue(undefined);
+  native.signRequest.mockResolvedValue({ "x-attest-test": "1" });
+  await AttestClient.configure({ baseUrl: BASE, mode: "mock" });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const signedPaths = () => native.signRequest.mock.calls.map((c) => (c[0] as { path: string }).path);
+
+describe("attestFetch", () => {
+  it("signs and sends the same bytes", async () => {
+    await AttestClient.attestFetch("/pay", { method: "POST", body: '{"a":"é"}' });
+    const signed = b64ToBytes((native.signRequest.mock.calls[0]![0] as { body: string }).body);
+    const sent = (fetchMock.mock.calls[0]![1] as { body: Uint8Array }).body;
+    expect(sent).toBeInstanceOf(Uint8Array);
+    expect(Array.from(sent)).toEqual(Array.from(signed));
+    expect(Array.from(sent)).toEqual(Array.from(new TextEncoder().encode('{"a":"é"}')));
+  });
+
+  it("bodyToBase64 encodes UTF-8 bytes", () => {
+    expect(bodyToBase64("é")).toBe("w6k=");
+    expect(bodyToBase64(new Uint8Array([0, 1, 2]))).toBe("AAEC");
+  });
+
+  it("PATH is pathname + search, percent-encoded (K8 vector)", async () => {
+    await AttestClient.attestFetch("/pay/café x?to=a%2Fb&n=1", { method: "POST", body: "{}" });
+    expect(signedPaths()[0]).toBe("/v1" + k8.path);
+    expect(fetchMock.mock.calls[0]![0]).toBe(BASE + k8.path);
+  });
+
+  it.each(["GET", "HEAD"])("%s signs empty bytes and sends no body", async (method) => {
+    await AttestClient.attestFetch("/p", { method });
+    await AttestClient.attestFetch("/p", { method: method.toLowerCase(), body: "" });
+    for (const call of native.signRequest.mock.calls) {
+      expect((call[0] as { body: string }).body).toBe("");
+    }
+    for (const call of fetchMock.mock.calls) {
+      expect("body" in (call[1] as object)).toBe(false);
+    }
+  });
+
+  it("GET with a non-empty body rejects E_UNSUPPORTED and sends nothing", async () => {
+    await expect(AttestClient.attestFetch("/p", { body: "x" })).rejects.toMatchObject({
+      code: "E_UNSUPPORTED",
+    });
+    expect(native.signRequest).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["Headers", "array", "record"])(
+    "caller headers given as %s are kept beside the attest headers",
+    async (kind) => {
+      const headers =
+        kind === "Headers"
+          ? new Headers({ "x-caller": "yes" })
+          : kind === "array"
+            ? [["x-caller", "yes"]]
+            : { "x-caller": "yes" };
+      await AttestClient.attestFetch("/p", { headers: headers as HeadersInit });
+      const sent = (fetchMock.mock.calls[0]![1] as { headers: Headers }).headers;
+      expect(sent.get("x-caller")).toBe("yes");
+      expect(sent.get("x-attest-test")).toBe("1");
+    },
+  );
+
+  it("an absolute URL input is used as-is", async () => {
+    await AttestClient.attestFetch("https://other.example.org/a/b?q=1");
+    await AttestClient.attestFetch(new URL("https://other.example.org/c?d=2"));
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://other.example.org/a/b?q=1");
+    expect(fetchMock.mock.calls[1]![0]).toBe("https://other.example.org/c?d=2");
+    expect(signedPaths()).toEqual(["/a/b?q=1", "/c?d=2"]);
+  });
+
+  it("a relative input without a leading / resolves under baseUrl", async () => {
+    await AttestClient.attestFetch("pay?x=1");
+    expect(signedPaths()[0]).toBe("/v1/pay?x=1");
+    expect(fetchMock.mock.calls[0]![0]).toBe(BASE + "/pay?x=1");
+  });
+
+  it("baseUrl with a path prefix is kept in PATH", async () => {
+    await AttestClient.attestFetch("/pay");
+    expect(signedPaths()[0]).toBe("/v1/pay");
+  });
+
+  it("requests are signed and sent in FIFO order", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    native.signRequest.mockImplementation(async (req: { path: string }) => {
+      order.push("sign " + req.path);
+      if (req.path === "/v1/a") await gate;
+      return {};
+    });
+    fetchMock.mockImplementation((u: string) => {
+      order.push("send " + new URL(u).pathname);
+      return Promise.resolve(new Response("ok"));
+    });
+    const all = Promise.all(["/a", "/b", "/c"].map((p) => AttestClient.attestFetch(p)));
+    await Promise.resolve();
+    release();
+    await all;
+    expect(order).toEqual([
+      "sign /v1/a",
+      "send /v1/a",
+      "sign /v1/b",
+      "send /v1/b",
+      "sign /v1/c",
+      "send /v1/c",
+    ]);
+  });
+
+  it("401 attest_key_unknown -> resetKey, attest, one retry", async () => {
+    fetchMock.mockResolvedValueOnce(unknownKey());
+    const res = await AttestClient.attestFetch("/p");
+    expect(await res.text()).toBe("ok");
+    expect(native.resetKey).toHaveBeenCalledTimes(1);
+    expect(native.attest).toHaveBeenCalledTimes(1);
+    expect(native.signRequest).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("a second 401 is returned, with no second recovery", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(unknownKey()));
+    const res = await AttestClient.attestFetch("/p");
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ error: "attest_key_unknown" });
+    expect(native.resetKey).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("the 401 body stays readable and a non-JSON 401 does not recover", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("nope", { status: 401 }));
+    const res = await AttestClient.attestFetch("/p");
+    expect(await res.text()).toBe("nope");
+    expect(native.resetKey).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("E_KEY_INVALID from signRequest triggers recovery once", async () => {
+    native.signRequest.mockRejectedValueOnce({ code: "E_KEY_INVALID", message: "gone" });
+    const res = await AttestClient.attestFetch("/p");
+    expect(await res.text()).toBe("ok");
+    expect(native.resetKey).toHaveBeenCalledTimes(1);
+    expect(native.attest).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a second E_KEY_INVALID is thrown as an AttestError", async () => {
+    native.signRequest.mockRejectedValue({ code: "E_KEY_INVALID" });
+    await expect(AttestClient.attestFetch("/p")).rejects.toMatchObject({ code: "E_KEY_INVALID" });
+    expect(native.resetKey).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["blob", "formdata", "stream"])(
+    "a %s body rejects E_UNSUPPORTED and sends nothing",
+    async (kind) => {
+      const body =
+        kind === "blob"
+          ? new Blob(["x"])
+          : kind === "formdata"
+            ? new FormData()
+            : new ReadableStream();
+      await expect(
+        AttestClient.attestFetch("/p", { method: "POST", body: body as never }),
+      ).rejects.toBeInstanceOf(AttestError);
+      expect(native.signRequest).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("attest()", () => {
+  it("two concurrent calls make one native call, and the next call makes a new one", async () => {
+    let finish!: () => void;
+    native.attest.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+    const a = AttestClient.attest();
+    const b = AttestClient.attest();
+    expect(a).toBe(b);
+    finish();
+    await Promise.all([a, b]);
+    expect(native.attest).toHaveBeenCalledTimes(1);
+    await AttestClient.attest();
+    expect(native.attest).toHaveBeenCalledTimes(2);
+  });
+
+  it("a rejection is not cached", async () => {
+    native.attest.mockRejectedValueOnce({ code: "E_ATTEST_REJECTED" });
+    await expect(AttestClient.attest()).rejects.toMatchObject({ code: "E_ATTEST_REJECTED" });
+    await AttestClient.attest();
+    expect(native.attest).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("configure", () => {
+  it.each([
+    { baseUrl: BASE, mode: "fake" },
+    { baseUrl: "ftp://x.example.com", mode: "real" },
+    { baseUrl: "not a url", mode: "real" },
+    { baseUrl: "https://x.example.com/", mode: "real" },
+  ])("rejects %j with E_NOT_CONFIGURED", async (opts) => {
+    native.configure.mockClear();
+    await expect(AttestClient.configure(opts as never)).rejects.toMatchObject({
+      code: "E_NOT_CONFIGURED",
+    });
+    expect(native.configure).not.toHaveBeenCalled();
+  });
+});

@@ -104,9 +104,7 @@ export function runStoreContract(
     it("exactly one winner under concurrent saveKey", () =>
       withStore(async (store) => {
         const results = await Promise.all(
-          Array.from({ length: 20 }, (_, i) =>
-            store.saveKey("k", { ...rec, publicKey: `pk${i}` }),
-          ),
+          Array.from({ length: 20 }, (_, i) => store.saveKey("k", { ...rec, publicKey: `pk${i}` })),
         );
         expect(results.filter(Boolean).length).toBe(1);
       }));
@@ -114,9 +112,7 @@ export function runStoreContract(
     it("concurrent advanceCounter ends at the max", () =>
       withStore(async (store) => {
         await store.saveKey("k", { ...rec, counter: 0 });
-        await Promise.all(
-          Array.from({ length: 100 }, (_, i) => store.advanceCounter("k", i + 1)),
-        );
+        await Promise.all(Array.from({ length: 100 }, (_, i) => store.advanceCounter("k", i + 1)));
         expect((await store.getKey("k"))?.counter).toBe(100);
       }));
   });

@@ -11,9 +11,7 @@ const candidates = [
 
 const tsxCli = candidates.find((p) => existsSync(p));
 if (!tsxCli) {
-  console.error(
-    "tsx not found. From the repo root run: pnpm install",
-  );
+  console.error("tsx not found. From the repo root run: pnpm install");
   process.exit(1);
 }
 

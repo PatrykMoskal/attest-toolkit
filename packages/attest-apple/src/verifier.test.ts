@@ -1,10 +1,6 @@
 import { AttestDependencyError } from "attest-core";
 import { describe, expect, it, vi } from "vitest";
-import {
-  createNodeAppAttestHooks,
-  verifyIosAssertion,
-  verifyIosAttestation,
-} from "./verifier.js";
+import { createNodeAppAttestHooks, verifyIosAssertion, verifyIosAttestation } from "./verifier.js";
 
 const assertionInput = {
   assertionB64: Buffer.from("x").toString("base64"),
@@ -30,7 +26,11 @@ describe("verifyIosAssertion", () => {
     };
     const result = await verifyIosAssertion(
       hooks,
-      { appIds: ["TEAM.com.example.app"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] },
+      {
+        appIds: ["TEAM.com.example.app"],
+        allowDevelopmentEnvironment: false,
+        allowedValidationCategories: [4],
+      },
       { ...assertionInput, storedCounter: 5 },
     );
     expect(result.ok).toBe(false);
@@ -46,7 +46,11 @@ describe("verifyIosAssertion", () => {
       .mockResolvedValueOnce({ signCount: 1 });
     const r = await verifyIosAssertion(
       { verifyAttestation: vi.fn(), verifyAssertion },
-      { appIds: ["T.com.a", "U.com.b"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] },
+      {
+        appIds: ["T.com.a", "U.com.b"],
+        allowDevelopmentEnvironment: false,
+        allowedValidationCategories: [4],
+      },
       assertionInput,
     );
     expect(r.ok).toBe(true);
@@ -65,7 +69,11 @@ describe("verifyIosAttestation — app IDs", () => {
       .mockResolvedValueOnce({ publicKey: "pk", environment: "production" });
     const r = await verifyIosAttestation(
       { verifyAttestation, verifyAssertion: vi.fn() },
-      { appIds: ["T.com.a", "T.com.b"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] },
+      {
+        appIds: ["T.com.a", "T.com.b"],
+        allowDevelopmentEnvironment: false,
+        allowedValidationCategories: [4],
+      },
       attestationInput,
     );
     expect(r.ok).toBe(true);
@@ -82,7 +90,11 @@ describe("verifyIosAttestation — app IDs", () => {
       .mockResolvedValue({ publicKey: "pk", environment: "production" });
     await verifyIosAttestation(
       { verifyAttestation, verifyAssertion: vi.fn() },
-      { appIds: ["TEAM.com.example.app"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] },
+      {
+        appIds: ["TEAM.com.example.app"],
+        allowDevelopmentEnvironment: false,
+        allowedValidationCategories: [4],
+      },
       attestationInput,
     );
     expect(verifyAttestation.mock.calls[0]?.[0]).toMatchObject({
@@ -95,7 +107,11 @@ describe("verifyIosAttestation — app IDs", () => {
     const verifyAttestation = vi.fn().mockRejectedValue(new Error("invalid attestation"));
     const r = await verifyIosAttestation(
       { verifyAttestation, verifyAssertion: vi.fn() },
-      { appIds: ["T.com.a", "T.com.b"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] },
+      {
+        appIds: ["T.com.a", "T.com.b"],
+        allowDevelopmentEnvironment: false,
+        allowedValidationCategories: [4],
+      },
       attestationInput,
     );
     expect(r).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
@@ -106,7 +122,11 @@ describe("verifyIosAttestation — app IDs", () => {
     const verifyAttestation = vi.fn().mockRejectedValue(new Error("appId does not match"));
     const r = await verifyIosAttestation(
       { verifyAttestation, verifyAssertion: vi.fn() },
-      { appIds: ["T.com.a", "T.com.b"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] },
+      {
+        appIds: ["T.com.a", "T.com.b"],
+        allowDevelopmentEnvironment: false,
+        allowedValidationCategories: [4],
+      },
       attestationInput,
     );
     expect(r).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
@@ -287,7 +307,11 @@ describe("A5 — environment and validation category", () => {
 });
 
 describe("A8 — apple verifiers rethrow AttestDependencyError (R8)", () => {
-  const cfg = { appIds: ["TEAM.com.example.app"], allowDevelopmentEnvironment: false, allowedValidationCategories: [4] };
+  const cfg = {
+    appIds: ["TEAM.com.example.app"],
+    allowDevelopmentEnvironment: false,
+    allowedValidationCategories: [4],
+  };
   const dep = new AttestDependencyError("down");
   const hooks = {
     verifyAttestation: () => Promise.reject(dep),

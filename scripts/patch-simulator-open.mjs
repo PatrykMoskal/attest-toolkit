@@ -12,10 +12,7 @@ try {
   process.exit(0);
 }
 
-const target = path.join(
-  pkgPath,
-  "build/commands/runCommand/runOnSimulator.js",
-);
+const target = path.join(pkgPath, "build/commands/runCommand/runOnSimulator.js");
 if (!existsSync(target)) {
   process.exit(0);
 }
@@ -23,10 +20,7 @@ if (!existsSync(target)) {
 const marker = "PATCHED_ATTEST_SIMULATOR_OPEN";
 let src = readFileSync(target, "utf8");
 if (src.includes(marker)) {
-  const fixed = src.replace(
-    "_fs().default.existsSync",
-    "_fs().existsSync",
-  );
+  const fixed = src.replace("_fs().default.existsSync", "_fs().existsSync");
   if (fixed !== src) {
     writeFileSync(target, fixed);
     console.log("fixed fs.existsSync in RN Simulator patch");

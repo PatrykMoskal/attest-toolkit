@@ -25,12 +25,7 @@ const HARD_REASONS: ReadonlySet<ReasonCode> = new Set(
   (Object.keys(REASON_CLASS) as ReasonCode[]).filter((r) => REASON_CLASS[r] === "hard"),
 );
 
-export type DeviceLevel =
-  | "strong"
-  | "standard"
-  | "basic"
-  | "none"
-  | "unverified";
+export type DeviceLevel = "strong" | "standard" | "basic" | "none" | "unverified";
 
 export type AppLevel = "genuine" | "unrecognized" | "unknown";
 
@@ -104,10 +99,7 @@ export function require(req: PolicyRequirements): PolicyBuilder {
   return builder.require(req);
 }
 
-export function evaluatePolicy(
-  verdict: Verdict,
-  config: PolicyConfig,
-): PolicyAction {
+export function evaluatePolicy(verdict: Verdict, config: PolicyConfig): PolicyAction {
   if (verdict.reasons.some((reason) => HARD_REASONS.has(reason))) {
     return "deny";
   }

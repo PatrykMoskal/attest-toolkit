@@ -16,13 +16,7 @@ const reasonCodeSchema = z.enum([
 ]);
 
 const appLevelSchema = z.enum(["genuine", "unrecognized", "unknown"]);
-const deviceLevelSchema = z.enum([
-  "strong",
-  "standard",
-  "basic",
-  "none",
-  "unverified",
-]);
+const deviceLevelSchema = z.enum(["strong", "standard", "basic", "none", "unverified"]);
 
 export const policyActionSchema = z.enum(["allow", "step-up", "deny"]);
 
@@ -57,12 +51,13 @@ export const challengeResponseSchema = z.object({
 
 const appleConfigSchema = z
   .object({
-    teamId: z.string().regex(/^[^.]+$/, "teamId must not contain a dot").optional(),
+    teamId: z
+      .string()
+      .regex(/^[^.]+$/, "teamId must not contain a dot")
+      .optional(),
     bundleId: z.string().min(1).optional(),
     /** Full app IDs, `TEAMID.bundle.id`. Each is tried on an appId mismatch. */
-    appIds: z
-      .array(z.string().regex(/^[^.]+\..+$/, "expected TEAMID.bundle.id"))
-      .default([]),
+    appIds: z.array(z.string().regex(/^[^.]+\..+$/, "expected TEAMID.bundle.id")).default([]),
     allowDevelopmentEnvironment: z.boolean().default(false),
     /** Apple validation categories accepted (A5). 4 = App Store; 2 = TestFlight. */
     allowedValidationCategories: z.array(z.number().int()).default([4]),
@@ -83,9 +78,7 @@ const appleConfigSchema = z
     }
   })
   .transform(({ teamId, bundleId, appIds, ...rest }) => ({
-    appIds: [
-      ...new Set([...(teamId && bundleId ? [`${teamId}.${bundleId}`] : []), ...appIds]),
-    ],
+    appIds: [...new Set([...(teamId && bundleId ? [`${teamId}.${bundleId}`] : []), ...appIds])],
     ...rest,
   }));
 
@@ -108,9 +101,7 @@ export const attestServerConfigSchema = z
     /** Echo the verdict in error responses. Rejected by the production guardrail. */
     debug: z.boolean().default(false),
     /** Used by the rate limiter (M3). Same meaning as Express `trust proxy`. */
-    trustProxy: z
-      .union([z.boolean(), z.number().int().min(0), z.string().min(1)])
-      .default(false),
+    trustProxy: z.union([z.boolean(), z.number().int().min(0), z.string().min(1)]).default(false),
     /** R10: per-client request limits. Fixed windows (1 minute, 1 minute, 1 hour). */
     rateLimits: z
       .object({

@@ -1,9 +1,4 @@
-import type {
-  AttestKeyRecord,
-  AttestStore,
-  ConsumeNonceResult,
-  NoncePurpose,
-} from "attest-core";
+import type { AttestKeyRecord, AttestStore, ConsumeNonceResult, NoncePurpose } from "attest-core";
 
 interface NonceEntry {
   expiresAt: number;

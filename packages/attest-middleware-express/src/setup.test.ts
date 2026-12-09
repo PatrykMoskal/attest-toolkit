@@ -93,10 +93,13 @@ describe("S10 — config and verifiers at startup", () => {
   it("appleHooks without config.apple throws", () => {
     expect(() =>
       createAttestRouter(
-        deps({ mode: "real", google: { packageName: "com.b", cloudProjectNumber: "1" } }, {
-          appleHooks,
-          googleHooks,
-        }),
+        deps(
+          { mode: "real", google: { packageName: "com.b", cloudProjectNumber: "1" } },
+          {
+            appleHooks,
+            googleHooks,
+          },
+        ),
       ),
     ).toThrow(/appleHooks needs config\.apple/);
   });

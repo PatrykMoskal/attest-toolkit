@@ -5,9 +5,7 @@ import path from "node:path";
 const require = createRequire(import.meta.url);
 let podspecPath;
 try {
-  podspecPath = require.resolve(
-    "react-native/sdks/hermes-engine/hermes-engine.podspec",
-  );
+  podspecPath = require.resolve("react-native/sdks/hermes-engine/hermes-engine.podspec");
 } catch {
   process.exit(0);
 }

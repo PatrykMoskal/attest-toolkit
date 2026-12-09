@@ -83,15 +83,23 @@ describe("rate limiting in the router", () => {
 
   it("a spoofed X-Forwarded-For does not reset the limit with trustProxy false", async () => {
     const app = build(limits({ c: 1 }));
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status,
+    ).toBe(200);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status,
+    ).toBe(429);
   });
 
   it("ignores the app's own `trust proxy` setting: config.trustProxy false still limits a spoofed X-Forwarded-For", async () => {
     const app = build(limits({ c: 1 }));
     app.set("trust proxy", true); // req.ip would now follow X-Forwarded-For
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status,
+    ).toBe(200);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status,
+    ).toBe(429);
   });
 
   it("POST /attest: a spoofed X-Forwarded-For does not reset the IP limit (trust proxy true on the app, trustProxy false)", async () => {
@@ -207,7 +215,9 @@ describe("rate limiting in the router", () => {
     const res = await request(app).post("/attest").send({ keyId, attestation: "x", nonce: "n" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
-    expect(hit.mock.calls.filter(([k]) => (k as string).startsWith("register:key:"))).toHaveLength(0);
+    expect(hit.mock.calls.filter(([k]) => (k as string).startsWith("register:key:"))).toHaveLength(
+      0,
+    );
   });
 
   it("a valid 44-char keyId is counted under a hashed key", async () => {

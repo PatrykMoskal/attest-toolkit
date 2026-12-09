@@ -11,13 +11,7 @@ import {
   type Verdict,
 } from "attest-core";
 import { verifyIosAttestation } from "attest-apple";
-import type {
-  NextFunction,
-  Request,
-  RequestHandler,
-  Response,
-  Router,
-} from "express";
+import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import { createHash } from "node:crypto";
 import express from "express";
 import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
@@ -25,17 +19,8 @@ import { clientIp, compileTrust, InMemoryRateLimiter } from "./rate-limit.js";
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
-import {
-  applyPolicy,
-  failVerdict,
-  unverifiedRouting,
-  verifyAttestedRequest,
-} from "./verify.js";
-import {
-  DEFAULT_BODY_TIMEOUT_MS,
-  platformHeader,
-  rawBodyCapture,
-} from "./body.js";
+import { applyPolicy, failVerdict, unverifiedRouting, verifyAttestedRequest } from "./verify.js";
+import { DEFAULT_BODY_TIMEOUT_MS, platformHeader, rawBodyCapture } from "./body.js";
 
 export { rawBodyCapture } from "./body.js";
 
@@ -47,11 +32,10 @@ function reportUnconfigured(deps: AttestMiddlewareDeps, platform: string): void 
   const slot = platform === "ios" || platform === "android" ? platform : "other";
   if (reportedUnconfigured.has(slot)) return;
   reportedUnconfigured.add(slot);
-  safeInvoke(
-    deps.onError,
-    new Error(`verifier_not_configured: ${platform.slice(0, 64)}`),
-    { stage: "verify", cause: "verifier_not_configured" },
-  );
+  safeInvoke(deps.onError, new Error(`verifier_not_configured: ${platform.slice(0, 64)}`), {
+    stage: "verify",
+    cause: "verifier_not_configured",
+  });
 }
 
 /** K7: after allow, a JSON body the app has not parsed is parsed from the captured bytes. */
@@ -72,9 +56,7 @@ function populateJsonBody(req: Request): boolean {
   return true;
 }
 
-function nonceConsumeReason(
-  consume: Exclude<ConsumeNonceResult, "ok">,
-): ReasonCode {
+function nonceConsumeReason(consume: Exclude<ConsumeNonceResult, "ok">): ReasonCode {
   return consume === "unknown"
     ? "NONCE_UNKNOWN"
     : consume === "reused"
@@ -111,9 +93,7 @@ function eventPlatform(verdict: Verdict): Verdict["platform"] | "unverified" {
 
 export type CreateAttestRouterOptions = AttestMiddlewareDeps;
 
-export function createAttestRouter(
-  options: CreateAttestRouterOptions,
-): Router {
+export function createAttestRouter(options: CreateAttestRouterOptions): Router {
   const setup = resolveAttestSetup(options);
   const router = express.Router();
   const rateLimit = options.rateLimit ?? new InMemoryRateLimiter();
@@ -166,7 +146,12 @@ export function createAttestRouter(
     express.json({ limit: "64kb" }),
     wrapAsync("register", async (req, res) => {
       const startedAt = performance.now();
-      const deny = (status: 403 | 409, error: "attest_denied" | "key_exists", reasons: ReasonCode[], keyId?: string) => {
+      const deny = (
+        status: 403 | 409,
+        error: "attest_denied" | "key_exists",
+        reasons: ReasonCode[],
+        keyId?: string,
+      ) => {
         emitVerdict(options, req, startedAt, { platform: "ios", action: "deny", reasons, keyId });
         sendAttestError(res, status, error, reasons);
       };
@@ -182,7 +167,13 @@ export function createAttestRouter(
         return;
       }
       const { keyId, attestation, nonce } = parsed.data;
-      if (!(await rateLimit.hit(`register:key:${createHash("sha256").update(keyId).digest("hex")}`, limits.registerPerKeyIdPerHour, 3600))) {
+      if (
+        !(await rateLimit.hit(
+          `register:key:${createHash("sha256").update(keyId).digest("hex")}`,
+          limits.registerPerKeyIdPerHour,
+          3600,
+        ))
+      ) {
         sendAttestError(res, 429, "rate_limited");
         return;
       }
@@ -191,11 +182,11 @@ export function createAttestRouter(
         deny(403, "attest_denied", [nonceConsumeReason(consume)], keyId);
         return;
       }
-      const result = await verifyIosAttestation(
-        apple.hooks,
-        apple.config,
-        { attestationB64: attestation, challenge: nonce, keyId },
-      );
+      const result = await verifyIosAttestation(apple.hooks, apple.config, {
+        attestationB64: attestation,
+        challenge: nonce,
+        keyId,
+      });
       if (!result.ok) {
         if ("error" in result) {
           safeInvoke(onError, result.error, { stage: "register", cause: "proof_rejected" });
@@ -206,8 +197,7 @@ export function createAttestRouter(
       const created = await options.store.saveKey(keyId, {
         publicKey: result.publicKey,
         counter: 0,
-        environment:
-          result.environment === "development" ? "development" : "production",
+        environment: result.environment === "development" ? "development" : "production",
         ...(result.validationCategory !== undefined
           ? { validationCategory: result.validationCategory }
           : {}),
@@ -218,7 +208,12 @@ export function createAttestRouter(
         deny(409, "key_exists", [], keyId);
         return;
       }
-      emitVerdict(options, req, startedAt, { platform: "ios", action: "allow", reasons: [], keyId });
+      emitVerdict(options, req, startedAt, {
+        platform: "ios",
+        action: "allow",
+        reasons: [],
+        keyId,
+      });
       res.status(204).send();
     }),
   );
@@ -262,10 +257,7 @@ function verifyHandler(
 
     // A proof without captured bytes cannot be bound (an upstream parser ate
     // the body). K6: without a proof there is nothing to bind.
-    if (
-      ar.attestRawBody === undefined &&
-      unverifiedRouting(setup, req.headers) === null
-    ) {
+    if (ar.attestRawBody === undefined && unverifiedRouting(setup, req.headers) === null) {
       const verdict = failVerdict(platformHeader(req) ?? "ios", "HASH_MISMATCH");
       const policyAction = applyPolicy(verdict, policy);
       ar.attest = { verdict, policyAction, rawBody: new Uint8Array() };
@@ -340,10 +332,7 @@ function verifyHandler(
     );
 }
 
-export function attest(
-  deps: CreateAttestRouterOptions,
-  options: AttestOptions,
-): RequestHandler[] {
+export function attest(deps: CreateAttestRouterOptions, options: AttestOptions): RequestHandler[] {
   const setup = resolveAttestSetup(deps);
   return [
     rawBodyCapture({

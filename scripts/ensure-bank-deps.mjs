@@ -17,10 +17,10 @@ if (missing.length === 0) {
 }
 
 console.log("Building attest packages (first run or after clean)...");
-const result = spawnSync(
-  "pnpm",
-  ["exec", "turbo", "run", "build", "--filter=bank-server^..."],
-  { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
-);
+const result = spawnSync("pnpm", ["exec", "turbo", "run", "build", "--filter=bank-server^..."], {
+  cwd: root,
+  stdio: "inherit",
+  shell: process.platform === "win32",
+});
 
 process.exit(result.status ?? 1);

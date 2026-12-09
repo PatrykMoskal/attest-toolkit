@@ -12,7 +12,12 @@ describe("verifyAttestedRequest", () => {
     const store = new MemoryAttestStore();
     const nonce = "nonce-1";
     await store.putNonce(nonce, 300, "assert");
-    await store.saveKey("kid", { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 });
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      createdAt: 0,
+    });
 
     vi.spyOn(store, "advanceCounter").mockResolvedValue(false);
 
@@ -20,16 +25,16 @@ describe("verifyAttestedRequest", () => {
       {
         store,
         ...resolveAttestSetup({
-        store,
-        config: {
-          mode: "real",
-          nonceTtlSec: 300,
-          apple: { appIds: ["TEAM.com.example"] },
-        },
-        appleHooks: {
-          verifyAttestation: vi.fn(),
-          verifyAssertion: vi.fn().mockResolvedValue({ signCount: 1 }),
-        },
+          store,
+          config: {
+            mode: "real",
+            nonceTtlSec: 300,
+            apple: { appIds: ["TEAM.com.example"] },
+          },
+          appleHooks: {
+            verifyAttestation: vi.fn(),
+            verifyAssertion: vi.fn().mockResolvedValue({ signCount: 1 }),
+          },
         }),
       },
       {
@@ -39,9 +44,7 @@ describe("verifyAttestedRequest", () => {
           [ATTEST_HEADERS.platform]: "ios",
           [ATTEST_HEADERS.nonce]: nonce,
           [ATTEST_HEADERS.keyId]: "kid",
-          [ATTEST_HEADERS.assertion]: Buffer.from("assertion").toString(
-            "base64",
-          ),
+          [ATTEST_HEADERS.assertion]: Buffer.from("assertion").toString("base64"),
         },
         bodyBytes: new TextEncoder().encode("{}"),
       },
@@ -54,22 +57,27 @@ describe("verifyAttestedRequest", () => {
   it("ignores X-Attest-Mock-Verdict in real mode", async () => {
     const store = new MemoryAttestStore();
     await store.putNonce("n-real", 300, "assert");
-    await store.saveKey("kid", { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 });
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      createdAt: 0,
+    });
 
     const { verdict } = await verifyAttestedRequest(
       {
         store,
         ...resolveAttestSetup({
-        store,
-        config: {
-          mode: "real",
-          nonceTtlSec: 300,
-          apple: { appIds: ["TEAM.com.example"] },
-        },
-        appleHooks: {
-          verifyAttestation: vi.fn(),
-          verifyAssertion: vi.fn().mockRejectedValue(new Error("bad")),
-        },
+          store,
+          config: {
+            mode: "real",
+            nonceTtlSec: 300,
+            apple: { appIds: ["TEAM.com.example"] },
+          },
+          appleHooks: {
+            verifyAttestation: vi.fn(),
+            verifyAssertion: vi.fn().mockRejectedValue(new Error("bad")),
+          },
         }),
       },
       {
@@ -102,7 +110,12 @@ describe("verifyAttestedRequest", () => {
     const store = new MemoryAttestStore();
     const nonce = "nonce-contract";
     await store.putNonce(nonce, 300, "assert");
-    await store.saveKey("kid", { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 });
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      createdAt: 0,
+    });
     const appleHooks = {
       verifyAttestation: vi.fn(),
       verifyAssertion: vi.fn().mockResolvedValue({ signCount: 1 }),
@@ -116,14 +129,9 @@ describe("verifyAttestedRequest", () => {
       },
       appleHooks,
     };
-    const policy = require({ app: "genuine" })
-      .onUnverified("deny")
-      .onFail("deny")
-      .build();
+    const policy = require({ app: "genuine" }).onUnverified("deny").onFail("deny").build();
     const router = express.Router();
-    router.post("/transfer", ...attest(deps, { policy }), (_req, res) =>
-      res.json({ ok: true }),
-    );
+    router.post("/transfer", ...attest(deps, { policy }), (_req, res) => res.json({ ok: true }));
     const app = express();
     app.use("/api", router);
 

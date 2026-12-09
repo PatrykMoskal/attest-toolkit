@@ -8,12 +8,8 @@ import {
   type ReasonCode,
   type Verdict,
 } from "attest-core";
-import {
-  verifyIosAssertion,
-} from "attest-apple";
-import {
-  verifyAndroidToken,
-} from "attest-google";
+import { verifyIosAssertion } from "attest-apple";
+import { verifyAndroidToken } from "attest-google";
 import type { AttestSetup } from "./setup.js";
 
 export interface VerifyRequestInput {
@@ -129,9 +125,7 @@ export async function verifyAttestedRequest(
     });
     if (!result.ok) {
       return {
-        verdict:
-          result.verdict ??
-          failVerdict("ios", result.reason, keyId),
+        verdict: result.verdict ?? failVerdict("ios", result.reason, keyId),
         ...("error" in result ? { proofError: result.error } : {}),
       };
     }
@@ -151,17 +145,13 @@ export async function verifyAttestedRequest(
     if (!token) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
-    const result = await verifyAndroidToken(
-      deps.google.hooks,
-      deps.google.config,
-      {
-        token,
-        method: input.method,
-        path: input.path,
-        nonce,
-        bodyBytes: input.bodyBytes,
-      },
-    );
+    const result = await verifyAndroidToken(deps.google.hooks, deps.google.config, {
+      token,
+      method: input.method,
+      path: input.path,
+      nonce,
+      bodyBytes: input.bodyBytes,
+    });
     return {
       verdict: result.verdict,
       ...(!result.ok && "error" in result ? { proofError: result.error } : {}),
@@ -176,11 +166,7 @@ export async function verifyAttestedRequest(
   };
 }
 
-export function failVerdict(
-  platform: string,
-  reason: ReasonCode,
-  keyId?: string,
-): Verdict {
+export function failVerdict(platform: string, reason: ReasonCode, keyId?: string): Verdict {
   return {
     trusted: false,
     platform: platform === "android" ? "android" : "ios",

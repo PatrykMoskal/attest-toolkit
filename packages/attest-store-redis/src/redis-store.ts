@@ -1,15 +1,6 @@
-import type {
-  AttestKeyRecord,
-  AttestStore,
-  ConsumeNonceResult,
-  NoncePurpose,
-} from "attest-core";
+import type { AttestKeyRecord, AttestStore, ConsumeNonceResult, NoncePurpose } from "attest-core";
 import type { Redis } from "ioredis";
-import {
-  ADVANCE_COUNTER_SCRIPT,
-  CONSUME_NONCE_SCRIPT,
-  SAVE_KEY_SCRIPT,
-} from "./lua.js";
+import { ADVANCE_COUNTER_SCRIPT, CONSUME_NONCE_SCRIPT, SAVE_KEY_SCRIPT } from "./lua.js";
 
 export interface RedisAttestStoreOptions {
   /** Key prefix, must end with ":". Default "attest:". */
@@ -88,19 +79,20 @@ export class RedisAttestStore implements AttestStore {
   }
 
   async consumeNonce(nonce: string, purpose: NoncePurpose): Promise<ConsumeNonceResult> {
-    return (await this.scripts.attestConsume(
-      this.nonceKey(nonce),
-      purpose,
-    )) as ConsumeNonceResult;
+    return (await this.scripts.attestConsume(this.nonceKey(nonce), purpose)) as ConsumeNonceResult;
   }
 
   async saveKey(keyId: string, record: AttestKeyRecord): Promise<boolean> {
     const fields: string[] = [
       String(this.keyTtlSec),
-      "publicKey", record.publicKey,
-      "counter", String(record.counter),
-      "environment", record.environment,
-      "createdAt", String(record.createdAt),
+      "publicKey",
+      record.publicKey,
+      "counter",
+      String(record.counter),
+      "environment",
+      record.environment,
+      "createdAt",
+      String(record.createdAt),
     ];
     if (record.validationCategory !== undefined) {
       fields.push("validationCategory", String(record.validationCategory));

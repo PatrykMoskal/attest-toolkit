@@ -137,15 +137,16 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => {
-            // Reject first so the race settles on the timeout, not on the client's AbortError.
-            reject(new AttestDependencyError(`attest-google: Play Integrity decode timed out after ${timeoutMs} ms`));
-            // Abort so a late OAuth token cannot start the decode request after we gave up.
-            controller.abort();
-          },
-          timeoutMs,
-        );
+        timer = setTimeout(() => {
+          // Reject first so the race settles on the timeout, not on the client's AbortError.
+          reject(
+            new AttestDependencyError(
+              `attest-google: Play Integrity decode timed out after ${timeoutMs} ms`,
+            ),
+          );
+          // Abort so a late OAuth token cannot start the decode request after we gave up.
+          controller.abort();
+        }, timeoutMs);
       });
       let res: Awaited<ReturnType<PlayIntegrityClientLike["v1"]["decodeIntegrityToken"]>>;
       try {

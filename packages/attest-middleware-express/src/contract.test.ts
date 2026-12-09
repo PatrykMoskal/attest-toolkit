@@ -179,7 +179,10 @@ const rows: Row[] = [
   {
     name: "POST /attest invalid JSON",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .set("Content-Type", "application/json")
         .send("{"),
@@ -191,7 +194,10 @@ const rows: Row[] = [
   {
     name: "POST /attest schema failure",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .send({ keyId: 1 }),
     }),
@@ -202,7 +208,10 @@ const rows: Row[] = [
   {
     name: "POST /attest JSON over 64 kb",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .set("Content-Type", "application/json")
         .send(JSON.stringify({ ...attestBody, nonce: "y".repeat(70_000) })),
@@ -214,7 +223,10 @@ const rows: Row[] = [
   {
     name: "POST /attest unknown nonce",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .send(attestBody),
     }),
@@ -297,7 +309,10 @@ const rows: Row[] = [
     name: "protected body over limit",
     run: async () => {
       const b = build({ bodyLimitBytes: 10 });
-      return { b, res: await protectedMock(b, goodVerdict, JSON.stringify({ a: "x".repeat(100) })) };
+      return {
+        b,
+        res: await protectedMock(b, goodVerdict, JSON.stringify({ a: "x".repeat(100) })),
+      };
     },
     status: 413,
     error: "payload_too_large",

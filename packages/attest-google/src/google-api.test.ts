@@ -1,10 +1,7 @@
 import { AttestDependencyError } from "attest-core";
 import { auth, playintegrity } from "@googleapis/playintegrity";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  createGoogleApiDecodeHooks,
-  type PlayIntegrityClientLike,
-} from "./google-api.js";
+import { createGoogleApiDecodeHooks, type PlayIntegrityClientLike } from "./google-api.js";
 import type { PlayIntegrityPayload } from "./verifier.js";
 
 const payload: PlayIntegrityPayload = { requestDetails: { nonce: "n" } };
@@ -80,7 +77,10 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   });
 
   it.each([
-    ["token endpoint url", { response: { status: 400 }, config: { url: "https://oauth2.googleapis.com/token" } }],
+    [
+      "token endpoint url",
+      { response: { status: 400 }, config: { url: "https://oauth2.googleapis.com/token" } },
+    ],
     [
       "invalid_grant body",
       {
@@ -88,8 +88,14 @@ describe("A8 createGoogleApiDecodeHooks", () => {
         config: { url: "https://oauth2.googleapis.com/token" },
       },
     ],
-    ["invalid_client body, no url", { response: { status: 400, data: { error: "invalid_client" } } }],
-    ["unauthorized_client body", { response: { status: 400, data: { error: "unauthorized_client" } } }],
+    [
+      "invalid_client body, no url",
+      { response: { status: 400, data: { error: "invalid_client" } } },
+    ],
+    [
+      "unauthorized_client body",
+      { response: { status: 400, data: { error: "unauthorized_client" } } },
+    ],
   ])("a 400 from OAuth credentials (%s) is a dependency error", async (_n, shape) => {
     const e = Object.assign(new Error("oauth"), shape, { status: 400, code: "400" });
     const hooks = createGoogleApiDecodeHooks({
@@ -111,14 +117,17 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     expect(err).not.toBeInstanceOf(AttestDependencyError);
   });
 
-  it.each([401, 403, 404, 429, 500, 503])("HTTP %i throws AttestDependencyError", async (status) => {
-    const hooks = createGoogleApiDecodeHooks({
-      credentials: {},
-      packageName: "p",
-      client: clientWith(() => Promise.reject(httpError(status))),
-    });
-    await expect(hooks.decodeToken("t")).rejects.toBeInstanceOf(AttestDependencyError);
-  });
+  it.each([401, 403, 404, 429, 500, 503])(
+    "HTTP %i throws AttestDependencyError",
+    async (status) => {
+      const hooks = createGoogleApiDecodeHooks({
+        credentials: {},
+        packageName: "p",
+        client: clientWith(() => Promise.reject(httpError(status))),
+      });
+      await expect(hooks.decodeToken("t")).rejects.toBeInstanceOf(AttestDependencyError);
+    },
+  );
 
   it.each(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND"])(
     "network error %s throws AttestDependencyError",
@@ -252,15 +261,13 @@ describe("A8 createGoogleApiDecodeHooks", () => {
       credentials: creds,
       scopes: ["https://www.googleapis.com/auth/playintegrity"],
     });
-    expect(playintegrity).toHaveBeenCalledWith(
-      expect.objectContaining({ version: "v1" }),
-    );
+    expect(playintegrity).toHaveBeenCalledWith(expect.objectContaining({ version: "v1" }));
   });
 
   it("invalid credentials JSON fails fast at creation", () => {
-    expect(() =>
-      createGoogleApiDecodeHooks({ credentials: "{nope", packageName: "p" }),
-    ).toThrow(TypeError);
+    expect(() => createGoogleApiDecodeHooks({ credentials: "{nope", packageName: "p" })).toThrow(
+      TypeError,
+    );
   });
 
   it("the real client accepts the adapter's call and has every payload field we read (type-level)", () => {
@@ -273,7 +280,9 @@ describe("A8 createGoogleApiDecodeHooks", () => {
         { packageName: "p", requestBody: { integrityToken: "t" } },
         { timeout: 1, signal: new AbortController().signal },
       );
-    type RealPayload = NonNullable<Awaited<ReturnType<typeof call>>["data"]["tokenPayloadExternal"]>;
+    type RealPayload = NonNullable<
+      Awaited<ReturnType<typeof call>>["data"]["tokenPayloadExternal"]
+    >;
     type Missing = Exclude<keyof PlayIntegrityPayload, keyof RealPayload>;
     const noMissingFields: [Missing] extends [never] ? true : Missing = true;
     expect(noMissingFields).toBe(true);

@@ -39,9 +39,7 @@ function build(config: AttestServerConfig, appleHooks: AppleHooks) {
 }
 
 const hooks = (): AppleHooks => ({
-  verifyAttestation: vi
-    .fn()
-    .mockResolvedValue({ publicKey: "pk", environment: "development" }),
+  verifyAttestation: vi.fn().mockResolvedValue({ publicKey: "pk", environment: "development" }),
   verifyAssertion: vi.fn(),
 });
 
@@ -70,7 +68,9 @@ describe("S13 — nonce purpose (K9)", () => {
   it("an assertion nonce used on POST /attest gives NONCE_UNKNOWN", async () => {
     const { app } = build({ mode: "mock", apple }, hooks());
     const nonce = await challenge(app);
-    const res = await request(app).post("/attest").send({ ...attestBody, nonce });
+    const res = await request(app)
+      .post("/attest")
+      .send({ ...attestBody, nonce });
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: "attest_denied", reasons: ["NONCE_UNKNOWN"] });
   });

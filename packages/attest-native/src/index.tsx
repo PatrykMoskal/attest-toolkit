@@ -16,10 +16,7 @@ export interface SignRequestParams {
 }
 
 function bodyToBase64(body: Uint8Array | string): string {
-  const bytes =
-    typeof body === "string"
-      ? new TextEncoder().encode(body)
-      : body;
+  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
   let binary = "";
   for (const b of bytes) {
     binary += String.fromCharCode(b);
@@ -51,12 +48,7 @@ export const AttestClient = {
     nonce: string,
     body: Uint8Array | string,
   ): Promise<string> {
-    return AttestModule.computeHashHex(
-      method,
-      path,
-      nonce,
-      bodyToBase64(body),
-    );
+    return AttestModule.computeHashHex(method, path, nonce, bodyToBase64(body));
   },
 };
 

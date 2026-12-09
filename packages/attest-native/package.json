@@ -39,8 +39,18 @@
     "source": "src",
     "output": "lib",
     "targets": [
-      ["module", { "esm": true }],
-      ["typescript", { "tsc": "../../node_modules/typescript/bin/tsc" }]
+      [
+        "module",
+        {
+          "esm": true
+        }
+      ],
+      [
+        "typescript",
+        {
+          "tsc": "../../node_modules/typescript/bin/tsc"
+        }
+      ]
     ]
   }
 }

@@ -109,7 +109,9 @@ describe("S11 — body contract (K6, K7)", () => {
 
   it("a global parser without the helper + proof still denies with HASH_MISMATCH", async () => {
     const { app: a, handler } = app({ globalJson: "plain" });
-    const res = await proven(a, await nonce(a)).timeout(2000).send({ amount: 1 });
+    const res = await proven(a, await nonce(a))
+      .timeout(2000)
+      .send({ amount: 1 });
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: "attest_denied", reasons: ["HASH_MISMATCH"] });
     expect(handler).not.toHaveBeenCalled();
@@ -117,7 +119,9 @@ describe("S11 — body contract (K6, K7)", () => {
 
   it("Content-Encoding: gzip gives 415 unsupported_media_type", async () => {
     const { app: a, handler } = app();
-    const res = await proven(a, await nonce(a)).set("Content-Encoding", "gzip").send("{}");
+    const res = await proven(a, await nonce(a))
+      .set("Content-Encoding", "gzip")
+      .send("{}");
     expect(res.status).toBe(415);
     expect(res.body).toEqual({ error: "unsupported_media_type", reasons: [] });
     expect(handler).not.toHaveBeenCalled();
@@ -188,28 +192,30 @@ describe("S11 — body contract (K6, K7)", () => {
     const { app: a, handler } = app();
     const { server, port } = await listen(a);
     try {
-      const result = await new Promise<{ status?: number; body: string; error?: string }>((resolve) => {
-        const req = http.request({
-          host: "127.0.0.1",
-          port,
-          method: "POST",
-          path: "/transfer",
-          headers: {
-            "X-Attest-Platform": "ios",
-            "Content-Type": "application/octet-stream",
-            "Transfer-Encoding": "chunked",
-          },
-        });
-        req.on("response", (res) => {
-          let body = "";
-          res.on("data", (c) => (body += c));
-          res.on("end", () => resolve({ status: res.statusCode, body }));
-        });
-        req.on("error", (e: NodeJS.ErrnoException) => resolve({ body: "", error: e.code }));
-        const chunk = Buffer.alloc(16 * 1024, 120);
-        for (let i = 0; i < 13; i++) req.write(chunk);
-        req.end();
-      });
+      const result = await new Promise<{ status?: number; body: string; error?: string }>(
+        (resolve) => {
+          const req = http.request({
+            host: "127.0.0.1",
+            port,
+            method: "POST",
+            path: "/transfer",
+            headers: {
+              "X-Attest-Platform": "ios",
+              "Content-Type": "application/octet-stream",
+              "Transfer-Encoding": "chunked",
+            },
+          });
+          req.on("response", (res) => {
+            let body = "";
+            res.on("data", (c) => (body += c));
+            res.on("end", () => resolve({ status: res.statusCode, body }));
+          });
+          req.on("error", (e: NodeJS.ErrnoException) => resolve({ body: "", error: e.code }));
+          const chunk = Buffer.alloc(16 * 1024, 120);
+          for (let i = 0; i < 13; i++) req.write(chunk);
+          req.end();
+        },
+      );
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(413);
       expect(JSON.parse(result.body)).toEqual({ error: "payload_too_large", reasons: [] });
@@ -237,33 +243,44 @@ describe("S11 — body contract (K6, K7)", () => {
 
   it("an empty JSON body after allow gives req.body {}", async () => {
     const { app: a } = app();
-    const res = await proven(a, await nonce(a)).set("Content-Type", "application/json").send("");
+    const res = await proven(a, await nonce(a))
+      .set("Content-Type", "application/json")
+      .send("");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ body: {} });
   });
 
   it("a non-JSON body after allow leaves req.body untouched", async () => {
     const { app: a } = app();
-    const res = await proven(a, await nonce(a)).set("Content-Type", "text/plain").send("hi");
+    const res = await proven(a, await nonce(a))
+      .set("Content-Type", "text/plain")
+      .send("hi");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ body: null });
   });
 
   it("invalid JSON after allow gives 400 invalid_request and the handler does not run", async () => {
     const { app: a, handler } = app();
-    const res = await proven(a, await nonce(a)).set("Content-Type", "application/json").send("{nope");
+    const res = await proven(a, await nonce(a))
+      .set("Content-Type", "application/json")
+      .send("{nope");
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it.each(["null", "1", "\"s\""])("JSON primitive %s after allow gives 400 invalid_request", async (raw) => {
-    const { app: a, handler } = app();
-    const res = await proven(a, await nonce(a)).set("Content-Type", "application/json").send(raw);
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
-    expect(handler).not.toHaveBeenCalled();
-  });
+  it.each(["null", "1", '"s"'])(
+    "JSON primitive %s after allow gives 400 invalid_request",
+    async (raw) => {
+      const { app: a, handler } = app();
+      const res = await proven(a, await nonce(a))
+        .set("Content-Type", "application/json")
+        .send(raw);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
 
   it("a client abort mid-upload does not call onError", async () => {
     const onError = vi.fn();
@@ -380,8 +397,13 @@ describe("S11 — body contract (K6, K7)", () => {
     const a = express();
     a.use(createAttestRouter(mockDeps(store)));
     await store.putNonce("n1", 300, "attest");
-    stubAppleHooks.verifyAttestation.mockResolvedValue({ publicKey: "pk", environment: "production" });
-    const res = await request(a).post("/attest").send({ keyId: "kid", attestation: "dGVzdA==", nonce: "n1" });
+    stubAppleHooks.verifyAttestation.mockResolvedValue({
+      publicKey: "pk",
+      environment: "production",
+    });
+    const res = await request(a)
+      .post("/attest")
+      .send({ keyId: "kid", attestation: "dGVzdA==", nonce: "n1" });
     expect(res.status).toBe(204);
   });
 
@@ -391,8 +413,13 @@ describe("S11 — body contract (K6, K7)", () => {
     a.use(express.json());
     a.use(createAttestRouter(mockDeps(store)));
     await store.putNonce("n1", 300, "attest");
-    stubAppleHooks.verifyAttestation.mockResolvedValue({ publicKey: "pk", environment: "production" });
-    const res = await request(a).post("/attest").send({ keyId: "kid", attestation: "dGVzdA==", nonce: "n1" });
+    stubAppleHooks.verifyAttestation.mockResolvedValue({
+      publicKey: "pk",
+      environment: "production",
+    });
+    const res = await request(a)
+      .post("/attest")
+      .send({ keyId: "kid", attestation: "dGVzdA==", nonce: "n1" });
     expect(res.status).toBe(204);
   });
 });
@@ -421,7 +448,10 @@ describe("S11 — unknown or unconfigured platforms", () => {
       expect(res.status).toBe(200);
     }
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0]![1]).toEqual({ stage: "verify", cause: "verifier_not_configured" });
+    expect(onError.mock.calls[0]![1]).toEqual({
+      stage: "verify",
+      cause: "verifier_not_configured",
+    });
     expect(String(onError.mock.calls[0]![0])).toMatch(/verifier_not_configured: windows/);
   });
 
@@ -450,7 +480,10 @@ describe("S11 — unknown or unconfigured platforms", () => {
         expect(res.body).toEqual({ body: { amount: 1 } });
       }
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]![1]).toEqual({ stage: "verify", cause: "verifier_not_configured" });
+      expect(onError.mock.calls[0]![1]).toEqual({
+        stage: "verify",
+        cause: "verifier_not_configured",
+      });
     },
   );
 

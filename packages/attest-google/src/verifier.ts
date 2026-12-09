@@ -54,9 +54,7 @@ function parseTimestampMillis(value: unknown): number | undefined {
   return undefined;
 }
 
-function mapDevice(
-  verdicts?: string[],
-): Verdict["device"] {
+function mapDevice(verdicts?: string[]): Verdict["device"] {
   if (!verdicts?.length) {
     return "none";
   }
@@ -187,8 +185,7 @@ export async function verifyAndroidToken(
   };
 
   if (!trusted) {
-    const reason =
-      reasons.find((r) => REASON_CLASS[r] === "hard") ?? "APP_UNRECOGNIZED";
+    const reason = reasons.find((r) => REASON_CLASS[r] === "hard") ?? "APP_UNRECOGNIZED";
     return { ok: false, reason, verdict };
   }
 

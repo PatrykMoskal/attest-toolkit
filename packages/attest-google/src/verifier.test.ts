@@ -16,12 +16,25 @@ describe("A6 — Android mapping (K4, K5)", () => {
   const input = { token: "t", method: "POST", path: "/transfer", nonce: "n1", bodyBytes: body };
 
   async function payload(
-    o: { device?: string[]; app?: string; pkg?: string; hash?: string; appsDetected?: string[] } = {},
+    o: {
+      device?: string[];
+      app?: string;
+      pkg?: string;
+      hash?: string;
+      appsDetected?: string[];
+    } = {},
   ): Promise<PlayIntegrityPayload> {
     const good = encodeClientHashBase64(await computeClientHash("POST", "/transfer", "n1", body));
     return {
-      requestDetails: { timestampMillis: String(Date.now()), requestHash: o.hash ?? good, requestPackageName: o.pkg ?? cfg.packageName },
-      appIntegrity: { appRecognitionVerdict: o.app ?? "PLAY_RECOGNIZED", packageName: cfg.packageName },
+      requestDetails: {
+        timestampMillis: String(Date.now()),
+        requestHash: o.hash ?? good,
+        requestPackageName: o.pkg ?? cfg.packageName,
+      },
+      appIntegrity: {
+        appRecognitionVerdict: o.app ?? "PLAY_RECOGNIZED",
+        packageName: cfg.packageName,
+      },
       deviceIntegrity: { deviceRecognitionVerdict: o.device ?? ["MEETS_DEVICE_INTEGRITY"] },
       ...(o.appsDetected
         ? { environmentDetails: { appAccessRiskVerdict: { appsDetected: o.appsDetected } } }
@@ -31,17 +44,32 @@ describe("A6 — Android mapping (K4, K5)", () => {
   const hooks = (p: PlayIntegrityPayload) => ({ decodeToken: async () => p });
 
   it("a basic device is trusted and passes require({ device: ['basic','standard','strong'] })", async () => {
-    const r = await verifyAndroidToken(hooks(await payload({ device: ["MEETS_BASIC_INTEGRITY"] })), cfg, input);
+    const r = await verifyAndroidToken(
+      hooks(await payload({ device: ["MEETS_BASIC_INTEGRITY"] })),
+      cfg,
+      input,
+    );
     expect(r.verdict).toMatchObject({ trusted: true, device: "basic", reasons: [] });
     expect(
-      evaluatePolicy(r.verdict, resolvePolicy(require({ device: ["basic", "standard", "strong"] }))),
+      evaluatePolicy(
+        r.verdict,
+        resolvePolicy(require({ device: ["basic", "standard", "strong"] })),
+      ),
     ).toBe("allow");
   });
 
   it("UNRECOGNIZED_VERSION → app unrecognized, APP_UNRECOGNIZED, still trusted", async () => {
-    const r = await verifyAndroidToken(hooks(await payload({ app: "UNRECOGNIZED_VERSION" })), cfg, input);
+    const r = await verifyAndroidToken(
+      hooks(await payload({ app: "UNRECOGNIZED_VERSION" })),
+      cfg,
+      input,
+    );
     expect(r.ok).toBe(true);
-    expect(r.verdict).toMatchObject({ trusted: true, app: "unrecognized", reasons: ["APP_UNRECOGNIZED"] });
+    expect(r.verdict).toMatchObject({
+      trusted: true,
+      app: "unrecognized",
+      reasons: ["APP_UNRECOGNIZED"],
+    });
   });
 
   it("requestPackageName mismatch → trusted false, APP_UNRECOGNIZED", async () => {
@@ -54,7 +82,11 @@ describe("A6 — Android mapping (K4, K5)", () => {
 
   it("no device verdict → none + DEVICE_INTEGRITY_LOW, trusted", async () => {
     const r = await verifyAndroidToken(hooks(await payload({ device: [] })), cfg, input);
-    expect(r.verdict).toMatchObject({ trusted: true, device: "none", reasons: ["DEVICE_INTEGRITY_LOW"] });
+    expect(r.verdict).toMatchObject({
+      trusted: true,
+      device: "none",
+      reasons: ["DEVICE_INTEGRITY_LOW"],
+    });
   });
 
   it.each([
@@ -82,15 +114,8 @@ describe("A6 — Android mapping (K4, K5)", () => {
 describe("verifyAndroidToken", () => {
   it("reports HASH_MISMATCH when request hash differs", async () => {
     const body = new TextEncoder().encode("{}");
-    const hashHex = await computeClientHashHex(
-      "POST",
-      "/transfer",
-      "n1",
-      body,
-    );
-    const correctB64 = encodeClientHashBase64(
-      Uint8Array.from(Buffer.from(hashHex, "hex")),
-    );
+    const hashHex = await computeClientHashHex("POST", "/transfer", "n1", body);
+    const correctB64 = encodeClientHashBase64(Uint8Array.from(Buffer.from(hashHex, "hex")));
 
     const hooks = {
       decodeToken: async () => ({
@@ -156,14 +181,9 @@ describe("verifyAndroidToken", () => {
     const config = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
     const body = new TextEncoder().encode("{}");
 
-    async function run(overrides: {
-      appPackageName?: string;
-      requestPackageName?: string;
-    }) {
+    async function run(overrides: { appPackageName?: string; requestPackageName?: string }) {
       const hashHex = await computeClientHashHex("POST", "/transfer", "n1", body);
-      const requestHash = encodeClientHashBase64(
-        Uint8Array.from(Buffer.from(hashHex, "hex")),
-      );
+      const requestHash = encodeClientHashBase64(Uint8Array.from(Buffer.from(hashHex, "hex")));
       const hooks = {
         decodeToken: async () => ({
           requestDetails: {
@@ -196,9 +216,7 @@ describe("verifyAndroidToken", () => {
     }
 
     it("rejects a token without appIntegrity.packageName", async () => {
-      expectUnrecognized(
-        await run({ requestPackageName: "com.example.bank" }),
-      );
+      expectUnrecognized(await run({ requestPackageName: "com.example.bank" }));
     });
 
     it("rejects a token without requestDetails.requestPackageName", async () => {
@@ -224,7 +242,10 @@ describe("A7 — Android token freshness", () => {
 
   async function run(
     ts: unknown,
-    over: { hash?: string; config?: Partial<typeof cfg> & Pick<typeof cfg, "packageName" | "cloudProjectNumber"> } = {},
+    over: {
+      hash?: string;
+      config?: Partial<typeof cfg> & Pick<typeof cfg, "packageName" | "cloudProjectNumber">;
+    } = {},
   ) {
     const good = encodeClientHashBase64(await computeClientHash("POST", "/transfer", "n1", body));
     const payload = {

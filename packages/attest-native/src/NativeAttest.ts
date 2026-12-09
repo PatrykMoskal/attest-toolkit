@@ -20,12 +20,7 @@ export interface Spec extends TurboModule {
   isSupported(): Promise<boolean>;
   attest(): Promise<void>;
   signRequest(req: SignRequestInput): Promise<Object>;
-  computeHashHex(
-    method: string,
-    path: string,
-    nonce: string,
-    body: string,
-  ): Promise<string>;
+  computeHashHex(method: string, path: string, nonce: string, body: string): Promise<string>;
 }
 
 function loadAttestModule(): Spec {
@@ -37,9 +32,7 @@ function loadAttestModule(): Spec {
   if (legacy) {
     return legacy;
   }
-  throw new Error(
-    'attest-native: link the native module "Attest" (see examples/bank-host)',
-  );
+  throw new Error('attest-native: link the native module "Attest" (see examples/bank-host)');
 }
 
 const AttestModule = loadAttestModule();

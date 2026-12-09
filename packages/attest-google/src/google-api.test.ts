@@ -36,7 +36,7 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     await expect(hooks.decodeToken("tok")).resolves.toBe(payload);
     expect(decode).toHaveBeenCalledWith(
       { packageName: "com.example.bank", requestBody: { integrityToken: "tok" } },
-      { timeout: 5000 },
+      { timeout: 5000, signal: expect.any(AbortSignal) },
     );
   });
 
@@ -49,7 +49,7 @@ describe("A8 createGoogleApiDecodeHooks", () => {
       client: clientWith(decode),
     });
     await hooks.decodeToken("t");
-    expect(decode.mock.calls[0]![1]).toEqual({ timeout: 1234 });
+    expect(decode.mock.calls[0]![1]).toEqual({ timeout: 1234, signal: expect.any(AbortSignal) });
   });
 
   it.each(["response", "status", "code"] as const)(
@@ -155,6 +155,60 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     await vi.advanceTimersByTimeAsync(60);
     expect(await result).toBeInstanceOf(AttestDependencyError);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("aborts the decode request when the deadline expires", async () => {
+    vi.useFakeTimers();
+    let seenSignal: AbortSignal | undefined;
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      timeoutMs: 50,
+      client: clientWith((_p, o) => {
+        seenSignal = o.signal;
+        return new Promise(() => {});
+      }),
+    });
+    const result = hooks.decodeToken("t").catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await result).toBeInstanceOf(AttestDependencyError);
+    expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it("a decode that completes in time is not aborted", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      client: clientWith((_p, o) => {
+        seenSignal = o.signal;
+        return Promise.resolve({ data: { tokenPayloadExternal: payload } });
+      }),
+    });
+    await expect(hooks.decodeToken("t")).resolves.toBe(payload);
+    expect(seenSignal?.aborted).toBe(false);
+  });
+
+  it("a client that rejects with AbortError after the deadline still gives the timeout AttestDependencyError", async () => {
+    vi.useFakeTimers();
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {},
+      packageName: "p",
+      timeoutMs: 50,
+      client: clientWith(
+        (_p, o) =>
+          new Promise((_, reject) => {
+            o.signal.addEventListener("abort", () =>
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            );
+          }),
+      ),
+    });
+    const result = hooks.decodeToken("t").catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(50);
+    const err = await result;
+    expect(err).toBeInstanceOf(AttestDependencyError);
+    expect((err as Error).message).toMatch(/timed out after 50 ms/);
   });
 
   it("clears the timer after a fast success", async () => {

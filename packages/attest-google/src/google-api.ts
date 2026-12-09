@@ -9,7 +9,7 @@ export interface PlayIntegrityClientLike {
   v1: {
     decodeIntegrityToken(
       p: { packageName: string; requestBody: { integrityToken: string } },
-      o: { timeout: number },
+      o: { timeout: number; signal: AbortSignal },
     ): Promise<{ data: { tokenPayloadExternal?: PlayIntegrityPayload } }>;
   };
 }
@@ -99,6 +99,7 @@ async function loadClient(
 /**
  * A8: decodes Play Integrity tokens through Google's decodeIntegrityToken API.
  * HTTP 400 from the Play Integrity endpoint (Google rejects the token) throws a plain Error (SIGNATURE_INVALID).
+ * The request is aborted at the deadline (timeoutMs).
  * Everything else - timeout, network, 401/403/404 (our credentials or package
  * are misconfigured), 429, 5xx, a missing peer - throws AttestDependencyError (503).
  */
@@ -133,10 +134,16 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
   return {
     async decodeToken(token) {
       const client = await getClient();
+      const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new AttestDependencyError(`attest-google: Play Integrity decode timed out after ${timeoutMs} ms`)),
+          () => {
+            // Reject first so the race settles on the timeout, not on the client's AbortError.
+            reject(new AttestDependencyError(`attest-google: Play Integrity decode timed out after ${timeoutMs} ms`));
+            // Abort so a late OAuth token cannot start the decode request after we gave up.
+            controller.abort();
+          },
           timeoutMs,
         );
       });
@@ -145,7 +152,7 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
         res = await Promise.race([
           client.v1.decodeIntegrityToken(
             { packageName: opts.packageName, requestBody: { integrityToken: token } },
-            { timeout: timeoutMs },
+            { timeout: timeoutMs, signal: controller.signal },
           ),
           timedOut,
         ]);

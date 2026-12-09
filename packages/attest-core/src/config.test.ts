@@ -55,6 +55,23 @@ describe("validateProdGuardrails", () => {
     });
   });
 
+  it("production guardrail refuses category 3", () => {
+    const cfg = resolveServerConfig({
+      mode: "real",
+      apple: { appIds: ["T.com.b"], allowedValidationCategories: [3, 4] },
+    });
+    const r = validateProdGuardrails({ NODE_ENV: "production" }, cfg);
+    expect(r).toEqual({ ok: false, reason: expect.stringMatching(/includes 3/) });
+  });
+
+  it("development allows category 3", () => {
+    const cfg = resolveServerConfig({
+      mode: "real",
+      apple: { appIds: ["T.com.b"], allowedValidationCategories: [3, 4] },
+    });
+    expect(validateProdGuardrails({ NODE_ENV: "development" }, cfg)).toEqual({ ok: true });
+  });
+
   it("blocks debug in production and names NODE_ENV", () => {
     const r = validateProdGuardrails({ NODE_ENV: "Production" }, { ...real, debug: true });
     expect(r).toEqual({ ok: false, reason: expect.stringMatching(/debug.*Production/) });

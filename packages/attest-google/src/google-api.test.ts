@@ -24,6 +24,17 @@ function httpError(status: number, shape: "response" | "status" | "code" = "resp
 afterEach(() => vi.useRealTimers());
 
 describe("A8 createGoogleApiDecodeHooks", () => {
+  it.each([0, -1, NaN, Infinity, 1.5])("timeoutMs %s throws TypeError at creation", (timeoutMs) => {
+    expect(() =>
+      createGoogleApiDecodeHooks({
+        credentials: {},
+        packageName: "com.example.bank",
+        client: clientWith(() => Promise.resolve({ data: {} })),
+        timeoutMs,
+      }),
+    ).toThrow(new TypeError("attest-google: timeoutMs must be a positive finite integer"));
+  });
+
   it("returns tokenPayloadExternal from the client", async () => {
     const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
     const hooks = createGoogleApiDecodeHooks({

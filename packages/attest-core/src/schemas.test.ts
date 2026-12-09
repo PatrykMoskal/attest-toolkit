@@ -103,6 +103,27 @@ describe("attestServerConfigSchema (K12)", () => {
     );
   });
 
+  it.each([[[]], [[-1]], [[4294967296]], [[2.5]]])(
+    "allowedValidationCategories %j is rejected",
+    (allowedValidationCategories) => {
+      expect(() =>
+        resolveServerConfig({
+          mode: "real",
+          apple: { appIds: ["T.com.b"], allowedValidationCategories },
+        } as never),
+      ).toThrow(/attest: invalid config/);
+    },
+  );
+
+  it("allowedValidationCategories [2, 4] is accepted", () => {
+    expect(
+      resolveServerConfig({
+        mode: "real",
+        apple: { appIds: ["T.com.b"], allowedValidationCategories: [2, 4] },
+      }).apple?.allowedValidationCategories,
+    ).toEqual([2, 4]);
+  });
+
   it("defaults apple flags and allowedValidationCategories to [4]", () => {
     expect(resolveServerConfig({ mode: "real", apple: { appIds: ["T.com.b"] } }).apple).toEqual({
       appIds: ["T.com.b"],

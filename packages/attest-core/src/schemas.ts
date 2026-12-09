@@ -60,7 +60,10 @@ const appleConfigSchema = z
     appIds: z.array(z.string().regex(/^[^.]+\..+$/, "expected TEAMID.bundle.id")).default([]),
     allowDevelopmentEnvironment: z.boolean().default(false),
     /** Apple validation categories accepted (A5). 4 = App Store; 2 = TestFlight. */
-    allowedValidationCategories: z.array(z.number().int()).default([4]),
+    allowedValidationCategories: z
+      .array(z.number().int().min(0).max(4294967295))
+      .min(1)
+      .default([4]),
   })
   .strict()
   .superRefine((apple, ctx) => {

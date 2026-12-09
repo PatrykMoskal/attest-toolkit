@@ -123,6 +123,9 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
     throw new TypeError("attest-google: credentials must be a JSON object");
   }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    throw new TypeError("attest-google: timeoutMs must be a positive finite integer");
+  }
 
   let clientPromise: Promise<PlayIntegrityClientLike> | undefined;
   const getClient = (): Promise<PlayIntegrityClientLike> => {

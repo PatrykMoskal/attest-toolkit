@@ -315,7 +315,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 | `apple.teamId` + `apple.bundleId` | strings, set together; `teamId` has no dot | — |
 | `apple.appIds` | `TEAMID.bundle.id` strings; merged with `teamId.bundleId`, de-duplicated, at least one | `[]` |
 | `apple.allowDevelopmentEnvironment` | boolean | `false` |
-| `apple.allowedValidationCategories` | integer[] | `[4]` |
+| `apple.allowedValidationCategories` | integer[] (non-empty, 0 – 2³²−1) | `[4]` |
 | `google.packageName` | string | — |
 | `google.cloudProjectNumber` | digit string | — |
 | `google.maxTokenAgeSec` | integer, 1–600 | `60` |
@@ -333,7 +333,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
   - Assertions: a stored `development` key when `allowDevelopmentEnvironment` is `false`, or a stored `validationCategory` that is no longer in `allowedValidationCategories`, gives `ENVIRONMENT_MISMATCH` (hard, §7.5).
   - Production default `[4]` (App Store only; the owner accepted this default, O4). UAT uses `[2, 4]` so TestFlight builds register.
   - Real-mode development with a dev-signed build (category 3) needs `allowedValidationCategories` to include `3` (for example `[3, 4]`) as well as `allowDevelopmentEnvironment: true`; otherwise registration gives 403 `ENVIRONMENT_MISMATCH`. Never include `3` in production.
-- Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
+- Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, when `apple.allowedValidationCategories` includes 3 (development-signed), or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
 - Mock mode (K13) needs `mode: "mock"` and `ATTEST_ALLOW_MOCK=1`. `NODE_ENV` must be `development`, `test` or `sit` (allow-list, case-insensitive). The guardrail runs in `createAttestRouter`, `attest()` and `attestMiddleware()`. Client: the mock branch exists only in debug builds (`#if DEBUG`, `FLAG_DEBUGGABLE`, `__DEV__`).
 
 ### 7.9 Body contract — K6, K7

@@ -50,9 +50,11 @@ export function validateProdGuardrails(
       ? "mode=mock"
       : config.apple?.allowDevelopmentEnvironment
         ? "apple.allowDevelopmentEnvironment=true"
-        : config.debug
-          ? "debug=true"
-          : undefined;
+        : config.apple?.allowedValidationCategories.includes(3)
+          ? "apple.allowedValidationCategories includes 3 (development-signed)"
+          : config.debug
+            ? "debug=true"
+            : undefined;
   if (offending) {
     return {
       ok: false,

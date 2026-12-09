@@ -17,7 +17,7 @@ jobs:
   node:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
       - uses: actions/setup-node@v4
         with:
@@ -59,7 +59,7 @@ jobs:
     env:
       REDIS_URL: redis://localhost:6379
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -74,7 +74,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -94,7 +94,7 @@ jobs:
   ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -104,23 +104,11 @@ jobs:
         run: swift test --package-path packages/attest-native/ios/AttestKit
       - name: Pick an iPhone simulator
         id: sim
-        run: |
-          udid=$(xcrun simctl list devices available -j | node -e '
-            let s = "";
-            process.stdin.on("data", (c) => (s += c)).on("end", () => {
-              const d = JSON.parse(s).devices;
-              const rts = Object.keys(d).filter((k) => k.includes("iOS")).sort();
-              for (const rt of rts.reverse()) {
-                const dev = d[rt].find((x) => x.name.startsWith("iPhone"));
-                if (dev) { console.log(dev.udid); return; }
-              }
-              process.exit(1);
-            });')
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+        run: echo "destination=$(node scripts/ci-pick-simulator.mjs)" >> "$GITHUB_OUTPUT"
       # The real-Keychain test XCTSkips on errSecMissingEntitlement; that is expected.
       - name: xcodebuild test AttestKit
         working-directory: packages/attest-native/ios/AttestKit
-        run: xcodebuild test -scheme AttestKit -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}"
+        run: xcodebuild test -scheme AttestKit -destination "${{ steps.sim.outputs.destination }}"
       - run: pnpm install --frozen-lockfile
       - run: pnpm demo:setup
       - run: pnpm demo:pod-install
@@ -134,7 +122,7 @@ jobs:
   changeset:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: pnpm/action-setup@v4

@@ -125,11 +125,20 @@ export async function verifyAndroidToken(
     payload = await hooks.decodeToken(input.token);
   } catch (error) {
     // R8: a dependency failure is not a bad proof; the middleware answers 503.
-    if (error instanceof AttestDependencyError) throw error;
+    if (AttestDependencyError.is(error)) throw error;
     return {
       ok: false,
       reason: "SIGNATURE_INVALID",
       error,
+      verdict: failedVerdict(null),
+    };
+  }
+  // A custom hook may resolve null or a non-object: a bad proof, not a TypeError.
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return {
+      ok: false,
+      reason: "SIGNATURE_INVALID",
+      error: new TypeError("attest-google: decodeToken did not return an object"),
       verdict: failedVerdict(null),
     };
   }

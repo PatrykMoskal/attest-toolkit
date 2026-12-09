@@ -20,3 +20,4 @@ Breaking changes:
 - A5: registration stores validationCategory and enforces apple.allowedValidationCategories (default [4]); development keys are rejected at assertion time unless allowed.
 - A7: Android tokens older than google.maxTokenAgeSec (default 60) or >10 s in the future give TOKEN_EXPIRED.
 - A8: createGoogleApiDecodeHooks (optional peer @googleapis/playintegrity >=18 <29, install it yourself; 5 s timeout; the decode request is aborted at the deadline). New AttestDependencyError: verifier hooks throw it for network/quota failures, which give 503 instead of SIGNATURE_INVALID.
+- R8: AttestDependencyError.is() recognises the error across duplicate attest-core copies; a decodeToken hook resolving to a non-object gives SIGNATURE_INVALID.

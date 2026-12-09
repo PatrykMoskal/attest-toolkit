@@ -78,7 +78,7 @@ async function loadClient(
   credentials: object,
 ): Promise<PlayIntegrityClientLike> {
   let mod: {
-    auth: { GoogleAuth: new (o: object) => unknown };
+    auth: { JWT: new (o: object) => unknown };
     playintegrity: (o: { version: "v1"; auth: unknown }) => PlayIntegrityClientLike;
   };
   try {
@@ -90,7 +90,19 @@ async function loadClient(
     );
   }
   try {
-    const auth = new mod.auth.GoogleAuth({ credentials, scopes: [SCOPE] });
+    // JWT, not GoogleAuth({ credentials }) or fromJSON(): google-auth-library warns that both
+    // are deprecated for externally sourced credentials. This path takes service-account keys only.
+    const sa = credentials as {
+      client_email?: unknown;
+      private_key?: unknown;
+      private_key_id?: unknown;
+    };
+    const auth = new mod.auth.JWT({
+      email: sa.client_email,
+      key: sa.private_key,
+      keyId: sa.private_key_id,
+      scopes: [SCOPE],
+    });
     return mod.playintegrity({ version: "v1", auth });
   } catch (cause) {
     throw new AttestDependencyError(`attest-google: could not create the ${PACKAGE} client`, {
@@ -123,7 +135,7 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
     throw new TypeError("attest-google: credentials must be a JSON object");
   }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647) {
     throw new TypeError("attest-google: timeoutMs must be a positive finite integer");
   }
 
@@ -164,7 +176,7 @@ export function createGoogleApiDecodeHooks(opts: GoogleApiDecodeOptions): Google
           timedOut,
         ]);
       } catch (err) {
-        if (err instanceof AttestDependencyError) throw err;
+        if (AttestDependencyError.is(err)) throw err;
         const status = httpStatus(err);
         if (status === 400 && isTokenRejection(err)) {
           throw new Error("attest-google: Play Integrity rejected the token (HTTP 400)", {

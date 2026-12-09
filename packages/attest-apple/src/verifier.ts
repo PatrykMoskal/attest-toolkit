@@ -136,7 +136,7 @@ export async function verifyIosAttestation(
     };
   } catch (error) {
     // R8: a dependency failure is not a bad proof; the middleware answers 503.
-    if (error instanceof AttestDependencyError) throw error;
+    if (AttestDependencyError.is(error)) throw error;
     // A policy rejection, not a bad proof: no `error`, so no proof_rejected report.
     if (error instanceof Error && ENVIRONMENT_ERRORS.has(error.message)) {
       return { ok: false, reason: "ENVIRONMENT_MISMATCH" };
@@ -180,7 +180,7 @@ export async function verifyIosAssertion(
     );
     signCount = result.signCount;
   } catch (error) {
-    if (error instanceof AttestDependencyError) throw error;
+    if (AttestDependencyError.is(error)) throw error;
     return { ok: false, reason: "SIGNATURE_INVALID", error };
   }
 

@@ -11,4 +11,26 @@ describe("AttestDependencyError (R8)", () => {
     expect(e.message).toBe("google unavailable");
     expect(e.cause).toBe(cause);
   });
+
+  it("is() recognises an error from another attest-core copy", () => {
+    const foreign = new Error("down");
+    Object.defineProperty(foreign, Symbol.for("attest-toolkit.AttestDependencyError"), {
+      value: true,
+    });
+    expect(foreign instanceof AttestDependencyError).toBe(false);
+    expect(AttestDependencyError.is(foreign)).toBe(true);
+    expect(AttestDependencyError.is(new AttestDependencyError("x"))).toBe(true);
+  });
+
+  it("is() is false for a plain Error, null and primitives, and does not throw", () => {
+    for (const v of [new Error("x"), null, undefined, 42, "x", {}]) {
+      expect(AttestDependencyError.is(v)).toBe(false);
+    }
+  });
+
+  it("the brand is not enumerable", () => {
+    const e = new AttestDependencyError("x");
+    const sym = Symbol.for("attest-toolkit.AttestDependencyError");
+    expect(Object.getOwnPropertyDescriptor(e, sym)?.enumerable).toBe(false);
+  });
 });

@@ -356,4 +356,23 @@ describe("A8 — verifyAndroidToken dependency errors (R8)", () => {
     );
     expect(r).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
   });
+
+  it("a branded foreign dependency error from decodeToken is rethrown, not SIGNATURE_INVALID", async () => {
+    const foreign = new Error("down");
+    Object.defineProperty(foreign, Symbol.for("attest-toolkit.AttestDependencyError"), {
+      value: true,
+    });
+    await expect(
+      verifyAndroidToken({ decodeToken: () => Promise.reject(foreign) }, cfg, input),
+    ).rejects.toBe(foreign);
+  });
+
+  it.each([null, 42, "x", []])("decodeToken resolving %j gives SIGNATURE_INVALID", async (v) => {
+    const r = await verifyAndroidToken(
+      { decodeToken: () => Promise.resolve(v as unknown as PlayIntegrityPayload) },
+      cfg,
+      input,
+    );
+    expect(r).toMatchObject({ ok: false, reason: "SIGNATURE_INVALID" });
+  });
 });

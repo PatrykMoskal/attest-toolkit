@@ -24,15 +24,29 @@ function httpError(status: number, shape: "response" | "status" | "code" = "resp
 afterEach(() => vi.useRealTimers());
 
 describe("A8 createGoogleApiDecodeHooks", () => {
-  it.each([0, -1, NaN, Infinity, 1.5])("timeoutMs %s throws TypeError at creation", (timeoutMs) => {
+  it.each([0, -1, NaN, Infinity, 1.5, 2147483648])(
+    "timeoutMs %s throws TypeError at creation",
+    (timeoutMs) => {
+      expect(() =>
+        createGoogleApiDecodeHooks({
+          credentials: {},
+          packageName: "com.example.bank",
+          client: clientWith(() => Promise.resolve({ data: {} })),
+          timeoutMs,
+        }),
+      ).toThrow(new TypeError("attest-google: timeoutMs must be a positive finite integer"));
+    },
+  );
+
+  it("timeoutMs 2147483647 is accepted", () => {
     expect(() =>
       createGoogleApiDecodeHooks({
         credentials: {},
         packageName: "com.example.bank",
         client: clientWith(() => Promise.resolve({ data: {} })),
-        timeoutMs,
+        timeoutMs: 2147483647,
       }),
-    ).toThrow(new TypeError("attest-google: timeoutMs must be a positive finite integer"));
+    ).not.toThrow();
   });
 
   it("returns tokenPayloadExternal from the client", async () => {
@@ -256,10 +270,10 @@ describe("A8 createGoogleApiDecodeHooks", () => {
 
   it("builds the client from the imported package with the Play Integrity scope", async () => {
     const decode = vi.fn().mockResolvedValue({ data: { tokenPayloadExternal: payload } });
-    const GoogleAuth = vi.fn();
+    const JWT = vi.fn();
     const playintegrity = vi.fn().mockReturnValue(clientWith(decode));
-    const importer = vi.fn().mockResolvedValue({ auth: { GoogleAuth }, playintegrity });
-    const creds = { client_email: "a@b" };
+    const importer = vi.fn().mockResolvedValue({ auth: { JWT }, playintegrity });
+    const creds = { client_email: "a@b", private_key: "k", private_key_id: "i" };
     const hooks = createGoogleApiDecodeHooks({
       credentials: JSON.stringify(creds),
       packageName: "p",
@@ -268,11 +282,34 @@ describe("A8 createGoogleApiDecodeHooks", () => {
     await hooks.decodeToken("t");
     await hooks.decodeToken("t2");
     expect(importer).toHaveBeenCalledTimes(1);
-    expect(GoogleAuth).toHaveBeenCalledWith({
-      credentials: creds,
+    expect(JWT).toHaveBeenCalledWith({
+      email: "a@b",
+      key: "k",
+      keyId: "i",
       scopes: ["https://www.googleapis.com/auth/playintegrity"],
     });
     expect(playintegrity).toHaveBeenCalledWith(expect.objectContaining({ version: "v1" }));
+  });
+
+  it("real-mode client construction emits no deprecation warning", async () => {
+    const emit = vi.spyOn(process, "emitWarning");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const hooks = createGoogleApiDecodeHooks({
+      credentials: {
+        type: "service_account",
+        client_email: "a@b.iam.gserviceaccount.com",
+        private_key: "x",
+      },
+      packageName: "p",
+      importer: () => import("@googleapis/playintegrity"),
+    });
+    // The client is built before any request; the dummy key fails at signing, before any network.
+    await hooks.decodeToken("t").catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(emit).not.toHaveBeenCalled();
+    expect(warn.mock.calls).toEqual([]);
+    emit.mockRestore();
+    warn.mockRestore();
   });
 
   it("invalid credentials JSON fails fast at creation", () => {

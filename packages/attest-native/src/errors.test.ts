@@ -10,7 +10,7 @@ describe("toAttestError", () => {
     "E_KEY_INVALID",
     "E_KEYCHAIN",
     "E_NONCE_HTTP_503",
-    "E_INTEGRITY_NO_APP_RECOGNIZED",
+    "E_INTEGRITY_-19",
   ])("keeps the native code %s", (code) => {
     const err = toAttestError({ code, message: "boom" });
     expect(err).toBeInstanceOf(AttestError);

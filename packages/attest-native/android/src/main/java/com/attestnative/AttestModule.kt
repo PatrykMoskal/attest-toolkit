@@ -18,7 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 
 @ReactModule(name = AttestModule.NAME)
 class AttestModule(reactContext: ReactApplicationContext) :
@@ -153,45 +153,39 @@ class AttestModule(reactContext: ReactApplicationContext) :
 
   /** Prepares the Standard API token provider and adapts it to [TokenProvider]. */
   private fun prepareProvider(cloudProjectNumber: Long): TokenProvider {
-    try {
+    val provider = awaitPlay(::playCode) {
       val manager = IntegrityManagerFactory.createStandard(reactApplicationContext)
-      val provider = Tasks.await(
+      Tasks.await(
         manager.prepareIntegrityToken(
           StandardIntegrityManager.PrepareIntegrityTokenRequest.builder()
             .setCloudProjectNumber(cloudProjectNumber)
             .build(),
         ),
+        PLAY_TIMEOUT_SEC,
+        TimeUnit.SECONDS,
       )
-      return object : TokenProvider {
-        override fun request(requestHashB64: String): String =
-          try {
-            Tasks.await(
-              provider.request(
-                StandardIntegrityManager.StandardIntegrityTokenRequest.builder()
-                  .setRequestHash(requestHashB64)
-                  .build(),
-              ),
-            ).token()
-          } catch (e: ExecutionException) {
-            throw mapProviderError(e)
-          }
-      }
-    } catch (e: ExecutionException) {
-      throw mapProviderError(e)
+    }
+    return object : TokenProvider {
+      override fun request(requestHashB64: String): String =
+        awaitPlay(::playCode) {
+          Tasks.await(
+            provider.request(
+              StandardIntegrityManager.StandardIntegrityTokenRequest.builder()
+                .setRequestHash(requestHashB64)
+                .build(),
+            ),
+            PLAY_TIMEOUT_SEC,
+            TimeUnit.SECONDS,
+          ).token()
+        }
     }
   }
 
-  private fun mapProviderError(e: ExecutionException): TokenProviderException {
-    val cause = e.cause
-    return if (cause is StandardIntegrityException) {
-      TokenProviderException(cause.errorCode)
-    } else {
-      TokenProviderException(-100) // unknown failure inside Play Integrity
-    }
-  }
+  private fun playCode(t: Throwable): Int? = (t as? StandardIntegrityException)?.errorCode
 
   companion object {
     const val NAME = "Attest"
+    private const val PLAY_TIMEOUT_SEC = 30L
     private const val MOCK_VERDICT =
       "{\"trusted\":true,\"platform\":\"android\",\"app\":\"genuine\",\"device\":\"strong\",\"risk\":\"low\",\"reasons\":[],\"raw\":{}}"
   }

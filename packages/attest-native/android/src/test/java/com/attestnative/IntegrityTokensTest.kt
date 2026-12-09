@@ -33,7 +33,7 @@ class IntegrityTokensTest {
     var prepares = 0
     val t = IntegrityTokens {
       prepares++
-      if (prepares == 1) Fake(mutableListOf(TokenProviderException(-25))) else Fake(mutableListOf("tok"))
+      if (prepares == 1) Fake(mutableListOf(TokenProviderException(IntegrityTokens.PROVIDER_INVALID))) else Fake(mutableListOf("tok"))
     }
     assertEquals("tok", t.token("h"))
     assertEquals(2, prepares)
@@ -41,9 +41,43 @@ class IntegrityTokensTest {
 
   @Test fun secondProviderInvalidThrowsIntegrityCode() {
     var prepares = 0
-    val t = IntegrityTokens { prepares++; Fake(mutableListOf(TokenProviderException(-25))) }
-    assertEquals("E_INTEGRITY_-25", code { t.token("h") })
+    val t = IntegrityTokens { prepares++; Fake(mutableListOf(TokenProviderException(IntegrityTokens.PROVIDER_INVALID))) }
+    assertEquals("E_INTEGRITY_-19", code { t.token("h") })
     assertEquals(2, prepares)
+  }
+
+  @Test fun providerInvalidConstantIsTheLibraryValue() {
+    assertEquals(-19, IntegrityTokens.PROVIDER_INVALID)
+  }
+
+  @Test fun invalidAgainDropsCachedProvider() {
+    var prepares = 0
+    val t = IntegrityTokens {
+      prepares++
+      Fake(mutableListOf(TokenProviderException(IntegrityTokens.PROVIDER_INVALID)))
+    }
+    assertEquals("E_INTEGRITY_-19", code { t.token("h") })
+    assertEquals(2, prepares)
+    code { t.token("h") } // next call prepares again, not a stale cached provider
+    assertEquals(4, prepares)
+  }
+
+  @Test fun otherCodesKeepCachedProvider() {
+    var prepares = 0
+    val t = IntegrityTokens { prepares++; Fake(mutableListOf(TokenProviderException(-3), "ok")) }
+    assertEquals("E_INTEGRITY_-3", code { t.token("h") })
+    assertEquals("ok", t.token("h"))
+    assertEquals(1, prepares)
+  }
+
+  @Test fun awaitPlayMapsFailures() {
+    val codeOf: (Throwable) -> Int? = { (it as? IllegalStateException)?.message?.toIntOrNull() }
+    fun mapped(f: () -> String): Any = try { awaitPlay(codeOf, f) } catch (e: TokenProviderException) { e.code } catch (e: AttestException) { e.code }
+    assertEquals(-7, mapped { throw java.util.concurrent.ExecutionException(IllegalStateException("-7")) })
+    assertEquals("E_ATTEST_REJECTED", mapped { throw java.util.concurrent.TimeoutException() })
+    assertEquals("E_ATTEST_REJECTED", mapped { throw java.util.concurrent.ExecutionException(RuntimeException("boom")) })
+    assertEquals("E_ATTEST_REJECTED", mapped { throw RuntimeException("-100") })
+    assertEquals("fine", mapped { "fine" })
   }
 
   @Test fun otherCodesAreNotRetried() {

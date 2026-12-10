@@ -18,6 +18,7 @@ import { attest, createAttestRouter } from "attest-middleware-express";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 
+// Android also needs config.google and googleHooks: see docs/integration.md.
 const deps = {
   store: new MemoryAttestStore(),
   config: { mode: "real" as const, apple: { appIds: ["TEAMID.com.example.app"] } },
@@ -49,6 +50,8 @@ app.use(express.json({ verify: attestRawBodyVerify }));
 
 `attest()` rejects a body larger than `bodyLimitBytes` (default 102400) with 413 `payload_too_large`. It rejects a body that arrives later than `bodyTimeoutMs` (default 10000) with 408 `request_timeout`. Both options are on `attest(deps, { policy, bodyLimitBytes, bodyTimeoutMs })`.
 
+With a global parser plus `attestRawBodyVerify`, these route options do not apply: `attest()` sees the kept bytes and skips its own read. Set the size limit and the deadline on the global parser, or upstream (for example in your reverse proxy).
+
 ## Compression
 
 The client hashes the exact bytes on the wire, before content decoding. Do not compress request bodies. Do not use a proxy that decompresses them.
@@ -61,6 +64,7 @@ Rate limits use the client IP. Behind a reverse proxy, every request shows the p
 
 <!-- snippet: docs/snippets/trust-proxy.ts -->
 ```ts
+import { createNodeAppAttestHooks } from "attest-apple";
 import { createAttestRouter } from "attest-middleware-express";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
@@ -71,6 +75,7 @@ app.use(
   createAttestRouter({
     store: new MemoryAttestStore(),
     config: { mode: "real", trustProxy: 1, apple: { appIds: ["TEAMID.com.example.app"] } },
+    appleHooks: createNodeAppAttestHooks(),
   }),
 );
 ```
@@ -102,7 +107,11 @@ app.use(
   createAttestRouter({
     store: new RedisAttestStore(redis),
     rateLimit: new RedisRateLimiter(redis),
-    config: { mode: "real", apple: { appIds: ["TEAMID.com.example.app"] } },
+    config: {
+      mode: "real",
+      trustProxy: 1, // behind one load balancer; see trust-proxy
+      apple: { appIds: ["TEAMID.com.example.app"] },
+    },
     appleHooks: createNodeAppAttestHooks(),
   }),
 );
@@ -130,6 +139,7 @@ import { AttestDependencyError } from "attest-core";
 import { createPlayIntegrityDecodeHooks, type PlayIntegrityPayload } from "attest-google";
 
 declare function callMyDecoder(token: string): Promise<PlayIntegrityPayload>;
+declare function isDecoderOutage(e: unknown): boolean;
 
 // A plain Error from the hook means the token is bad: the request is denied.
 // An AttestDependencyError means your decoder is down: the server answers 503.
@@ -137,7 +147,11 @@ export const googleHooks = createPlayIntegrityDecodeHooks(async (token) => {
   try {
     return await callMyDecoder(token);
   } catch (cause) {
-    throw new AttestDependencyError("decoder unavailable", { cause });
+    // Wrap only outages. A token rejection stays a plain Error, which means deny.
+    if (isDecoderOutage(cause)) {
+      throw new AttestDependencyError("decoder unavailable", { cause });
+    }
+    throw cause;
   }
 });
 ```
@@ -169,6 +183,7 @@ export const router = createAttestRouter({
   rateLimit: new RedisRateLimiter(redis),
   config: {
     mode: "real",
+    // Set only when every request arrives through exactly one proxy that overwrites X-Forwarded-For.
     trustProxy: 1,
     apple: { appIds: ["TEAMID.com.example.app"], allowedValidationCategories: [4] },
     google: { packageName, cloudProjectNumber: "123456789012" },
@@ -179,7 +194,8 @@ export const router = createAttestRouter({
     credentials: googleCredentials(),
     packageName,
   }),
-  onError: (err, ctx) => console.error("attest", ctx.stage, ctx.cause, err),
+  // Log the stage and cause only: err can carry tokens.
+  onError: (_err, ctx) => console.error("attest", ctx.stage, ctx.cause),
   onVerdict: (e) => console.info("attest", e.route, e.platform, e.action, e.reasons),
 });
 ```

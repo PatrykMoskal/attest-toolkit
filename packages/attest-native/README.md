@@ -12,8 +12,18 @@ cd ios && pod install
 <!-- snippet: docs/snippets/client-quickstart.tsx -->
 ```tsx
 import AttestClient from "attest-native";
+
+// Call once at app start.
+export async function setupAttest() {
+  await AttestClient.configure({
+    baseUrl: "https://api.example.com",
+    mode: "real",
+    // Replace with your Google Cloud project number. Android real mode requires it.
+    androidCloudProjectNumber: "123456789012",
+  });
+}
+
 export async function transfer(amount: number) {
-  await AttestClient.configure({ baseUrl: "https://api.example.com", mode: "real" });
   const res = await AttestClient.attestFetch("https://api.example.com/transfer", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -49,7 +59,7 @@ Import the default export: `import AttestClient from "attest-native"`. `attestFe
 ## iOS: App Attest
 
 1. In Xcode, add the App Attest capability to the app target.
-2. Set the entitlement `com.apple.developer.devicecheck.appattest-environment` to `development` for debug builds and `production` for release builds. See the files in [examples/bank-host/ios/BankHost](../../examples/bank-host/ios/BankHost).
+2. Set the entitlement `com.apple.developer.devicecheck.appattest-environment` to `development` for debug builds and `production` for release builds. See the files in [examples/bank-host/ios/BankHost](https://github.com/PatrykMoskal/attest-toolkit/blob/main/examples/bank-host/ios/BankHost).
 3. App Attest does not run on the iOS Simulator. Use `mode: "mock"` there, or a real device.
 
 ## Android: Play Integrity
@@ -61,7 +71,7 @@ Import the default export: `import AttestClient from "attest-native"`. `attestFe
 
 ## Path and body contract
 
-The server hashes `METHOD`, `PATH`, the nonce and the raw body bytes ([hashing-spec.md](../../docs/hashing-spec.md)).
+The server hashes `METHOD`, `PATH`, the nonce and the raw body bytes ([hashing-spec.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/hashing-spec.md)).
 
 - `PATH` (K8) is the percent-encoded path plus `?query`, exactly as sent. `attestFetch` builds it and the request URL from one parse, so they always match.
 - The body (K7) is the exact bytes sent. The body must be a string, `ArrayBuffer` or `Uint8Array`. Do not re-serialize it after signing.
@@ -70,7 +80,7 @@ The server hashes `METHOD`, `PATH`, the nonce and the raw body bytes ([hashing-s
 
 ## Errors
 
-`attestFetch` and every other method reject with an `AttestError`. Messages never contain a URL.
+Every method rejects with an `AttestError`, except the network call inside `attestFetch`. If `fetch()` itself fails after signing, that error reaches you unchanged: it has no `AttestError.code`, and its message is not scrubbed of URLs. Handle both cases. `AttestError` messages never contain a URL.
 
 | Code | Meaning | App action |
 |---|---|---|
@@ -84,6 +94,6 @@ The server hashes `METHOD`, `PATH`, the nonce and the raw body bytes ([hashing-s
 | `E_INTEGRITY_<n>` | Play Integrity error code `n`. | Retry. |
 | any other code | Unknown. | Stop. |
 
-`attestFetch` already re-registers once on `KEY_UNKNOWN`. Your app does not handle it. The mapping above is in [examples/bank-host/src/attestErrors.ts](../../examples/bank-host/src/attestErrors.ts).
+`attestFetch` already re-registers once on `KEY_UNKNOWN`. Your app does not handle it. The mapping above is in [examples/bank-host/src/attestErrors.ts](https://github.com/PatrykMoskal/attest-toolkit/blob/main/examples/bank-host/src/attestErrors.ts).
 
-MIT. Contract: [SPEC.md](../../SPEC.md) §7.1.
+MIT. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.1.

@@ -27,7 +27,7 @@ const deps = {
 
 ## Options
 
-Set these in `config.apple` ([SPEC.md](../../SPEC.md) §7.8).
+Set these in `config.apple` ([SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.8).
 
 | Option | Default |
 |---|---|
@@ -37,6 +37,6 @@ Set these in `config.apple` ([SPEC.md](../../SPEC.md) §7.8).
 
 ## Errors
 
-Verification results are reason codes on the verdict, for example `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `ENVIRONMENT_MISMATCH` and `HASH_MISMATCH` ([SPEC.md](../../SPEC.md) §7.5). A store failure becomes `AttestDependencyError`.
+Verification results are reason codes on the verdict, for example `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `ENVIRONMENT_MISMATCH` and `HASH_MISMATCH` ([SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.5). A store failure becomes `AttestDependencyError`.
 
-MIT. Node 24 or later. Contract: [SPEC.md](../../SPEC.md) §7.
+MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

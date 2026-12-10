@@ -24,7 +24,7 @@ app.use(createAttestRouter(deps));
 app.post("/transfer", ...attest(deps, { policy }), handler);
 ```
 
-The verdict is on `req.attest`. See [integration.md](../../docs/integration.md) for a full server.
+The verdict is on `req.attest`. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md) for a full server.
 
 ## Options
 
@@ -33,7 +33,7 @@ The verdict is on `req.attest`. See [integration.md](../../docs/integration.md) 
 | Field | Purpose |
 |---|---|
 | `store` | An `AttestStore`. Required. |
-| `config` | Server config. Required ([SPEC.md](../../SPEC.md) §7.8). |
+| `config` | Server config. Required ([SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.8). |
 | `appleHooks`, `googleHooks` | Platform verifiers. |
 | `rateLimit` | A `RateLimiter`. Default `InMemoryRateLimiter`. |
 | `onError(err, { stage, cause })` | Called once per internal failure. |
@@ -59,6 +59,6 @@ Every non-2xx body is `{ error, reasons }`.
 | 501 | `verifier_not_configured` | `POST /attest` without an iOS verifier. |
 | 503 | `attest_unavailable` | Store or dependency failure. |
 
-Full table: [SPEC.md](../../SPEC.md) §7.4.
+Full table: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.4.
 
-MIT. Node 24 or later. Contract: [SPEC.md](../../SPEC.md) §7.
+MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

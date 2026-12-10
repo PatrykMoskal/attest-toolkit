@@ -13,7 +13,7 @@ npm install attest-google @googleapis/playintegrity
 | Export | Purpose |
 |---|---|
 | `createGoogleApiDecodeHooks(options)` | Decode tokens with Google's API. |
-| `createPlayIntegrityDecodeHooks(decode)` | Wrap your own decoder. See [integration.md](../../docs/integration.md#custom-google-decoder). |
+| `createPlayIntegrityDecodeHooks(decode)` | Wrap your own decoder. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#custom-google-decoder). |
 | `verifyAndroidToken` | Verify a decoded token against the request. |
 | Types `GoogleDecodeHooks`, `PlayIntegrityPayload`, `GoogleVerifierConfig`, `GoogleApiDecodeOptions`, `PlayIntegrityClientLike` | Public types. |
 
@@ -50,4 +50,4 @@ Set `config.google = { packageName, cloudProjectNumber, maxTokenAgeSec? }` on th
 | `AttestDependencyError` | Timeout, network error, HTTP 401, 403, 404, 429 or 5xx, missing peer, or a failed OAuth call. The server answers 503. |
 | Plain error (`SIGNATURE_INVALID`) | The Play Integrity endpoint answers 400: the token is bad. |
 
-MIT. Node 24 or later. Contract: [SPEC.md](../../SPEC.md) §7.
+MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

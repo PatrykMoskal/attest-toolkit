@@ -32,6 +32,6 @@ const store = new MemoryAttestStore({ maxNonces: 100_000 });
 |---|---|
 | `TypeError` | `putNonce` gets a `ttlSec` that is not a positive integer. |
 
-State is lost on restart and is not shared between processes. Use [attest-store-redis](../attest-store-redis) in production.
+State is lost on restart and is not shared between processes. Use [attest-store-redis](https://github.com/PatrykMoskal/attest-toolkit/blob/main/packages/attest-store-redis) in production.
 
-MIT. Node 24 or later. Contract: [SPEC.md](../../SPEC.md) §7.
+MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

@@ -15,7 +15,7 @@ npm install attest-core
 | `attestServerConfigSchema`, `resolveServerConfig` | Zod config schema and its parser. |
 | `validateProdGuardrails`, `assertProdGuardrails`, `isDevEnvironment` | Production start-up checks. |
 | `AttestDependencyError` | Thrown by a verifier hook when a dependency fails. Check with `AttestDependencyError.is(e)`. |
-| `computeClientHash`, `computeClientHashHex`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash. See [hashing-spec.md](../../docs/hashing-spec.md). |
+| `computeClientHash`, `computeClientHashHex`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash. See [hashing-spec.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/hashing-spec.md). |
 | `generateNonce`, `challengeExpiresAt` | Nonce helpers. |
 | `ATTEST_HEADERS` | Header names. |
 | Types `Verdict`, `ReasonCode`, `PolicyAction`, `AttestStore`, `AttestKeyRecord`, `AttestServerConfig` | Public types. |
@@ -30,7 +30,7 @@ const policy = require({ app: "genuine", device: ["strong", "standard"] })
 
 ## Options
 
-Server config fields are in [SPEC.md](../../SPEC.md) §7.8. Policy requirements are `app` (`"genuine"`, `"unrecognized"`, `"unknown"`) and `device` (`"strong"`, `"standard"`, `"basic"`, `"none"`, `"unverified"`).
+Server config fields are in [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.8. Policy requirements are `app` (`"genuine"`, `"unrecognized"`, `"unknown"`) and `device` (`"strong"`, `"standard"`, `"basic"`, `"none"`, `"unverified"`).
 
 ## Errors
 
@@ -40,4 +40,4 @@ Server config fields are in [SPEC.md](../../SPEC.md) §7.8. Policy requirements 
 | `Error` from `assertProdGuardrails` | Mock mode, debug or a development setting in production. |
 | `AttestDependencyError` | A verifier dependency is down. The middleware answers 503. |
 
-MIT. Node 24 or later. Contract: [SPEC.md](../../SPEC.md) §7.
+MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

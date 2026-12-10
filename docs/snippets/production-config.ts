@@ -21,6 +21,7 @@ export const router = createAttestRouter({
   rateLimit: new RedisRateLimiter(redis),
   config: {
     mode: "real",
+    // Set only when every request arrives through exactly one proxy that overwrites X-Forwarded-For.
     trustProxy: 1,
     apple: { appIds: ["TEAMID.com.example.app"], allowedValidationCategories: [4] },
     google: { packageName, cloudProjectNumber: "123456789012" },
@@ -31,6 +32,7 @@ export const router = createAttestRouter({
     credentials: googleCredentials(),
     packageName,
   }),
-  onError: (err, ctx) => console.error("attest", ctx.stage, ctx.cause, err),
+  // Log the stage and cause only: err can carry tokens.
+  onError: (_err, ctx) => console.error("attest", ctx.stage, ctx.cause),
   onVerdict: (e) => console.info("attest", e.route, e.platform, e.action, e.reasons),
 });

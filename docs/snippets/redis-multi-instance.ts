@@ -10,7 +10,11 @@ app.use(
   createAttestRouter({
     store: new RedisAttestStore(redis),
     rateLimit: new RedisRateLimiter(redis),
-    config: { mode: "real", apple: { appIds: ["TEAMID.com.example.app"] } },
+    config: {
+      mode: "real",
+      trustProxy: 1, // behind one load balancer; see trust-proxy
+      apple: { appIds: ["TEAMID.com.example.app"] },
+    },
     appleHooks: createNodeAppAttestHooks(),
   }),
 );

@@ -213,7 +213,7 @@ importers:
   packages/attest-apple:
     dependencies:
       '@attest-toolkit/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../attest-core
       node-app-attest:
         specifier: ^2.2.0
@@ -260,7 +260,7 @@ importers:
   packages/attest-google:
     dependencies:
       '@attest-toolkit/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../attest-core
     devDependencies:
       '@googleapis/playintegrity':
@@ -282,7 +282,7 @@ importers:
   packages/attest-middleware-express:
     dependencies:
       '@attest-toolkit/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../attest-core
       proxy-addr:
         specifier: ^2.0.7
@@ -350,7 +350,7 @@ importers:
   packages/attest-store-memory:
     dependencies:
       '@attest-toolkit/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../attest-core
     devDependencies:
       '@vitest/coverage-v8':
@@ -369,7 +369,7 @@ importers:
   packages/attest-store-redis:
     dependencies:
       '@attest-toolkit/core':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../attest-core
       ioredis:
         specifier: ^5.4.2

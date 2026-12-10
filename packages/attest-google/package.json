@@ -26,6 +26,8 @@
     "node": ">=24"
   },
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -46,7 +48,7 @@
     "prepack": "cp ../../LICENSE LICENSE"
   },
   "dependencies": {
-    "@attest-toolkit/core": "workspace:*"
+    "@attest-toolkit/core": "workspace:^"
   },
   "peerDependencies": {
     "@googleapis/playintegrity": ">=18 <29"

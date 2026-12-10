@@ -11,8 +11,9 @@ Requires Node 24 or later and Express 4.21+ or 5.
 
 ```bash
 npm install @attest-toolkit/native                      # React Native app
-npm install @attest-toolkit/core @attest-toolkit/apple @attest-toolkit/google @attest-toolkit/middleware-express \
-  @attest-toolkit/store-memory @attest-toolkit/store-redis       # server (pick the ones you use)
+npm install @attest-toolkit/core @attest-toolkit/middleware-express express \
+  @attest-toolkit/apple @attest-toolkit/google \
+  @attest-toolkit/store-memory @attest-toolkit/store-redis       # server (pick the platforms and store you use)
 ```
 
 ## Server quickstart

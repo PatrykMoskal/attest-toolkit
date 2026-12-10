@@ -1,7 +1,7 @@
 // Packs every package, checks tarball contents, then installs the tarballs into
 // throwaway projects (outside the repo) and loads them with import() and require().
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +14,7 @@ const fail = (msg) => {
 
 const tmp = mkdtempSync(join(tmpdir(), "attest-pack-"));
 const packs = join(tmp, "packs");
-run("mkdir", ["-p", packs]);
+mkdirSync(packs);
 // pnpm pack has no -r, so pack each package directory (this runs prepack, which copies LICENSE).
 for (const d of readdirSync("packages")) {
   run("pnpm", ["pack", "--pack-destination", packs], join("packages", d));
@@ -23,7 +23,7 @@ const tarballs = readdirSync(packs).map((f) => join(packs, f));
 
 for (const t of tarballs) {
   const files = run("tar", ["-tzf", t]).split("\n");
-  if (files.some((f) => /\.test\./.test(f))) fail(`${t} contains test files`);
+  if (files.some((f) => /\.test\.|__tests__\//.test(f))) fail(`${t} contains test files`);
   for (const need of ["package/LICENSE", "package/README.md"]) {
     if (!files.includes(need)) fail(`${t} lacks ${need}`);
   }
@@ -35,7 +35,7 @@ const server = ["core", "apple", "google", "middleware-express", "store-memory",
 
 function project(name, tars, extra = []) {
   const dir = join(tmp, name);
-  run("mkdir", ["-p", dir]);
+  mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "package.json"), '{"name":"smoke","private":true}');
   run("npm", ["install", "--no-audit", "--no-fund", ...tars, ...extra], dir);
   return dir;
@@ -60,4 +60,5 @@ try {
 } catch {
   fail("middleware-express does not load without @attest-toolkit/apple (project B)");
 }
+rmSync(tmp, { recursive: true, force: true });
 console.log("pack-smoke OK");

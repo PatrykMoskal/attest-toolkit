@@ -154,10 +154,22 @@ importers:
       attest-store-memory:
         specifier: workspace:*
         version: link:../../packages/attest-store-memory
+      attest-store-redis:
+        specifier: workspace:*
+        version: link:../../packages/attest-store-redis
       express:
         specifier: ^4.21.2
         version: 4.22.3
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
     devDependencies:
+      '@types/supertest':
+        specifier: ^6.0.2
+        version: 6.0.3
+      supertest:
+        specifier: ^7.0.0
+        version: 7.3.2
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -167,6 +179,9 @@ importers:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@26.6.11)(terser@5.51.4)
 
   packages/attest-apple:
     dependencies:

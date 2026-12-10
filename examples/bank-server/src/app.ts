@@ -1,0 +1,78 @@
+import { createNodeAppAttestHooks } from "attest-apple";
+import { isDevEnvironment, require, type AttestServerConfig } from "attest-core";
+import { createGoogleApiDecodeHooks } from "attest-google";
+import { attest, createAttestRouter } from "attest-middleware-express";
+import { MemoryAttestStore } from "attest-store-memory";
+import { RedisAttestStore, RedisRateLimiter } from "attest-store-redis";
+import express from "express";
+import { Redis } from "ioredis";
+
+export function createBankServer(env: Readonly<Record<string, string | undefined>>) {
+  const mode = env.ATTEST_MODE === "mock" ? "mock" : "real";
+  const dev = isDevEnvironment(env.NODE_ENV);
+  const config: AttestServerConfig = { mode, nonceTtlSec: 300 };
+  const deps: Parameters<typeof createAttestRouter>[0] = { store: new MemoryAttestStore(), config };
+
+  // A platform is configured only when its env is set (mock mode always has Apple).
+  const appleId = env.APPLE_APP_ID ?? (mode === "mock" ? "TEAM123456.com.bankhost" : undefined);
+  if (appleId) {
+    config.apple = {
+      appIds: [appleId],
+      allowDevelopmentEnvironment: dev,
+      // Dev-signed builds report validation category 3; never allow 3 in production.
+      allowedValidationCategories: dev ? [3, 4] : [4],
+    };
+    if (mode === "real") deps.appleHooks = createNodeAppAttestHooks();
+  }
+  const { ANDROID_PACKAGE: packageName, GCP_PROJECT_NUMBER: project } = env;
+  if (packageName && project && env.GOOGLE_APPLICATION_CREDENTIALS_JSON) {
+    let credentials: object;
+    try {
+      credentials = JSON.parse(env.GOOGLE_APPLICATION_CREDENTIALS_JSON) as object;
+    } catch {
+      // Never echo the value: it is a secret.
+      throw new Error("GOOGLE_APPLICATION_CREDENTIALS_JSON is not valid JSON");
+    }
+    config.google = { packageName, cloudProjectNumber: project };
+    deps.googleHooks = createGoogleApiDecodeHooks({ credentials, packageName });
+  }
+
+  let redis: Redis | undefined;
+  if (env.REDIS_URL) {
+    redis = new Redis(env.REDIS_URL, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+    });
+    redis.on("error", () => {}); // each request surfaces the failure as 503
+    redis.connect().catch(() => {});
+    deps.store = new RedisAttestStore(redis);
+    deps.rateLimit = new RedisRateLimiter(redis);
+  }
+
+  const policy = require({ app: "genuine", device: ["strong", "standard"] })
+    .onUnverified("deny")
+    .onFail("step-up")
+    .build();
+
+  const app = express();
+  if (env.TRUST_PROXY) {
+    app.set(
+      "trust proxy",
+      /^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY,
+    );
+  }
+  app.use(createAttestRouter(deps));
+  app.post("/transfer", ...attest(deps, { policy }), (req, res) => {
+    res.json({ status: "ok", amount: (req.body as { amount?: number } | undefined)?.amount });
+  });
+  app.get("/health", (_req, res) => res.json({ ok: true }));
+
+  return {
+    app,
+    mode,
+    async close() {
+      await redis?.quit().catch(() => {});
+    },
+  };
+}

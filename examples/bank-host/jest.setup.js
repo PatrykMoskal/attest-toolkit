@@ -6,11 +6,14 @@ NativeModules.Attest = {
   configure: jest.fn(() => Promise.resolve()),
   isSupported: jest.fn(() => Promise.resolve(true)),
   attest: jest.fn(() => Promise.resolve()),
+  resetKey: jest.fn(() => Promise.resolve()),
   signRequest: jest.fn(() =>
     Promise.resolve({
-      'X-Attest-Signature': 'mock-signature',
+      'X-Attest-Platform': 'ios',
       'X-Attest-Nonce': 'mock-nonce',
+      'X-Attest-Key-Id': 'mock-key',
+      'X-Attest-Assertion': 'bW9jaw==',
     }),
   ),
-  computeHashHex: jest.fn(() => Promise.resolve('00'.repeat(32))),
+  computeHashHexForTest: jest.fn(() => Promise.resolve('00'.repeat(32))),
 };

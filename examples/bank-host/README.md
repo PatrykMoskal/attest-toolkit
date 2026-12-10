@@ -5,7 +5,7 @@ Minimal React Native **host app** for `attest-native` and the fake-bank demo UI.
 ## Prerequisites
 
 - `pnpm install` at the monorepo root (`attest-toolkit`)
-- `pnpm --filter bank-server build && pnpm --filter bank-server start` (mock mode, port **3001**)
+- `pnpm run demo:server` (mock mode, port **3001**)
 - Xcode (iOS) or Android SDK (emulator)
 
 ## Run
@@ -26,12 +26,11 @@ pnpm --filter bank-host ios
 pnpm run demo:android
 ```
 
-The app uses **mock** attestation and talks to:
+By default the app uses **mock** attestation and talks to:
 
 - iOS Simulator: `http://localhost:3001`
 - Android emulator: `http://10.0.2.2:3001`
 
-Override with `BANK_API_URL` in your Metro env if needed.
 
 ## Native linking
 
@@ -43,6 +42,28 @@ cd ios && pod install   # CocoaPods 1.15+ recommended for RN 0.76
 
 If Hermes pod fails on an older CocoaPods, upgrade: `gem install cocoapods` or use the Gemfile in `ios/`.
 
-## Legacy `bank-app`
+## Configuration (`.env`)
 
-The older `examples/bank-app` folder only contained JS without `ios/` / `android/`. Use **bank-host** for runnable demos.
+Copy `.env.example` to `.env` (git-ignored). The keys:
+
+- `BANK_API_URL`: server URL. Default `http://localhost:3001` (iOS) or `http://10.0.2.2:3001` (Android emulator).
+- `ATTEST_MODE`: `mock` (default) or `real`. Any other value throws at start.
+- `ANDROID_CLOUD_PROJECT_NUMBER`: Google Cloud project number for real Android mode. Default `0`.
+
+`react-native-dotenv` reads the file at bundle time. After a change, restart Metro with `pnpm --filter bank-host start --reset-cache`.
+
+## Bundle ID and App Attest
+
+The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost`. To use your own ID, edit the build setting, or run:
+
+```bash
+xcodebuild -workspace ios/BankHost.xcworkspace -scheme BankHost BANK_HOST_BUNDLE_ID=<your.bundle.id> ...
+```
+
+The server `APPLE_APP_ID` must be `<TEAM_ID>.<bundle id>`.
+
+App Attest needs the "App Attest" capability. `ios/BankHost/BankHost.entitlements` (Debug) sets `com.apple.developer.devicecheck.appattest-environment` to `development`. `BankHostRelease.entitlements` (Release) sets it to `production`. Real attestation needs a physical device and your own signing team. The simulator only works in mock mode.
+
+## Error handling
+
+`src/attestErrors.ts` maps every `AttestError` code to one action: retry, reset the key and retry, send unverified, fix config, or stop. `App.tsx` shows the use.

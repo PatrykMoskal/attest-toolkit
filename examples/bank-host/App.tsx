@@ -1,8 +1,7 @@
-import AttestClient from 'attest-native';
+import AttestClient, {AttestError} from 'attest-native';
 import React, {useCallback, useState} from 'react';
 import {
   Button,
-  Platform,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -10,62 +9,73 @@ import {
   TextInput,
   View,
 } from 'react-native';
-
-const DEFAULT_API = Platform.select({
-  android: 'http://10.0.2.2:3001',
-  ios: 'http://localhost:3001',
-  default: 'http://localhost:3001',
-}) as string;
-
-const BASE_URL = process.env.BANK_API_URL ?? DEFAULT_API;
+import {describeAttestError} from './src/attestErrors';
+import {appConfig} from './src/config';
 
 export default function App() {
   const [amount, setAmount] = useState('10');
   const [log, setLog] = useState<string>('');
-  const [verdictJson, setVerdictJson] = useState<string>('');
+  const [body, setBody] = useState<string>('');
+  const addLog = (line: string) => setLog(l => `${l}\n${line}`);
 
   const setup = useCallback(async () => {
     try {
       await AttestClient.configure({
-        baseUrl: BASE_URL,
-        mode: 'mock',
-        androidCloudProjectNumber: '0',
+        baseUrl: appConfig.apiUrl,
+        mode: appConfig.mode,
+        androidCloudProjectNumber: appConfig.androidCloudProjectNumber,
       });
       await AttestClient.attest();
-      setLog(l => `${l}\nConfigured (${BASE_URL}) and attested.`);
+      addLog(
+        `Configured (${appConfig.apiUrl}, ${appConfig.mode}) and attested.`,
+      );
     } catch (e) {
-      setLog(l => `${l}\nSetup failed: ${String(e)}`);
+      addLog(`Setup failed: ${String(e)}`);
     }
   }, []);
 
+  const send = useCallback(
+    () =>
+      AttestClient.attestFetch(`${appConfig.apiUrl}/transfer`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({amount: Number(amount)}),
+      }),
+    [amount],
+  );
+
   const transfer = useCallback(async () => {
     try {
-      const body = JSON.stringify({amount: Number(amount)});
-      const headers = await AttestClient.signRequest({
-        method: 'POST',
-        path: '/transfer',
-        body,
-      });
-      const res = await fetch(`${BASE_URL}/transfer`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', ...headers},
-        body,
-      });
-      const json = await res.json();
-      setVerdictJson(JSON.stringify(json.verdict ?? json, null, 2));
-      setLog(
-        l =>
-          `${l}\nTransfer HTTP ${res.status} — policy=${json.policyAction ?? json.error}`,
-      );
+      let res: Response;
+      try {
+        res = await send();
+      } catch (e) {
+        if (
+          !(e instanceof AttestError) ||
+          describeAttestError(e.code).action !== 'reset-key-and-retry'
+        ) {
+          throw e;
+        }
+        await AttestClient.resetKey();
+        await AttestClient.attest();
+        res = await send();
+      }
+      setBody(JSON.stringify(await res.json(), null, 2));
+      addLog(`Transfer HTTP ${res.status}`);
     } catch (e) {
-      setLog(l => `${l}\nTransfer failed: ${String(e)}`);
+      if (e instanceof AttestError) {
+        const {action, message} = describeAttestError(e.code);
+        addLog(`Transfer failed [${e.code}] action=${action}: ${message}`);
+      } else {
+        addLog(`Transfer failed: ${String(e)}`);
+      }
     }
-  }, [amount]);
+  }, [send]);
 
   return (
     <SafeAreaView style={styles.root}>
       <Text style={styles.title}>Attest Bank (host demo)</Text>
-      <Text style={styles.hint}>API: {BASE_URL}</Text>
+      <Text style={styles.hint}>API: {appConfig.apiUrl}</Text>
       <TextInput
         style={styles.input}
         value={amount}
@@ -77,9 +87,9 @@ export default function App() {
         <Button title="Setup attest" onPress={setup} />
         <Button title="Send transfer" onPress={transfer} />
       </View>
-      <Text style={styles.section}>Verdict debug panel</Text>
+      <Text style={styles.section}>Response body</Text>
       <ScrollView style={styles.panel}>
-        <Text style={styles.mono}>{verdictJson || 'No verdict yet'}</Text>
+        <Text style={styles.mono}>{body || 'No response yet'}</Text>
       </ScrollView>
       <Text style={styles.section}>Event log</Text>
       <ScrollView style={styles.panel}>

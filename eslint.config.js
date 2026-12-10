@@ -6,8 +6,8 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    // Generated output, vendor code and native dirs. bank-host and bank-app are React Native
-    // apps with their own toolchain (bank-host keeps its own @react-native ESLint config).
+    // Generated output, vendor code and native dirs. bank-host is a React Native
+    // app with its own toolchain (it keeps its own @react-native ESLint config).
     ignores: [
       "**/dist/**",
       "packages/attest-native/lib/**",
@@ -19,7 +19,6 @@ export default tseslint.config(
       ".superpowers/**",
       ".worktrees/**",
       "examples/bank-host/**",
-      "examples/bank-app/**",
     ],
   },
   {

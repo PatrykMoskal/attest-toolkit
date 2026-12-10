@@ -42,8 +42,7 @@ attest-toolkit/
 │   └── attest-middleware-express/
 ├── examples/
 │   ├── bank-server/           # Demo Express API (:3001)
-│   ├── bank-host/             # RN host app (primary demo)
-│   └── bank-app/              # Legacy stub; points to bank-host
+│   └── bank-host/             # RN host app (demo)
 ├── test-vectors/
 │   └── hashing.json           # Shared cross-language hash vectors
 ├── scripts/                   # tsup runner, demo helpers, RN pod patches
@@ -294,7 +293,7 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 - New **HTTP behavior** → `attest-middleware-express`; keep `Verdict` shape stable (`docs/adr/0006-unified-verdict.md`).
 - **Client changes** → mirror hashing in both `AttestHashing.swift` and `AttestHashing.kt`; update shared vectors.
 - **Decisions** → add ADR under `docs/adr/` and cross-reference `SPEC.md` §9.
-- **Demo changes** → prefer `examples/bank-host` over `bank-app` (legacy redirect).
+- **Demo changes** → `examples/bank-host`.
 
 ## Related documentation
 

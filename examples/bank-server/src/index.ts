@@ -1,11 +1,7 @@
 import { createNodeAppAttestHooks } from "attest-apple";
 import { isDevEnvironment, require, type AttestServerConfig } from "attest-core";
 import { createGoogleApiDecodeHooks } from "attest-google";
-import {
-  attest,
-  createAttestRouter,
-  type AttestRequest,
-} from "attest-middleware-express";
+import { attest, createAttestRouter, type AttestRequest } from "attest-middleware-express";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 
@@ -63,17 +59,13 @@ const policy = require({ app: "genuine", device: ["strong", "standard"] })
 const app = express();
 app.use(createAttestRouter(deps));
 
-app.post(
-  "/transfer",
-  ...attest(deps, { policy }),
-  (req, res) => {
-    const ar = req as AttestRequest;
-    res.json({
-      status: "ok",
-      policyAction: ar.attest?.policyAction,
-    });
-  },
-);
+app.post("/transfer", ...attest(deps, { policy }), (req, res) => {
+  const ar = req as AttestRequest;
+  res.json({
+    status: "ok",
+    policyAction: ar.attest?.policyAction,
+  });
+});
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
@@ -83,9 +75,7 @@ const server = app.listen(port, () => {
 
 server.on("error", (err: NodeJS.ErrnoException) => {
   if (err.code === "EADDRINUSE") {
-    console.error(
-      `Port ${port} is already in use. Stop the other process or set PORT.`,
-    );
+    console.error(`Port ${port} is already in use. Stop the other process or set PORT.`);
   } else {
     console.error(err);
   }

@@ -1,9 +1,4 @@
-import type {
-  AttestServerConfig,
-  PolicyAction,
-  ReasonCode,
-  Verdict,
-} from "attest-core";
+import type { AttestServerConfig, PolicyAction, ReasonCode, Verdict } from "attest-core";
 import type { Request } from "express";
 
 export interface AttestRequest extends Request {

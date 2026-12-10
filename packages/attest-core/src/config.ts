@@ -5,9 +5,7 @@ import type { AttestServerConfig, ResolvedAttestServerConfig } from "./types.js"
  * K12: parse and default the server config. Throws TypeError at construction
  * so a bad config never reaches a request.
  */
-export function resolveServerConfig(
-  input: AttestServerConfig,
-): ResolvedAttestServerConfig {
+export function resolveServerConfig(input: AttestServerConfig): ResolvedAttestServerConfig {
   const parsed = attestServerConfigSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
@@ -18,9 +16,7 @@ export function resolveServerConfig(
   return parsed.data;
 }
 
-export type ProdGuardrailResult =
-  | { ok: true }
-  | { ok: false; reason: string };
+export type ProdGuardrailResult = { ok: true } | { ok: false; reason: string };
 
 /** Environment variables the guardrail reads (pass `process.env` on Node). */
 export type GuardrailEnv = Readonly<Record<string, string | undefined>>;
@@ -54,9 +50,11 @@ export function validateProdGuardrails(
       ? "mode=mock"
       : config.apple?.allowDevelopmentEnvironment
         ? "apple.allowDevelopmentEnvironment=true"
-        : config.debug
-          ? "debug=true"
-          : undefined;
+        : config.apple?.allowedValidationCategories.includes(3)
+          ? "apple.allowedValidationCategories includes 3 (development-signed)"
+          : config.debug
+            ? "debug=true"
+            : undefined;
   if (offending) {
     return {
       ok: false,
@@ -66,10 +64,7 @@ export function validateProdGuardrails(
   return { ok: true };
 }
 
-export function assertProdGuardrails(
-  env: GuardrailEnv,
-  config: ResolvedAttestServerConfig,
-): void {
+export function assertProdGuardrails(env: GuardrailEnv, config: ResolvedAttestServerConfig): void {
   const result = validateProdGuardrails(env, config);
   if (!result.ok) {
     throw new Error(result.reason);

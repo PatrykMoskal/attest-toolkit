@@ -9,7 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
-    "lint": "turbo run lint",
+    "lint": "turbo run lint && pnpm run lint:root",
     "typecheck": "turbo run typecheck",
     "changeset": "changeset",
     "version-packages": "changeset version",
@@ -20,15 +20,23 @@
     "demo:pod-install": "node scripts/pod-install-bank-host.mjs",
     "demo:ios": "pnpm run demo:pod-install && pnpm --filter bank-host ios",
     "demo:android": "pnpm --filter bank-host android",
-    "postinstall": "node scripts/patch-hermes-podspec.mjs && node scripts/patch-simulator-open.mjs"
+    "demo:setup": "node scripts/patch-hermes-podspec.mjs && node scripts/patch-simulator-open.mjs",
+    "lint:root": "eslint eslint.config.js scripts test-support --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@changesets/cli": "^2.27.10",
+    "@eslint/js": "^9",
+    "eslint": "^9",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
     "prettier": "^3.4.2",
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^2.1.8"
   }
 }

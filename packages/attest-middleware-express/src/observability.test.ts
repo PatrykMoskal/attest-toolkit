@@ -31,7 +31,10 @@ function build(
     store?: MemoryAttestStore;
     onVerdict?: (e: AttestVerdictEvent) => void;
     onError?: (err: unknown, ctx: unknown) => void;
-    appleHooks?: { verifyAttestation: ReturnType<typeof vi.fn>; verifyAssertion: ReturnType<typeof vi.fn> };
+    appleHooks?: {
+      verifyAttestation: ReturnType<typeof vi.fn>;
+      verifyAssertion: ReturnType<typeof vi.fn>;
+    };
     mount?: string;
   } = {},
 ) {
@@ -109,18 +112,35 @@ describe("O1 — onVerdict", () => {
   it("emits a deny event for POST /attest with a bad nonce, and allow on 204", async () => {
     const b = build({
       appleHooks: {
-        verifyAttestation: vi.fn().mockResolvedValue({ publicKey: "pk", environment: "production" }),
+        verifyAttestation: vi
+          .fn()
+          .mockResolvedValue({ publicKey: "pk", environment: "production" }),
         verifyAssertion: vi.fn(),
       },
     });
     const body = { keyId: "kid", attestation: "dGVzdA==" };
-    await request(b.app).post("/attest").send({ ...body, nonce: "nope" });
+    await request(b.app)
+      .post("/attest")
+      .send({ ...body, nonce: "nope" });
     const nonce = (await request(b.app).get("/attest/challenge?purpose=attest")).body.nonce;
-    const ok = await request(b.app).post("/attest").send({ ...body, nonce });
+    const ok = await request(b.app)
+      .post("/attest")
+      .send({ ...body, nonce });
     expect(ok.status).toBe(204);
     expect(b.onVerdict.mock.calls.map((c) => c[0])).toEqual([
-      expect.objectContaining({ route: "/attest", platform: "ios", action: "deny", reasons: ["NONCE_UNKNOWN"] }),
-      expect.objectContaining({ route: "/attest", platform: "ios", action: "allow", reasons: [], keyId: "kid" }),
+      expect.objectContaining({
+        route: "/attest",
+        platform: "ios",
+        action: "deny",
+        reasons: ["NONCE_UNKNOWN"],
+      }),
+      expect.objectContaining({
+        route: "/attest",
+        platform: "ios",
+        action: "allow",
+        reasons: [],
+        keyId: "kid",
+      }),
     ]);
   });
 
@@ -161,11 +181,19 @@ describe("O1 — onError causes", () => {
   it("reports a throwing verifyAssertion as proof_rejected, once", async () => {
     const thrown = new Error("cbor broke");
     const store = new MemoryAttestStore();
-    await store.saveKey("kid", { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 });
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      createdAt: 0,
+    });
     const b = build({
       store,
       config: { mode: "real", apple },
-      appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn().mockRejectedValue(thrown) },
+      appleHooks: {
+        verifyAttestation: vi.fn(),
+        verifyAssertion: vi.fn().mockRejectedValue(thrown),
+      },
     });
     const nonce = (await request(b.app).get("/attest/challenge")).body.nonce;
     const res = await request(b.app)
@@ -184,7 +212,10 @@ describe("O1 — onError causes", () => {
   it("reports a throwing verifyAttestation as proof_rejected at register", async () => {
     const thrown = new Error("bad attestation");
     const b = build({
-      appleHooks: { verifyAttestation: vi.fn().mockRejectedValue(thrown), verifyAssertion: vi.fn() },
+      appleHooks: {
+        verifyAttestation: vi.fn().mockRejectedValue(thrown),
+        verifyAssertion: vi.fn(),
+      },
     });
     const nonce = (await request(b.app).get("/attest/challenge?purpose=attest")).body.nonce;
     const res = await request(b.app)
@@ -197,7 +228,12 @@ describe("O1 — onError causes", () => {
   it("a dependency error in a verifier hook gives 503 with cause dependency_failed", async () => {
     const dep = new AttestDependencyError("google down");
     const store = new MemoryAttestStore();
-    await store.saveKey("kid", { publicKey: "pk", counter: 0, environment: "production", createdAt: 0 });
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      createdAt: 0,
+    });
     const b = build({
       store,
       config: { mode: "real", apple },
@@ -222,26 +258,34 @@ describe("O1 — onError causes", () => {
       appleHooks: { verifyAttestation: vi.fn().mockRejectedValue(dep), verifyAssertion: vi.fn() },
     });
     const nonce = (await request(b.app).get("/attest/challenge?purpose=attest")).body.nonce;
-    const res = await request(b.app).post("/attest").send({ keyId: "kid", attestation: "dGVzdA==", nonce });
+    const res = await request(b.app)
+      .post("/attest")
+      .send({ keyId: "kid", attestation: "dGVzdA==", nonce });
     expect(res.status).toBe(503);
     expect(b.onError).toHaveBeenCalledWith(dep, { stage: "register", cause: "dependency_failed" });
   });
 
-  it.each(["sync", "async"])("a %s-throwing onVerdict does not change the response", async (kind) => {
-    const b = build({
-      onVerdict:
-        kind === "sync"
-          ? () => {
-              throw new Error("boom");
-            }
-          : (async () => {
-              throw new Error("boom");
-            }) as never,
-    });
-    const res = await protectedMock(b.app, verdict());
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
-  });
+  it.each(["sync", "async"])(
+    "a %s-throwing onVerdict does not change the response",
+    async (kind) => {
+      const b = build({
+        // The async variant deliberately returns a Promise to prove a rejecting hook is contained.
+        /* eslint-disable @typescript-eslint/no-misused-promises */
+        onVerdict:
+          kind === "sync"
+            ? () => {
+                throw new Error("boom");
+              }
+            : async () => {
+                throw new Error("boom");
+              },
+        /* eslint-enable @typescript-eslint/no-misused-promises */
+      });
+      const res = await protectedMock(b.app, verdict());
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ ok: true });
+    },
+  );
 
   it("a throwing onError does not change the response", async () => {
     const store = new MemoryAttestStore();

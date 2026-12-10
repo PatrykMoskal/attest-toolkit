@@ -1,207 +1,186 @@
-import CryptoKit
-import DeviceCheck
 import Foundation
 import React
 
-@objc(Attest)
-class AttestModule: NSObject, RCTBridgeModule {
-  static func moduleName() -> String! {
-    "Attest"
+/// Thin adapter between the ObjC++ TurboModule shim (`AttestModule.mm`) and AttestKit.
+/// All logic lives in `Attestor`, `ChallengeClient` and `MockGate`.
+@objc(AttestImpl)
+public class AttestImpl: NSObject {
+  @objc public override init() { super.init() }
+
+  private struct State {
+    var mode: AttestMode
+    var attestor: Attestor
+    var challenges: ChallengeClient
   }
-  private var baseUrl: String = ""
-  private var mode: String = "real"
-  private let signQueue = DispatchQueue(label: "com.attest.sign")
-  private var keyId: String?
-  private let keychainService = "com.attest.toolkit"
 
-  @objc static func requiresMainQueueSetup() -> Bool { false }
+  private let lock = NSLock()
+  private var state: State?
 
-  @objc func configure(
+  private static var isDebugBuild: Bool {
+    #if DEBUG
+      return true
+    #else
+      return false
+    #endif
+  }
+
+  private func current() -> State? {
+    lock.lock()
+    defer { lock.unlock() }
+    return state
+  }
+
+  private func fail(_ reject: RCTPromiseRejectBlock, _ error: Error) {
+    if let e = error as? AttestKitError {
+      reject(e.code, e.description, nil)
+    } else {
+      // Fixed text: never forward system error descriptions (they can contain URLs).
+      reject(AttestKitError.attestRejected.code, "Attestation failed", nil)
+    }
+  }
+
+  private func run(
+    _ reject: @escaping RCTPromiseRejectBlock, _ work: @escaping () async throws -> Void
+  ) {
+    Task {
+      do { try await work() } catch { fail(reject, error) }
+    }
+  }
+
+  @objc public func configure(
     _ options: NSDictionary,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    guard let baseUrl = options["baseUrl"] as? String else {
-      reject("E_CONFIG", "baseUrl required", nil)
+    guard let baseUrl = options["baseUrl"] as? String, let url = URL(string: baseUrl),
+      url.scheme != nil, url.host != nil
+    else {
+      fail(reject, AttestKitError.notConfigured)
       return
     }
-    self.baseUrl = baseUrl
-    self.mode = (options["mode"] as? String) ?? "real"
+    let mode: AttestMode
+    do {
+      mode = try MockGate.resolve(
+        mode: (options["mode"] as? String) ?? "", isDebugBuild: Self.isDebugBuild)
+    } catch {
+      fail(reject, error)
+      return
+    }
+    let challenges = ChallengeClient(baseURL: url)
+    let register: Attestor.Register = { keyId, attestation, nonce in
+      try await Self.postAttest(
+        baseURL: url, keyId: keyId, attestation: attestation, nonce: nonce)
+    }
+    let attestor = Attestor(
+      service: DCAppAttestServiceAdapter(), keyStore: KeychainKeyStore(),
+      challenges: challenges, register: register)
+    lock.lock()
+    state = State(mode: mode, attestor: attestor, challenges: challenges)
+    lock.unlock()
     resolve(nil)
   }
 
-  @objc func isSupported(
+  @objc public func isSupported(
     _ resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    if mode == "mock" {
-      resolve(true)
-      return
-    }
-    if #available(iOS 14.0, *) {
-      resolve(DCAppAttestService.shared.isSupported)
-    } else {
-      resolve(false)
-    }
+    guard let s = current() else { return fail(reject, AttestKitError.notConfigured) }
+    resolve(s.mode == .mock ? true : DCAppAttestServiceAdapter().isSupported)
   }
 
-  @objc func attest(
+  @objc public func attest(
     _ resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    if mode == "mock" {
-      resolve(nil)
-      return
-    }
-    guard #available(iOS 14.0, *), DCAppAttestService.shared.isSupported else {
-      resolve(nil)
-      return
-    }
-    DCAppAttestService.shared.generateKey { keyId, error in
-      if let error = error {
-        reject("E_ATTEST", error.localizedDescription, error)
-        return
-      }
-      guard let keyId = keyId else {
-        reject("E_ATTEST", "missing key", nil)
-        return
-      }
-      self.saveKeyId(keyId)
-      self.keyId = keyId
+    guard let s = current() else { return fail(reject, AttestKitError.notConfigured) }
+    if s.mode == .mock { return resolve(nil) }
+    run(reject) {
+      try await s.attestor.attest()
       resolve(nil)
     }
   }
 
-  @objc func signRequest(
+  @objc public func resetKey(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let s = current() else { return fail(reject, AttestKitError.notConfigured) }
+    run(reject) {
+      try await s.attestor.reset()
+      resolve(nil)
+    }
+  }
+
+  @objc public func signRequest(
     _ req: NSDictionary,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    signQueue.async {
-      guard let method = req["method"] as? String,
-            let path = req["path"] as? String,
-            let bodyB64 = req["body"] as? String,
-            let body = Data(base64Encoded: bodyB64) else {
-        reject("E_SIGN", "invalid request", nil)
+    guard let s = current() else { return fail(reject, AttestKitError.notConfigured) }
+    guard let method = req["method"] as? String, let path = req["path"] as? String,
+      let bodyB64 = req["body"] as? String, let body = Data(base64Encoded: bodyB64)
+    else {
+      return fail(reject, AttestKitError.notConfigured)
+    }
+    run(reject) {
+      if s.mode == .mock {
+        // Debug builds only (MockGate). Real mode never sends placeholder headers.
+        let nonce = try await s.challenges.fetch(purpose: "assert")
+        resolve(Self.mockHeaders(nonce: nonce))
         return
       }
-      self.fetchChallenge { nonceResult in
-        switch nonceResult {
-        case .failure(let error):
-          reject("E_NONCE", error.localizedDescription, error)
-        case .success(let nonce):
-          if self.mode == "mock" {
-            resolve(self.mockHeaders(nonce: nonce))
-            return
-          }
-          guard #available(iOS 14.0, *),
-                DCAppAttestService.shared.isSupported,
-                let keyId = self.loadKeyId() else {
-            resolve(self.unverifiedHeaders(nonce: nonce))
-            return
-          }
-          let hashData = AttestHashing.concatPayload(
-            method: method.uppercased(),
-            path: path,
-            nonce: nonce,
-            body: body
-          )
-          let digest = Data(SHA256.hash(data: hashData))
-          DCAppAttestService.shared.generateAssertion(keyId, clientDataHash: digest) { assertion, error in
-            if let error = error {
-              reject("E_ASSERTION", error.localizedDescription, error)
-              return
-            }
-            guard let assertion = assertion else {
-              reject("E_ASSERTION", "missing assertion", nil)
-              return
-            }
-            resolve([
-              "X-Attest-Platform": "ios",
-              "X-Attest-Nonce": nonce,
-              "X-Attest-Key-Id": keyId,
-              "X-Attest-Assertion": assertion.base64EncodedString(),
-            ])
-          }
-        }
-      }
+      resolve(try await s.attestor.sign(method: method, path: path, body: body))
     }
   }
 
-  @objc func computeHashHex(
+  @objc public func computeHashHexForTest(
     _ method: String,
     path: String,
     nonce: String,
-    bodyB64: String,
+    body bodyB64: String,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
     guard let body = Data(base64Encoded: bodyB64) else {
-      reject("E_HASH", "invalid body", nil)
-      return
+      return fail(reject, AttestKitError.notConfigured)
     }
     resolve(AttestHashing.computeClientHashHex(method: method, path: path, nonce: nonce, body: body))
   }
 
-  private func fetchChallenge(completion: @escaping (Result<String, Error>) -> Void) {
-    guard let url = URL(string: "\(baseUrl)/attest/challenge") else {
-      completion(.failure(NSError(domain: "Attest", code: 1)))
-      return
-    }
-    var request = URLRequest(url: url)
-    request.httpMethod = "GET"
-    URLSession.shared.dataTask(with: request) { data, _, error in
-      if let error = error {
-        completion(.failure(error))
-        return
-      }
-      guard let data = data,
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let nonce = json["nonce"] as? String else {
-        completion(.failure(NSError(domain: "Attest", code: 2)))
-        return
-      }
-      completion(.success(nonce))
-    }.resume()
-  }
-
-  private func mockHeaders(nonce: String) -> [String: String] {
+  private static func mockHeaders(nonce: String) -> [String: String] {
     [
       "X-Attest-Platform": "ios",
       "X-Attest-Nonce": nonce,
-      "X-Attest-Mock-Verdict": "{\"trusted\":true,\"platform\":\"ios\",\"app\":\"genuine\",\"device\":\"strong\",\"risk\":\"low\",\"reasons\":[],\"raw\":{}}",
+      "X-Attest-Mock-Verdict":
+        "{\"trusted\":true,\"platform\":\"ios\",\"app\":\"genuine\",\"device\":\"strong\",\"risk\":\"low\",\"reasons\":[],\"raw\":{}}",
     ]
   }
 
-  private func unverifiedHeaders(nonce: String) -> [String: String] {
-    [
-      "X-Attest-Platform": "unverified",
-      "X-Attest-Nonce": nonce,
-    ]
-  }
-
-  private func saveKeyId(_ keyId: String) {
-    let data = Data(keyId.utf8)
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: keychainService,
-      kSecAttrAccount as String: "attestKeyId",
-      kSecValueData as String: data,
-    ]
-    SecItemDelete(query as CFDictionary)
-    SecItemAdd(query as CFDictionary, nil)
-  }
-
-  private func loadKeyId() -> String? {
-    let query: [String: Any] = [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: keychainService,
-      kSecAttrAccount as String: "attestKeyId",
-      kSecReturnData as String: true,
-    ]
-    var item: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &item)
-    guard status == errSecSuccess, let data = item as? Data else { return nil }
-    return String(data: data, encoding: .utf8)
+  /// `POST /attest`: 204 means registered; any other outcome is `.attestRejected`.
+  private static func postAttest(
+    baseURL: URL, keyId: String, attestation: String, nonce: String
+  ) async throws {
+    var base = baseURL.absoluteString
+    while base.hasSuffix("/") { base.removeLast() }
+    guard let url = URL(string: "\(base)/attest") else { throw AttestKitError.notConfigured }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 10
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: [
+      "keyId": keyId, "attestation": attestation, "nonce": nonce,
+    ])
+    do {
+      let (_, resp) = try await URLSession.shared.data(for: request)
+      guard (resp as? HTTPURLResponse)?.statusCode == 204 else {
+        throw AttestKitError.attestRejected
+      }
+    } catch let e as AttestKitError {
+      throw e
+    } catch let e as URLError where e.code == .timedOut {
+      throw AttestKitError.nonceTimeout
+    } catch {
+      throw AttestKitError.attestRejected
+    }
   }
 }

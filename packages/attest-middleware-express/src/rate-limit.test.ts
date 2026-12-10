@@ -6,7 +6,7 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runRateLimiterContract } from "../../../test-support/rate-limiter-contract.js";
 import { createAttestRouter } from "./middleware.js";
-import { InMemoryRateLimiter } from "./rate-limit.js";
+import { InMemoryRateLimiter, rateLimitIpKey } from "./rate-limit.js";
 
 beforeEach(() => vi.stubEnv("ATTEST_ALLOW_MOCK", "1"));
 afterEach(() => vi.unstubAllEnvs());
@@ -83,15 +83,23 @@ describe("rate limiting in the router", () => {
 
   it("a spoofed X-Forwarded-For does not reset the limit with trustProxy false", async () => {
     const app = build(limits({ c: 1 }));
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status,
+    ).toBe(200);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status,
+    ).toBe(429);
   });
 
   it("ignores the app's own `trust proxy` setting: config.trustProxy false still limits a spoofed X-Forwarded-For", async () => {
     const app = build(limits({ c: 1 }));
     app.set("trust proxy", true); // req.ip would now follow X-Forwarded-For
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status).toBe(200);
-    expect((await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status).toBe(429);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1")).status,
+    ).toBe(200);
+    expect(
+      (await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2")).status,
+    ).toBe(429);
   });
 
   it("POST /attest: a spoofed X-Forwarded-For does not reset the IP limit (trust proxy true on the app, trustProxy false)", async () => {
@@ -114,6 +122,67 @@ describe("rate limiting in the router", () => {
     const res = await request(app).get("/attest/challenge");
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+  });
+
+  it("a limiter whose hit() throws synchronously gives 503 attest_unavailable on both routes", async () => {
+    const hit = vi.fn().mockImplementation(() => {
+      throw new Error("sync boom");
+    });
+    const app = build({}, { hit } as unknown as InMemoryRateLimiter);
+    const c = await request(app).get("/attest/challenge");
+    expect(c.status).toBe(503);
+    expect(c.body).toEqual({ error: "attest_unavailable", reasons: [] });
+    const p = await request(app)
+      .post("/attest")
+      .send({ keyId: "k1", attestation: "dGVzdA==", nonce: "n" });
+    expect(p.status).toBe(503);
+    expect(p.body).toEqual({ error: "attest_unavailable", reasons: [] });
+  });
+
+  describe("IPv6 keys", () => {
+    const getFrom = (app: express.Express, ip: string) =>
+      request(app).get("/attest/challenge").set("X-Forwarded-For", ip);
+
+    it("two addresses in one IPv6 /64 share a bucket", async () => {
+      const app = build({ trustProxy: true, ...limits({ c: 1 }) });
+      expect((await getFrom(app, "2001:db8:1:2::a")).status).toBe(200);
+      expect((await getFrom(app, "2001:db8:1:2:ffff::1")).status).toBe(429);
+    });
+
+    it("different /64s get different buckets", async () => {
+      const app = build({ trustProxy: true, ...limits({ c: 1 }) });
+      expect((await getFrom(app, "2001:db8:1:2::1")).status).toBe(200);
+      expect((await getFrom(app, "2001:db8:1:3::1")).status).toBe(200);
+    });
+
+    it("a compressed and an expanded form give the same key", () => {
+      expect(rateLimitIpKey("2001:db8::1")).toBe(
+        rateLimitIpKey("2001:0db8:0000:0000:0000:0000:0000:0001"),
+      );
+      expect(rateLimitIpKey("2001:db8:1:2::a")).toBe("2001:0db8:0001:0002::/64");
+      expect(rateLimitIpKey("::1")).toBe("0000:0000:0000:0000::/64");
+      expect(rateLimitIpKey("2001:DB8:1:2::a")).toBe("2001:0db8:0001:0002::/64");
+    });
+
+    it("an IPv4-mapped address keys as IPv4", () => {
+      expect(rateLimitIpKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+      expect(rateLimitIpKey("::ffff:cb00:7107")).toBe("203.0.113.7");
+    });
+
+    it("a NAT64 (64:ff9b::/96) address keys as its embedded IPv4", () => {
+      expect(rateLimitIpKey("64:ff9b::192.0.2.1")).toBe("192.0.2.1");
+      expect(rateLimitIpKey("64:ff9b::c000:201")).toBe("192.0.2.1");
+      expect(rateLimitIpKey("64:ff9b::192.0.2.1")).not.toBe(rateLimitIpKey("64:ff9b::192.0.2.2"));
+      expect(rateLimitIpKey("64:ff9b:1::1")).toBe("0064:ff9b:0001:0000::/64");
+    });
+
+    it("strips a zone id, and returns IPv4 and non-IP input unchanged", () => {
+      expect(rateLimitIpKey("fe80::1%eth0")).toBe("fe80:0000:0000:0000::/64");
+      expect(rateLimitIpKey("203.0.113.7")).toBe("203.0.113.7");
+      expect(rateLimitIpKey("unknown")).toBe("unknown");
+      expect(rateLimitIpKey("")).toBe("");
+      expect(rateLimitIpKey("%%%")).toBe("%%%");
+    });
   });
 
   it("trustProxy 1 keys by the first untrusted X-Forwarded-For hop", async () => {
@@ -207,7 +276,9 @@ describe("rate limiting in the router", () => {
     const res = await request(app).post("/attest").send({ keyId, attestation: "x", nonce: "n" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "invalid_request", reasons: [] });
-    expect(hit.mock.calls.filter(([k]) => (k as string).startsWith("register:key:"))).toHaveLength(0);
+    expect(hit.mock.calls.filter(([k]) => (k as string).startsWith("register:key:"))).toHaveLength(
+      0,
+    );
   });
 
   it("a valid 44-char keyId is counted under a hashed key", async () => {

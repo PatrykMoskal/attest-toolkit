@@ -13,7 +13,7 @@ If that path is missing:
 3. Or: `xcodebuild -downloadPlatform iOS`
 4. Run once: `sudo xcodebuild -runFirstLaunch`
 
-This repo **postinstall** patches the RN CLI to boot the simulator with `simctl` when `Simulator.app` is missing (headless). You still need a simulator **runtime** installed for builds.
+`pnpm run demo:setup` (run once after `pnpm install`; a plain install patches nothing) patches the RN CLI to boot the simulator with `simctl` when `Simulator.app` is missing (headless). You still need a simulator **runtime** installed for builds.
 
 ## CocoaPods / xcfilelist errors
 
@@ -30,6 +30,7 @@ Always build with **`BankHost.xcworkspace`**, not `BankHost.xcodeproj`.
 ```bash
 pnpm run demo:server
 pnpm run demo:metro
+pnpm run demo:setup         # once after pnpm install
 pnpm run demo:pod-install   # once, or after native dep changes
 pnpm run demo:ios
 ```

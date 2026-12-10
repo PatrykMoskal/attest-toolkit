@@ -8,16 +8,20 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "node ../../scripts/run-tsup.mjs src/index.ts --format esm --dts --clean",
-    "test": "node ../../scripts/run-vitest.mjs run",
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "lint": "eslint src --max-warnings 0",
+    "test": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "attest-core": "workspace:*"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^2.1.8",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"

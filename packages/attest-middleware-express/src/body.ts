@@ -13,11 +13,7 @@ const DRAIN_EXTRA_BYTES = 1_048_576;
  * For a global `express.json({ verify: attestRawBodyVerify })`: keeps a copy
  * of the raw bytes so attest() can hash the body the parser consumed.
  */
-export function attestRawBodyVerify(
-  req: IncomingMessage,
-  _res: ServerResponse,
-  buf: Buffer,
-): void {
+export function attestRawBodyVerify(req: IncomingMessage, _res: ServerResponse, buf: Buffer): void {
   (req as AttestRequest).attestRawBody = new Uint8Array(buf);
 }
 

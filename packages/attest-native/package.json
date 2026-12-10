@@ -22,13 +22,14 @@
     "react-native.config.js"
   ],
   "scripts": {
-    "build": "node ../../scripts/run-bob.mjs build",
+    "build": "bob build",
+    "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "node ../../scripts/run-vitest.mjs run"
+    "test": "vitest run"
   },
   "peerDependencies": {
     "react": "*",
-    "react-native": "*"
+    "react-native": ">=0.76"
   },
   "devDependencies": {
     "react-native-builder-bob": "^0.40.5",
@@ -39,8 +40,28 @@
     "source": "src",
     "output": "lib",
     "targets": [
-      ["module", { "esm": true }],
-      ["typescript", { "tsc": "../../node_modules/typescript/bin/tsc" }]
-    ]
+      [
+        "module",
+        {
+          "esm": true
+        }
+      ],
+      [
+        "typescript",
+        {
+          "tsc": "../../node_modules/typescript/bin/tsc",
+          "project": "tsconfig.build.json"
+        }
+      ]
+    ],
+    "exclude": "{**/__tests__/**,**/__fixtures__/**,**/__mocks__/**,**/*.test.ts,**/*.test.tsx}"
+  },
+  "codegenConfig": {
+    "name": "RNAttestSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.attestnative"
+    }
   }
 }

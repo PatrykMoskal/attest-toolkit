@@ -28,10 +28,7 @@ describe("evaluatePolicy", () => {
   });
 
   it("denies unverified devices", () => {
-    const policy = require({ app: "genuine" })
-      .onUnverified("deny")
-      .onFail("step-up")
-      .build();
+    const policy = require({ app: "genuine" }).onUnverified("deny").onFail("step-up").build();
     const verdict: Verdict = {
       ...trustedVerdict,
       device: "unverified",
@@ -84,10 +81,7 @@ describe("evaluatePolicy", () => {
     "TOKEN_EXPIRED",
     "ENVIRONMENT_MISMATCH",
   ] as const)("denies %s even when onFail is step-up", (reason) => {
-    const policy = require({})
-      .onUnverified("allow")
-      .onFail("step-up")
-      .build();
+    const policy = require({}).onUnverified("allow").onFail("step-up").build();
     const verdict: Verdict = {
       ...trustedVerdict,
       trusted: false,

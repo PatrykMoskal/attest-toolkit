@@ -1,6 +1,5 @@
 package com.attestnative
 
-import android.util.Base64
 import java.security.MessageDigest
 
 object AttestHashing {
@@ -16,7 +15,7 @@ object AttestHashing {
   }
 
   fun concatPayload(method: String, path: String, nonce: String, body: ByteArray): ByteArray {
-  val methodBytes = method.toByteArray(Charsets.UTF_8)
+    val methodBytes = method.toByteArray(Charsets.UTF_8)
     val pathBytes = path.toByteArray(Charsets.UTF_8)
     val nonceBytes = nonce.toByteArray(Charsets.UTF_8)
     return methodBytes + byteArrayOf(0x0A) +
@@ -25,8 +24,7 @@ object AttestHashing {
       body
   }
 
-  fun encodeClientHashBase64(method: String, path: String, nonce: String, body: ByteArray): String {
-    val hash = MessageDigest.getInstance("SHA-256").digest(concatPayload(method.uppercase(), path, nonce, body))
-    return Base64.encodeToString(hash, Base64.NO_WRAP)
-  }
+  /** Raw SHA-256 clientHash (SPEC §7.2). The caller base64-encodes it for Play Integrity `requestHash`. */
+  fun clientHash(method: String, path: String, nonce: String, body: ByteArray): ByteArray =
+    MessageDigest.getInstance("SHA-256").digest(concatPayload(method.uppercase(), path, nonce, body))
 }

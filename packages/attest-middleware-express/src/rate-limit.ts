@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import { isIP } from "node:net";
 import proxyaddr from "proxy-addr";
 
 export interface InMemoryRateLimiterOptions {
@@ -63,4 +64,51 @@ export function compileTrust(trustProxy: boolean | number | string): TrustFn {
 /** The client IP. With `trustProxy: false` it is the socket address. */
 export function clientIp(req: Request, trust: TrustFn): string {
   return proxyaddr(req, trust) || "unknown";
+}
+
+/** Expand an IPv6 address (no zone) to its eight 16-bit groups. Input must satisfy `isIP(...) === 6`. */
+function ipv6Groups(ip: string): number[] {
+  let text = ip;
+  const lastColon = text.lastIndexOf(":");
+  if (text.includes(".")) {
+    // Trailing dotted IPv4 (::ffff:1.2.3.4) is two groups.
+    const o = text
+      .slice(lastColon + 1)
+      .split(".")
+      .map(Number);
+    const hi = (((o[0] ?? 0) << 8) | (o[1] ?? 0)).toString(16);
+    const lo = (((o[2] ?? 0) << 8) | (o[3] ?? 0)).toString(16);
+    text = `${text.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+  const [head = "", tail] = text.split("::");
+  const h = head === "" ? [] : head.split(":");
+  const t = tail === undefined || tail === "" ? [] : tail.split(":");
+  const fill = tail === undefined ? [] : new Array<string>(8 - h.length - t.length).fill("0");
+  return [...h, ...fill, ...t].map((g) => parseInt(g, 16));
+}
+
+/**
+ * Rate-limit key part for a client address. One IPv6 host owns a whole /64, so
+ * IPv6 is keyed by its /64 (`xxxx:xxxx:xxxx:xxxx::/64`, lowercase, zero-padded);
+ * an IPv4-mapped address (`::ffff:a.b.c.d`, or the hex form) and a NAT64 address
+ * (`64:ff9b::/96`) key as the embedded IPv4. IPv4
+ * and anything that is not an IP (such as "unknown") come back unchanged.
+ * Never throws.
+ */
+export function rateLimitIpKey(ip: string): string {
+  const addr = ip.includes("%") ? ip.slice(0, ip.indexOf("%")) : ip;
+  if (isIP(addr) !== 6) return ip;
+  const g = ipv6Groups(addr);
+  if (g.length !== 8) return ip;
+  const mapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff;
+  // NAT64 well-known prefix 64:ff9b::/96: the last 32 bits are the client's IPv4 address.
+  const nat64 = g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0);
+  if (mapped || nat64) {
+    const [a = 0, b = 0] = g.slice(6);
+    return `${a >> 8}.${a & 0xff}.${b >> 8}.${b & 0xff}`;
+  }
+  return `${g
+    .slice(0, 4)
+    .map((x) => x.toString(16).padStart(4, "0"))
+    .join(":")}::/64`;
 }

@@ -6,7 +6,11 @@ import { RedisRateLimiter } from "./rate-limit.js";
 function fakeRedis() {
   const defineCommand = vi.fn();
   const attestRateHit = vi.fn();
-  return { redis: { defineCommand, attestRateHit } as unknown as Redis, defineCommand, attestRateHit };
+  return {
+    redis: { defineCommand, attestRateHit } as unknown as Redis,
+    defineCommand,
+    attestRateHit,
+  };
 }
 
 describe("RedisRateLimiter", () => {
@@ -18,7 +22,10 @@ describe("RedisRateLimiter", () => {
     const f = fakeRedis();
     f.attestRateHit.mockResolvedValue(1);
     const l = new RedisRateLimiter(f.redis, { prefix: "p:" });
-    expect(f.defineCommand).toHaveBeenCalledWith("attestRateHit", expect.objectContaining({ numberOfKeys: 1 }));
+    expect(f.defineCommand).toHaveBeenCalledWith(
+      "attestRateHit",
+      expect.objectContaining({ numberOfKeys: 1 }),
+    );
     expect(await l.hit("challenge:ip:1.2.3.4", 5, 60)).toBe(true);
     expect(f.attestRateHit).toHaveBeenCalledWith("p:{attest}:rl:challenge:ip:1.2.3.4", "5", "60");
   });

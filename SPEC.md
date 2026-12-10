@@ -131,7 +131,10 @@ interface AttestClient {
   attest(): Promise<void>;
 
   /** Main entry point: signs and sends the request, with KEY_UNKNOWN recovery. */
-  attestFetch(input: string | URL, init?: RequestInit): Promise<Response>;
+  attestFetch(
+    input: string | URL,
+    init?: Omit<RequestInit, "body"> & { body?: string | ArrayBuffer | Uint8Array },
+  ): Promise<Response>;
 
   /** Advanced use: returns headers to attach to a request the app sends itself. Serialized per device (see D5). */
   signRequest(req: {
@@ -143,13 +146,31 @@ interface AttestClient {
   /** Deletes the local key; the next attest() registers a new one. */
   resetKey(): Promise<void>;
 }
+
+type AttestErrorCode =
+  | "E_NOT_CONFIGURED" | "E_UNSUPPORTED" | "E_NONCE_TIMEOUT" | "E_ATTEST_REJECTED"
+  | "E_KEY_INVALID" | "E_KEYCHAIN" | `E_NONCE_HTTP_${number}` | `E_INTEGRITY_${string}`;
+
+/** Every client rejection is an AttestError. Messages never contain a URL. */
+class AttestError extends Error { code: AttestErrorCode }
+
+/** Maps a native rejection (an object with a `code`) to an AttestError; an unknown code gives E_ATTEST_REJECTED. */
+function toAttestError(e: unknown): AttestError;
 ```
 
 Behaviour:
+- `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
+- `attestFetch` parses URLs itself and never uses the platform `URL` (React Native's `URL` does not implement `pathname`/`search`). Only http(s) is accepted. The path is percent-encoded with the WHATWG path set plus `|`, `^`, `[`, `]`, and the query with the WHATWG query set plus `{`, `}`, `|`, `^`, `` ` ``, `[`, `]`, `'` (the characters the native stacks would re-encode, so the signed PATH equals the wire bytes). Existing valid `%XX` sequences are kept as is (case preserved); a `%` not followed by two hex digits becomes `%25`; a `#fragment` is dropped. Dot segments (raw or `%2e`), backslashes and user info reject `E_UNSUPPORTED`. PATH and the sent URL come from the same parse. A `URL` object is read through `toString()`; on React Native, pass strings. A missing native module rejects `E_UNSUPPORTED`.
+- `attestFetch` omits the `body` key from the fetch init when the body is empty (every method; signing still uses empty bytes). A non-empty body without a caller `Content-Type` (any header form, case-insensitive) gets `text/plain;charset=UTF-8` for a string and `application/octet-stream` for an `ArrayBuffer` or `Uint8Array`, because Android's React Native networking rejects a body without a content type. A caller-supplied `Content-Type` is kept unchanged.
+- The package exports the default export `AttestClient` (also named), the values `AttestError` and `toAttestError`, and the types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure` and `SignRequestParams`. Nothing else is public; the native module accessor is internal.
 - `attestFetch(input, init?)` is the main API. `signRequest` stays for advanced use. `attest()` is idempotent.
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.
 - If the provider has expired on Android (`INTEGRITY_TOKEN_PROVIDER_INVALID`), the module re-prepares it once and retries.
+- Every method except `configure` (`isSupported`, `attest`, `resetKey`, `signRequest`) rejects `E_NOT_CONFIGURED` when called before a successful `configure()`, on both platforms.
+- On a device that does not support the platform proof, `attest()` does nothing and `signRequest` returns only `X-Attest-Platform: unverified` and `X-Attest-Nonce` (an explicit unverified marker, on both platforms). The server policy decides what to do with it.
+- Android: `isSupported()` is `false` when Google Play services is unavailable. On a supported device a Play Integrity error rejects `E_INTEGRITY_<n>` (never a fallback to `unverified`), where `<n>` is the numeric `StandardIntegrityErrorCode` (for example `E_INTEGRITY_-19` is `INTEGRITY_TOKEN_PROVIDER_INVALID`). Every Play call times out after 30 s; a timeout, or a failure that carries no Play error code, rejects `E_ATTEST_REJECTED`. Android never rejects `E_KEY_INVALID`. A missing or non-numeric `androidCloudProjectNumber` in `real` mode is `E_NOT_CONFIGURED`. `mock` requires a debuggable app (`FLAG_DEBUGGABLE`), else `E_UNSUPPORTED`. `resetKey()` drops the cached provider. A challenge response that is not valid HTTP rejects `E_NONCE_HTTP_0`, as on iOS.
+- iOS: `signRequest` on a supported device with no stored key rejects `E_KEY_INVALID` (the JS client recovers once, see above). A Keychain failure rejects `E_KEYCHAIN` and never falls back to `unverified`. `mock` works only in a `DEBUG` build; in any other build `configure` with mode `mock` rejects `E_UNSUPPORTED`. `resetKey()` deletes the stored key ID. The `POST /attest` request times out after 10 s and rejects `E_NONCE_TIMEOUT`; any other registration failure rejects `E_ATTEST_REJECTED`.
 
 ### 7.2 Request hashing spec (normative, the single most important contract) — K7, K8
 
@@ -185,7 +206,7 @@ Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, 
 - `POST /attest` takes `{ keyId, attestation, nonce }` (iOS only, `purpose=attest` nonce) and returns `204`. `keyId` is 1 to 64 characters of base64 or base64url (an App Attest keyId is 44); any other value gives 400. Android has no `keyId` on this endpoint. It never overwrites an existing `keyId`.
 - Protected routes are `app.post("/transfer", ...attest(deps, { policy }), handler)`. The verdict is available at `req.attest`.
 
-Rate limits (M3): `RateLimiter` is `{ hit(key, limit, windowSec): Promise<boolean> }` (`true` means allowed), a fixed window per key. The default is `InMemoryRateLimiter({ maxKeys: 10_000 })`, which drops expired windows and then the oldest key when full. Pass `rateLimit: new RedisRateLimiter(redis, { prefix? })` (from `attest-store-redis`) when you run more than one process. Keys are `challenge:ip:<ip>`, `register:ip:<ip>` and `register:key:<sha256 hex of keyId>`. The client IP comes from `config.trustProxy` with `proxy-addr` (the package behind Express `req.ip`); `false` uses the socket address, so a spoofed `X-Forwarded-For` has no effect. Behind a proxy or load balancer you must set `config.trustProxy`, otherwise all clients share one limit (they all appear as the proxy's address). The middleware never changes the app's `trust proxy` setting. The per-IP limit on `POST /attest` runs before the JSON body is parsed (after the 501 check), so unparseable or oversize bodies count. The per-`keyId` limit runs after the body is validated. The `keyId` budget is charged before proof of ownership, so a caller who knows a `keyId` can use up its hourly budget. This is accepted: a `keyId` is the hash of a key that only the device holds until it registers, the per-IP limit runs first, and the app can recover by calling `resetKey()` and then `attest()`, which registers a fresh key (and `keyId`). The client does not do this on 429 by itself. A limiter error gives 503 (K2).
+Rate limits (M3): `RateLimiter` is `{ hit(key, limit, windowSec): Promise<boolean> }` (`true` means allowed), a fixed window per key. The default is `InMemoryRateLimiter({ maxKeys: 10_000 })`, which drops expired windows and then the oldest key when full. Pass `rateLimit: new RedisRateLimiter(redis, { prefix? })` (from `attest-store-redis`) when you run more than one process. Keys are `challenge:ip:<ip>`, `register:ip:<ip>` and `register:key:<sha256 hex of keyId>`. IPv6 clients are keyed by their /64 (`<ip>` is `xxxx:xxxx:xxxx:xxxx::/64`); IPv4-mapped addresses and NAT64 (`64:ff9b::/96`) addresses are keyed as the embedded IPv4. `InMemoryRateLimiter` is per process and evicts across all key kinds when full: use `RedisRateLimiter` in production. The client IP comes from `config.trustProxy` with `proxy-addr` (the package behind Express `req.ip`); `false` uses the socket address, so a spoofed `X-Forwarded-For` has no effect. Behind a proxy or load balancer you must set `config.trustProxy`, otherwise all clients share one limit (they all appear as the proxy's address). The middleware never changes the app's `trust proxy` setting. The per-IP limit on `POST /attest` runs before the JSON body is parsed (after the 501 check), so unparseable or oversize bodies count. The per-`keyId` limit runs after the body is validated. The `keyId` budget is charged before proof of ownership, so a caller who knows a `keyId` can use up its hourly budget. This is accepted: a `keyId` is the hash of a key that only the device holds until it registers, the per-IP limit runs first, and the app can recover by calling `resetKey()` and then `attest()`, which registers a fresh key (and `keyId`). The client does not do this on 429 by itself. A limiter error gives 503 (K2).
 
 Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `debug: true`, which production rejects.
 
@@ -315,7 +336,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 | `apple.teamId` + `apple.bundleId` | strings, set together; `teamId` has no dot | — |
 | `apple.appIds` | `TEAMID.bundle.id` strings; merged with `teamId.bundleId`, de-duplicated, at least one | `[]` |
 | `apple.allowDevelopmentEnvironment` | boolean | `false` |
-| `apple.allowedValidationCategories` | integer[] | `[4]` |
+| `apple.allowedValidationCategories` | integer[] (non-empty, 0 – 2³²−1) | `[4]` |
 | `google.packageName` | string | — |
 | `google.cloudProjectNumber` | digit string | — |
 | `google.maxTokenAgeSec` | integer, 1–600 | `60` |
@@ -333,7 +354,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
   - Assertions: a stored `development` key when `allowDevelopmentEnvironment` is `false`, or a stored `validationCategory` that is no longer in `allowedValidationCategories`, gives `ENVIRONMENT_MISMATCH` (hard, §7.5).
   - Production default `[4]` (App Store only; the owner accepted this default, O4). UAT uses `[2, 4]` so TestFlight builds register.
   - Real-mode development with a dev-signed build (category 3) needs `allowedValidationCategories` to include `3` (for example `[3, 4]`) as well as `allowDevelopmentEnvironment: true`; otherwise registration gives 403 `ENVIRONMENT_MISMATCH`. Never include `3` in production.
-- Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
+- Production guardrail: startup fails when mock is on, when `apple.allowDevelopmentEnvironment` is true, when `apple.allowedValidationCategories` includes 3 (development-signed), or when `debug` is true, unless `NODE_ENV` is on the allow-list below.
 - Mock mode (K13) needs `mode: "mock"` and `ATTEST_ALLOW_MOCK=1`. `NODE_ENV` must be `development`, `test` or `sit` (allow-list, case-insensitive). The guardrail runs in `createAttestRouter`, `attest()` and `attestMiddleware()`. Client: the mock branch exists only in debug builds (`#if DEBUG`, `FLAG_DEBUGGABLE`, `__DEV__`).
 
 ### 7.9 Body contract — K6, K7
@@ -360,9 +381,9 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 
 ### 7.11 Dependency errors and the Google decoder (R8, A8)
 
-`attest-core` exports `class AttestDependencyError extends Error` (constructor `(message, { cause? })`). A verifier hook throws it when a dependency is unavailable. `verifyIosAttestation`, `verifyIosAssertion` and `verifyAndroidToken` rethrow it instead of mapping it to `SIGNATURE_INVALID`, so the middleware answers 503 `attest_unavailable` and reports `onError` with `cause: "dependency_failed"`. Any other hook error still gives `SIGNATURE_INVALID` plus `proof_rejected`.
+`attest-core` exports `class AttestDependencyError extends Error` (constructor `(message, { cause? })`). A verifier hook throws it when a dependency is unavailable. `AttestDependencyError.is(e)` is the check the verifiers use instead of `instanceof`: it reads a non-enumerable `Symbol.for("attest-toolkit.AttestDependencyError")` brand, so an error from a second copy of `attest-core` still counts. `verifyIosAttestation`, `verifyIosAssertion` and `verifyAndroidToken` rethrow it instead of mapping it to `SIGNATURE_INVALID`, so the middleware answers 503 `attest_unavailable` and reports `onError` with `cause: "dependency_failed"`. A `decodeToken` result that is `null`, a non-object, or an array gives `SIGNATURE_INVALID`. Any other hook error still gives `SIGNATURE_INVALID` plus `proof_rejected`.
 
-`attest-google` exports `createGoogleApiDecodeHooks({ credentials, packageName, timeoutMs = 5000, client? })`, which calls Google's `decodeIntegrityToken` through the optional peer `@googleapis/playintegrity`. HTTP 400 from the Play Integrity endpoint (`playintegrity.googleapis.com`, or an error with no request URL) is a plain error (`SIGNATURE_INVALID`). A 400 from any other host, such as the OAuth token endpoint (`oauth2.googleapis.com`), or an OAuth error body (`invalid_grant`, `invalid_client`, `unauthorized_client`) means our service-account credentials failed (revoked key, deleted account, clock skew), so it is a dependency error. A timeout, a network error, HTTP 401, 403, 404, 429 or 5xx, or a missing peer throws `AttestDependencyError`. Ruling: 401, 403 and 404 mean our credentials or package name are wrong, which is not the client's fault, so they are dependency errors.
+`attest-google` exports `createGoogleApiDecodeHooks({ credentials?, packageName, timeoutMs = 5000, client? })`, which calls Google's `decodeIntegrityToken` through the optional peer `@googleapis/playintegrity`. HTTP 400 from the Play Integrity endpoint (`playintegrity.googleapis.com`, or an error with no request URL) is a plain error (`SIGNATURE_INVALID`). A 400 from any other host, such as the OAuth token endpoint (`oauth2.googleapis.com`), or an OAuth error body (`invalid_grant`, `invalid_client`, `unauthorized_client`) means our service-account credentials failed (revoked key, deleted account, clock skew), so it is a dependency error. `timeoutMs` must be a positive integer no greater than 2147483647; otherwise `createGoogleApiDecodeHooks` throws `TypeError` at creation. The client is built with `new auth.JWT({ email, key, keyId, scopes })` (plus `universeDomain` and `quotaProjectId` when the JSON has non-empty `universe_domain` and `quota_project_id` strings) from the service-account JSON (`GoogleAuth({ credentials })` and `fromJSON` print deprecation warnings). Only service-account keys are accepted (`client_email` and `private_key` non-empty strings, `type` absent or `service_account`); anything else, such as `external_account` or `authorized_user`, throws `TypeError` at creation. Exactly one of `credentials` and `client` is required (neither or both throws `TypeError("attest-google: pass exactly one of credentials or client")` at creation). `client` is the supported route for non-key auth, such as Application Default Credentials or Workload Identity Federation: pass a ready client, e.g. `playintegrity({ version: "v1", auth: new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/playintegrity"] }) })`; no credential parsing or service-account checks run for it. A timeout, a network error, HTTP 401, 403, 404, 429 or 5xx, or a missing peer throws `AttestDependencyError`. Ruling: 401, 403 and 404 mean our credentials or package name are wrong, which is not the client's fault, so they are dependency errors.
 
 ## 8. Environments
 

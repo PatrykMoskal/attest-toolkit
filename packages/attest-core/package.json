@@ -9,10 +9,13 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "node ../../scripts/run-tsup.mjs src/index.ts --format esm --dts --clean",
-    "test": "node ../../scripts/run-vitest.mjs run --coverage",
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "lint": "eslint src --max-warnings 0",
+    "test": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

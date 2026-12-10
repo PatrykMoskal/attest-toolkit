@@ -6,7 +6,7 @@
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "start": "react-native start",
-    "lint": "eslint .",
+    "lint": "ESLINT_USE_FLAT_CONFIG=false eslint . --max-warnings 0",
     "test": "jest",
     "build": "echo 'Use Metro; no compile step'",
     "typecheck": "tsc --noEmit"

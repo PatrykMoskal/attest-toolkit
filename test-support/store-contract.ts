@@ -49,6 +49,17 @@ export function runStoreContract(
         expect(await store.consumeNonce("e", "assert")).toBe("expired");
       }));
 
+    it("an unconsumed nonce reports expired late in the tombstone window, then unknown after 2 × TTL", () =>
+      withStore(async (store) => {
+        // Both nonces start together (ttl 1 s): the waits are cumulative, 2.5 s in total.
+        await store.putNonce("late", 1, "assert");
+        await store.putNonce("gone", 1, "assert");
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(await store.consumeNonce("late", "assert")).toBe("expired");
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(await store.consumeNonce("gone", "assert")).toBe("unknown");
+      }));
+
     it("ttlSec must be a positive integer", () =>
       withStore(async (store) => {
         for (const ttl of [0, -1, 1.5, Number.NaN]) {
@@ -104,9 +115,7 @@ export function runStoreContract(
     it("exactly one winner under concurrent saveKey", () =>
       withStore(async (store) => {
         const results = await Promise.all(
-          Array.from({ length: 20 }, (_, i) =>
-            store.saveKey("k", { ...rec, publicKey: `pk${i}` }),
-          ),
+          Array.from({ length: 20 }, (_, i) => store.saveKey("k", { ...rec, publicKey: `pk${i}` })),
         );
         expect(results.filter(Boolean).length).toBe(1);
       }));
@@ -114,9 +123,7 @@ export function runStoreContract(
     it("concurrent advanceCounter ends at the max", () =>
       withStore(async (store) => {
         await store.saveKey("k", { ...rec, counter: 0 });
-        await Promise.all(
-          Array.from({ length: 100 }, (_, i) => store.advanceCounter("k", i + 1)),
-        );
+        await Promise.all(Array.from({ length: 100 }, (_, i) => store.advanceCounter("k", i + 1)));
         expect((await store.getKey("k"))?.counter).toBe(100);
       }));
   });

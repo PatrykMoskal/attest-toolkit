@@ -6,21 +6,30 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  node:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm build
       - run: pnpm typecheck
+      # Server packages run vitest with --coverage; thresholds live in each vitest.config.ts.
+      # Redis-gated suites skip here (no REDIS_URL); the redis job runs them.
       - run: pnpm test
       - name: No node imports in attest-core
         run: |
@@ -30,3 +39,96 @@ jobs:
       - name: Hashing vector count
         run: node -e "const v=require('./test-vectors/hashing.json'); if(v.vectors.length<20) process.exit(1)"
 
+  redis:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        redis: ["7", "4"]
+    name: redis (redis:${{ matrix.redis }})
+    services:
+      redis:
+        image: redis:${{ matrix.redis }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter attest-core build
+      # Runs memory + Redis store contract (incl. H4 tombstone), *.int.test.ts and the limiter contract.
+      - run: pnpm --filter attest-store-memory exec vitest run --coverage.enabled=false
+      - run: pnpm --filter attest-store-redis exec vitest run --coverage.enabled=false
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Gradle resolves react-native from the root node_modules (node-linker=hoisted).
+      # No demo:setup: the patches are iOS-only and opt-in.
+      - run: pnpm install --frozen-lockfile
+      - name: Unit tests and debug build
+        working-directory: examples/bank-host/android
+        run: ./gradlew :attest-native:test :app:assembleDebug
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: swift test (fakes, no Keychain entitlement)
+        run: swift test --package-path packages/attest-native/ios/AttestKit
+      - name: Pick an iPhone simulator
+        id: sim
+        run: echo "destination=$(node scripts/ci-pick-simulator.mjs)" >> "$GITHUB_OUTPUT"
+      # The real-Keychain test XCTSkips on errSecMissingEntitlement; that is expected.
+      - name: xcodebuild test AttestKit
+        working-directory: packages/attest-native/ios/AttestKit
+        run: xcodebuild test -scheme AttestKit -destination "${{ steps.sim.outputs.destination }}"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm demo:setup
+      - run: pnpm demo:pod-install
+      - name: Build bank-host for the simulator
+        working-directory: examples/bank-host/ios
+        run: >-
+          xcodebuild build -workspace BankHost.xcworkspace -scheme BankHost
+          -configuration Debug -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
+
+  changeset:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm changeset status --since=origin/main

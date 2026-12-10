@@ -1,17 +1,25 @@
 package com.attestnative
 
+import java.io.File
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.json.JSONObject
-import java.io.File
 
 class AttestHashingTest {
+  private fun repoRoot(): File {
+    var dir: File? = File(System.getProperty("user.dir")).canonicalFile
+    while (dir != null) {
+      if (File(dir, "test-vectors/hashing.json").exists()) return dir
+      dir = dir.parentFile
+    }
+    throw IllegalStateException("test-vectors not found")
+  }
+
   @Test
-  fun runsSharedVectors() {
-    val root = File(System.getenv("ATTEST_REPO_ROOT") ?: "../../..").canonicalFile
-    val json = JSONObject(root.resolve("test-vectors/hashing.json").readText())
+  fun allHashVectors() {
+    val json = JSONObject(File(repoRoot(), "test-vectors/hashing.json").readText())
     val vectors = json.getJSONArray("vectors")
-    assert(vectors.length() >= 20)
+    assertEquals(22, vectors.length())
     for (i in 0 until vectors.length()) {
       val v = vectors.getJSONObject(i)
       val body = when (v.getString("bodyEncoding")) {
@@ -20,10 +28,7 @@ class AttestHashingTest {
         else -> v.getString("body").toByteArray(Charsets.UTF_8)
       }
       val hex = AttestHashing.computeClientHashHex(
-        v.getString("method"),
-        v.getString("path"),
-        v.getString("nonce"),
-        body,
+        v.getString("method"), v.getString("path"), v.getString("nonce"), body,
       )
       assertEquals(v.getString("id"), v.getString("expectedSha256Hex"), hex)
     }

@@ -34,16 +34,20 @@ async function run(opts: {
     utf8(opts.signedBody ?? '{"a":1}'),
   );
   const appIds = opts.appIds ?? config.appIds;
-  return verifyIosAssertion(createNodeAppAttestHooks(), { ...config, appIds }, {
-    assertionB64: device.assert(clientDataHash, opts.deviceCounter),
-    publicKey: device.publicKeyPem,
-    keyId: "kid",
-    method: METHOD,
-    path: PATH,
-    nonce: NONCE,
-    bodyBytes: utf8(opts.serverBody ?? '{"a":1}'),
-    storedCounter: opts.storedCounter,
-  });
+  return verifyIosAssertion(
+    createNodeAppAttestHooks(),
+    { ...config, appIds },
+    {
+      assertionB64: device.assert(clientDataHash, opts.deviceCounter),
+      publicKey: device.publicKeyPem,
+      keyId: "kid",
+      method: METHOD,
+      path: PATH,
+      nonce: NONCE,
+      bodyBytes: utf8(opts.serverBody ?? '{"a":1}'),
+      storedCounter: opts.storedCounter,
+    },
+  );
 }
 
 describe("verifyIosAssertion with node-app-attest", () => {

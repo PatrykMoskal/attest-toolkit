@@ -1,4 +1,7 @@
 import {
+  AttestDependencyError,
+  computeClientHash,
+  encodeClientHashBase64,
   require,
   type AttestServerConfig,
   type PolicyInput,
@@ -179,7 +182,10 @@ const rows: Row[] = [
   {
     name: "POST /attest invalid JSON",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .set("Content-Type", "application/json")
         .send("{"),
@@ -191,7 +197,10 @@ const rows: Row[] = [
   {
     name: "POST /attest schema failure",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .send({ keyId: 1 }),
     }),
@@ -202,7 +211,10 @@ const rows: Row[] = [
   {
     name: "POST /attest JSON over 64 kb",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .set("Content-Type", "application/json")
         .send(JSON.stringify({ ...attestBody, nonce: "y".repeat(70_000) })),
@@ -214,7 +226,10 @@ const rows: Row[] = [
   {
     name: "POST /attest unknown nonce",
     run: async () => ({
-      res: await request(build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } }).app)
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
         .post("/attest")
         .send(attestBody),
     }),
@@ -297,7 +312,10 @@ const rows: Row[] = [
     name: "protected body over limit",
     run: async () => {
       const b = build({ bodyLimitBytes: 10 });
-      return { b, res: await protectedMock(b, goodVerdict, JSON.stringify({ a: "x".repeat(100) })) };
+      return {
+        b,
+        res: await protectedMock(b, goodVerdict, JSON.stringify({ a: "x".repeat(100) })),
+      };
     },
     status: 413,
     error: "payload_too_large",
@@ -366,5 +384,75 @@ describe("S12 — error envelope contract (K1)", () => {
     const res = await protectedMock(b, goodVerdict);
     expect(res.status).toBe(200);
     expect(b.handler).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Android real-mode contract", () => {
+    const realAndroidConfig: AttestServerConfig = {
+      mode: "real",
+      nonceTtlSec: 300,
+      google: { packageName: "com.example", cloudProjectNumber: "1" },
+    };
+    const lenient = require({ app: "genuine" }).onUnverified("deny").onFail("allow").build();
+
+    function androidApp(decodeToken: () => Promise<unknown>) {
+      const deps = {
+        store: new MemoryAttestStore(),
+        config: realAndroidConfig,
+        googleHooks: { decodeToken } as unknown as AttestMiddlewareDeps["googleHooks"],
+      };
+      const handler = vi.fn((_req: express.Request, res: express.Response) => {
+        res.json({ ok: true });
+      });
+      const app = express();
+      app.use(createAttestRouter(deps));
+      app.post("/transfer", ...attest(deps, { policy: lenient }), handler);
+      return { app, handler };
+    }
+
+    it("an expired Android token is denied even with onFail('allow')", async () => {
+      const body = "{}";
+      let nonce = "";
+      // Valid for this request in every respect except its age.
+      const decodeToken = async () => ({
+        requestDetails: {
+          timestampMillis: String(Date.now() - 10 * 60_000),
+          requestHash: encodeClientHashBase64(
+            await computeClientHash("POST", "/transfer", nonce, new TextEncoder().encode(body)),
+          ),
+          requestPackageName: "com.example",
+        },
+        appIntegrity: { appRecognitionVerdict: "PLAY_RECOGNIZED", packageName: "com.example" },
+        deviceIntegrity: { deviceRecognitionVerdict: ["MEETS_DEVICE_INTEGRITY"] },
+      });
+      const { app, handler } = androidApp(decodeToken);
+      nonce = (await request(app).get("/attest/challenge")).body.nonce as string;
+      const res = await request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "android")
+        .set("X-Attest-Nonce", nonce)
+        .set("X-Attest-Token", "tok")
+        .set("Content-Type", "text/plain")
+        .send(body);
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ error: "attest_denied", reasons: ["TOKEN_EXPIRED"] });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("an Android decode dependency failure gives 503 attest_unavailable", async () => {
+      const { app, handler } = androidApp(() =>
+        Promise.reject(new AttestDependencyError("Play Integrity is down")),
+      );
+      const nonce = (await request(app).get("/attest/challenge")).body.nonce as string;
+      const res = await request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "android")
+        .set("X-Attest-Nonce", nonce)
+        .set("X-Attest-Token", "tok")
+        .set("Content-Type", "text/plain")
+        .send("{}");
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
+      expect(handler).not.toHaveBeenCalled();
+    });
   });
 });

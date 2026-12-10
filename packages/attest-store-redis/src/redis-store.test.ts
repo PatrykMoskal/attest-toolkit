@@ -1,11 +1,7 @@
 import type { Redis } from "ioredis";
 import { describe, expect, it, vi } from "vitest";
 import { RedisAttestStore } from "./redis-store.js";
-import {
-  ADVANCE_COUNTER_SCRIPT,
-  CONSUME_NONCE_SCRIPT,
-  SAVE_KEY_SCRIPT,
-} from "./lua.js";
+import { ADVANCE_COUNTER_SCRIPT, CONSUME_NONCE_SCRIPT, SAVE_KEY_SCRIPT } from "./lua.js";
 
 type Fn = ReturnType<typeof vi.fn>;
 interface Fake {
@@ -18,9 +14,18 @@ interface Fake {
   attestAdvance: Fn;
 }
 
-function makeFake(execResult: unknown = [[null, 1], [null, 1]]): {
+function makeFake(
+  execResult: unknown = [
+    [null, 1],
+    [null, 1],
+  ],
+): {
   fake: Fake;
-  chain: { hset: ReturnType<typeof vi.fn>; expire: ReturnType<typeof vi.fn>; exec: ReturnType<typeof vi.fn> };
+  chain: {
+    hset: ReturnType<typeof vi.fn>;
+    expire: ReturnType<typeof vi.fn>;
+    exec: ReturnType<typeof vi.fn>;
+  };
 } {
   const chain = {
     hset: vi.fn(() => chain),
@@ -84,14 +89,18 @@ describe("lua consume logic (small interpreter of the decision table)", () => {
   it("-1 TTL is expired", () => expect(run({ ...base, pttl: -1 }, "assert")).toBe("expired"));
   it("tombstone window (remaining <= ttl) is expired", () =>
     expect(run({ ...base, pttl: 10_000 }, "assert")).toBe("expired"));
-  it("gone key is unknown", () => expect(run({ ...base, exists: false }, "assert")).toBe("unknown"));
+  it("gone key is unknown", () =>
+    expect(run({ ...base, exists: false }, "assert")).toBe("unknown"));
 });
 
 describe("RedisAttestStore", () => {
   it("registers the three scripts with defineCommand", () => {
     const { fake } = makeFake();
     new RedisAttestStore(asRedis(fake));
-    const calls = fake.defineCommand.mock.calls as [string, { numberOfKeys: number; lua: string }][];
+    const calls = fake.defineCommand.mock.calls as [
+      string,
+      { numberOfKeys: number; lua: string },
+    ][];
     const byName = Object.fromEntries(calls.map(([n, d]) => [n, d]));
     expect(byName.attestConsume).toEqual({ numberOfKeys: 1, lua: CONSUME_NONCE_SCRIPT });
     expect(byName.attestSaveKey).toEqual({ numberOfKeys: 1, lua: SAVE_KEY_SCRIPT });
@@ -106,7 +115,10 @@ describe("RedisAttestStore", () => {
   });
 
   it("throws when an exec() command result is an error", async () => {
-    const { fake } = makeFake([[new Error("OOM command not allowed"), null], [null, 1]]);
+    const { fake } = makeFake([
+      [new Error("OOM command not allowed"), null],
+      [null, 1],
+    ]);
     const store = new RedisAttestStore(asRedis(fake));
     await expect(store.putNonce("n", 60, "assert")).rejects.toThrow(/OOM/);
   });
@@ -140,7 +152,12 @@ describe("RedisAttestStore", () => {
   it("keyTtlSec sets an expiry on saveKey", async () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake), { keyTtlSec: 3600 });
-    await store.saveKey("k", { publicKey: "pk", counter: 1, environment: "production", createdAt: 5 });
+    await store.saveKey("k", {
+      publicKey: "pk",
+      counter: 1,
+      environment: "production",
+      createdAt: 5,
+    });
     const args = fake.attestSaveKey.mock.calls[0] as string[];
     expect(args[0]).toBe("attest:{attest}:key:k");
     expect(args[1]).toBe("3600");
@@ -149,7 +166,12 @@ describe("RedisAttestStore", () => {
   it("saveKey passes 0 (no expiry) when keyTtlSec is not set", async () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake));
-    await store.saveKey("k", { publicKey: "pk", counter: 1, environment: "production", createdAt: 5 });
+    await store.saveKey("k", {
+      publicKey: "pk",
+      counter: 1,
+      environment: "production",
+      createdAt: 5,
+    });
     expect((fake.attestSaveKey.mock.calls[0] as string[])[1]).toBe("0");
   });
 
@@ -175,10 +197,18 @@ describe("RedisAttestStore", () => {
     const store = new RedisAttestStore(asRedis(fake));
     expect(await store.getKey("k")).toBeNull();
     fake.hgetall.mockResolvedValueOnce({
-      publicKey: "pk", counter: "3", environment: "development", createdAt: "9", validationCategory: "2",
+      publicKey: "pk",
+      counter: "3",
+      environment: "development",
+      createdAt: "9",
+      validationCategory: "2",
     });
     expect(await store.getKey("k")).toEqual({
-      publicKey: "pk", counter: 3, environment: "development", createdAt: 9, validationCategory: 2,
+      publicKey: "pk",
+      counter: 3,
+      environment: "development",
+      createdAt: 9,
+      validationCategory: 2,
     });
   });
 

@@ -6,14 +6,10 @@ import {
   type Verdict,
 } from "attest-core";
 import { MemoryAttestStore } from "attest-store-memory";
-import express from "express";
+import express, { type Request, type Response } from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  attest,
-  attestMiddleware,
-  createAttestRouter,
-} from "./middleware.js";
+import { attest, attestMiddleware, createAttestRouter } from "./middleware.js";
 
 const mockVerdict: Verdict = {
   trusted: true,
@@ -126,10 +122,7 @@ describe("attest middleware", () => {
     app.post(
       "/transfer",
       ...attest(deps, {
-        policy: require({ app: "genuine" })
-          .onUnverified("deny")
-          .onFail("deny")
-          .build(),
+        policy: require({ app: "genuine" }).onUnverified("deny").onFail("deny").build(),
       }),
       (req, res) => res.json({ ok: true }),
     );
@@ -161,10 +154,7 @@ describe("attest middleware", () => {
     app.post(
       "/transfer",
       attestMiddleware(deps, {
-        policy: require({ app: "genuine" })
-          .onUnverified("deny")
-          .onFail("deny")
-          .build(),
+        policy: require({ app: "genuine" }).onUnverified("deny").onFail("deny").build(),
       }),
       (_req, res) => {
         handlerHit = true;
@@ -199,10 +189,7 @@ describe("attest middleware", () => {
     app.post(
       "/transfer",
       ...attest(deps, {
-        policy: require({ app: "genuine" })
-          .onUnverified("deny")
-          .onFail("deny")
-          .build(),
+        policy: require({ app: "genuine" }).onUnverified("deny").onFail("deny").build(),
       }),
       (_req, res) => res.json({ ok: true }),
     );
@@ -233,10 +220,7 @@ describe("attest middleware", () => {
     app.post(
       "/transfer",
       ...attest(deps, {
-        policy: require({ app: "genuine" })
-          .onUnverified("deny")
-          .onFail("deny")
-          .build(),
+        policy: require({ app: "genuine" }).onUnverified("deny").onFail("deny").build(),
       }),
       (_req, res) => res.json({ ok: true }),
     );
@@ -265,17 +249,12 @@ describe("attest middleware", () => {
       },
       googleHooks: { decodeToken: vi.fn() },
     });
-    const lenientPolicy = require({ app: "genuine" })
-      .onUnverified("deny")
-      .onFail("allow")
-      .build();
+    const lenientPolicy = require({ app: "genuine" }).onUnverified("deny").onFail("allow").build();
 
     async function postWithPlatform(platform: string) {
       const store = new MemoryAttestStore();
       const deps = realDeps(store);
-      const handler = vi.fn((_req: unknown, res: express.Response) =>
-        res.json({ ok: true }),
-      );
+      const handler = vi.fn((_req: unknown, res: express.Response) => res.json({ ok: true }));
       const app = express();
       app.use(createAttestRouter(deps));
       app.post("/transfer", ...attest(deps, { policy: lenientPolicy }), handler);
@@ -305,9 +284,7 @@ describe("attest middleware", () => {
     it("denies a hard reason even under onFail(allow)", async () => {
       const store = new MemoryAttestStore();
       const deps = realDeps(store);
-      const handler = vi.fn((_req: unknown, res: express.Response) =>
-        res.json({ ok: true }),
-      );
+      const handler = vi.fn((_req: unknown, res: express.Response) => res.json({ ok: true }));
       const app = express();
       app.use(express.json());
       app.use(createAttestRouter(deps));
@@ -379,7 +356,10 @@ describe("attest middleware", () => {
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
-      expect(onError.mock.calls[0]?.[1]).toEqual({ stage: "challenge", cause: "dependency_failed" });
+      expect(onError.mock.calls[0]?.[1]).toEqual({
+        stage: "challenge",
+        cause: "dependency_failed",
+      });
     });
 
     it("POST /attest returns 503 when consumeNonce throws", async () => {
@@ -394,9 +374,7 @@ describe("attest middleware", () => {
           onError,
         }),
       );
-      const res = await request(app)
-        .post("/attest")
-        .send(iosAttestBody);
+      const res = await request(app).post("/attest").send(iosAttestBody);
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
       expect(onError).toHaveBeenCalledTimes(1);
@@ -461,6 +439,8 @@ describe("attest middleware", () => {
         createAttestRouter({
           store,
           config: baseConfig,
+          // Deliberately async: proves a rejecting onError hook cannot crash the request.
+          // eslint-disable-next-line @typescript-eslint/no-misused-promises
           onError: async () => {
             throw new Error("async logging failed");
           },
@@ -475,7 +455,7 @@ describe("attest middleware", () => {
       const onError = vi.fn();
       const store = new ThrowingStore("consumeNonce");
       const deps = { store, config: baseConfig, onError };
-      const handler = vi.fn((_req, res) => res.json({ ok: true }));
+      const handler = vi.fn((_req: Request, res: Response) => res.json({ ok: true }));
       const app = express();
       app.use(createAttestRouter(deps));
       app.post(
@@ -510,7 +490,7 @@ describe("attest middleware", () => {
       onError = vi.fn(),
     ) {
       const deps = { store, config: realConfig, appleHooks, onError };
-      const handler = vi.fn((_req, res) => res.json({ ok: true }));
+      const handler = vi.fn((_req: Request, res: Response) => res.json({ ok: true }));
       const app = express();
       app.use(createAttestRouter(deps));
       app.post(
@@ -557,10 +537,10 @@ describe("attest middleware", () => {
     });
 
     it("protected route returns 503 when getKey throws (real mode, ios)", async () => {
-      const { app, handler, onError } = realProtectedApp(
-        new ThrowingStore("getKey"),
-        { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() },
-      );
+      const { app, handler, onError } = realProtectedApp(new ThrowingStore("getKey"), {
+        verifyAttestation: vi.fn(),
+        verifyAssertion: vi.fn(),
+      });
       const res = await iosAssertionRequest(app);
       expect(res.status).toBe(503);
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
@@ -571,10 +551,10 @@ describe("attest middleware", () => {
 
     it("protected route returns 503 when advanceCounter throws", async () => {
       const verifyAssertion = vi.fn().mockResolvedValue({ signCount: 1 });
-      const { app, handler } = realProtectedApp(
-        new ThrowingStore("advanceCounter"),
-        { verifyAttestation: vi.fn(), verifyAssertion },
-      );
+      const { app, handler } = realProtectedApp(new ThrowingStore("advanceCounter"), {
+        verifyAttestation: vi.fn(),
+        verifyAssertion,
+      });
       const res = await iosAssertionRequest(app);
       expect(verifyAssertion).toHaveBeenCalled();
       expect(res.status).toBe(503);
@@ -630,10 +610,7 @@ describe("attest middleware", () => {
       },
     });
 
-    async function send(
-      policy: Parameters<typeof attest>[1]["policy"],
-      verdict: Verdict,
-    ) {
+    async function send(policy: Parameters<typeof attest>[1]["policy"], verdict: Verdict) {
       const deps = mockDeps();
       const handler = vi.fn((_req: express.Request, res: express.Response) => {
         res.json({ ok: true });
@@ -669,16 +646,13 @@ describe("attest middleware", () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
-    it.each(["Deny", "block"])(
-      "attest() throws at construction for onFail %s",
-      (action) => {
-        expect(() =>
-          attest(mockDeps(), {
-            policy: { requirements: {}, onUnverified: "deny", onFail: action } as never,
-          }),
-        ).toThrow(/attest: invalid policy/);
-      },
-    );
+    it.each(["Deny", "block"])("attest() throws at construction for onFail %s", (action) => {
+      expect(() =>
+        attest(mockDeps(), {
+          policy: { requirements: {}, onUnverified: "deny", onFail: action } as never,
+        }),
+      ).toThrow(/attest: invalid policy/);
+    });
 
     it("attest() throws at construction when onFail is missing", () => {
       expect(() =>

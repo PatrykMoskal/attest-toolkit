@@ -45,12 +45,9 @@ describe("computeClientHash", () => {
     expect(vectors.length).toBeGreaterThanOrEqual(20);
   });
 
-  it.each(vectors.map((v) => [v.id, v] as const))(
-    "vector %s",
-    async (_id, v) => {
-      const body = bodyToBytes(v);
-      const hex = await computeClientHashHex(v.method, v.path, v.nonce, body);
-      expect(hex).toBe(v.expectedSha256Hex);
-    },
-  );
+  it.each(vectors.map((v) => [v.id, v] as const))("vector %s", async (_id, v) => {
+    const body = bodyToBytes(v);
+    const hex = await computeClientHashHex(v.method, v.path, v.nonce, body);
+    expect(hex).toBe(v.expectedSha256Hex);
+  });
 });

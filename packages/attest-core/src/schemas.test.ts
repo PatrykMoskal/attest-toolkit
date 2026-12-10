@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveServerConfig } from "./config.js";
-import {
-  challengeResponseSchema,
-  iosAttestBodySchema,
-  verdictSchema,
-} from "./schemas.js";
+import { challengeResponseSchema, iosAttestBodySchema, verdictSchema } from "./schemas.js";
 
 describe("schemas", () => {
   it("validates verdict", () => {
@@ -38,7 +34,9 @@ describe("schemas", () => {
   });
 
   it.each(["", "A".repeat(65), "has space"])("rejects ios keyId %j", (keyId) => {
-    expect(iosAttestBodySchema.safeParse({ keyId, attestation: "a", nonce: "n" }).success).toBe(false);
+    expect(iosAttestBodySchema.safeParse({ keyId, attestation: "a", nonce: "n" }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -69,15 +67,13 @@ describe("attestServerConfigSchema (K12)", () => {
     expect(() =>
       resolveServerConfig({ mode: "real", rateLimits: { challengePerIpPerMinute: 0 } }),
     ).toThrow(/rateLimits/);
-    expect(() =>
-      resolveServerConfig({ mode: "real", rateLimits: { bogus: 1 } as never }),
-    ).toThrow(/rateLimits/);
+    expect(() => resolveServerConfig({ mode: "real", rateLimits: { bogus: 1 } as never })).toThrow(
+      /rateLimits/,
+    );
   });
 
   it.each([9, 601, 30.5])("rejects nonceTtlSec %s", (n) => {
-    expect(() => resolveServerConfig({ mode: "real", nonceTtlSec: n })).toThrow(
-      /nonceTtlSec/,
-    );
+    expect(() => resolveServerConfig({ mode: "real", nonceTtlSec: n })).toThrow(/nonceTtlSec/);
   });
 
   it("merges teamId+bundleId into appIds, first and de-duplicated", () => {
@@ -107,10 +103,29 @@ describe("attestServerConfigSchema (K12)", () => {
     );
   });
 
-  it("defaults apple flags and allowedValidationCategories to [4]", () => {
+  it.each([[[]], [[-1]], [[4294967296]], [[2.5]]])(
+    "allowedValidationCategories %j is rejected",
+    (allowedValidationCategories) => {
+      expect(() =>
+        resolveServerConfig({
+          mode: "real",
+          apple: { appIds: ["T.com.b"], allowedValidationCategories },
+        } as never),
+      ).toThrow(/attest: invalid config/);
+    },
+  );
+
+  it("allowedValidationCategories [2, 4] is accepted", () => {
     expect(
-      resolveServerConfig({ mode: "real", apple: { appIds: ["T.com.b"] } }).apple,
-    ).toEqual({
+      resolveServerConfig({
+        mode: "real",
+        apple: { appIds: ["T.com.b"], allowedValidationCategories: [2, 4] },
+      }).apple?.allowedValidationCategories,
+    ).toEqual([2, 4]);
+  });
+
+  it("defaults apple flags and allowedValidationCategories to [4]", () => {
+    expect(resolveServerConfig({ mode: "real", apple: { appIds: ["T.com.b"] } }).apple).toEqual({
       appIds: ["T.com.b"],
       allowDevelopmentEnvironment: false,
       allowedValidationCategories: [4],

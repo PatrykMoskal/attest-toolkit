@@ -15,9 +15,7 @@ export function createFakeDevice(
   const { privateKey, publicKey } = generateKeyPairSync("ec", {
     namedCurve: "P-256",
   });
-  const publicKeyPem = publicKey
-    .export({ type: "spki", format: "pem" })
-    .toString();
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
   const rpIdHash = createHash("sha256").update(`${teamId}.${bundleId}`).digest();
 
   return {
@@ -25,11 +23,7 @@ export function createFakeDevice(
     assert(clientDataHash, counter) {
       const counterBytes = Buffer.alloc(4);
       counterBytes.writeUInt32BE(counter);
-      const authenticatorData = Buffer.concat([
-        rpIdHash,
-        Buffer.from([0x00]),
-        counterBytes,
-      ]);
+      const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([0x00]), counterBytes]);
       const nonce = createHash("sha256")
         .update(Buffer.concat([authenticatorData, clientDataHash]))
         .digest();

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  concatClientHashPayload,
-  encodeClientHashBase64,
-  computeClientHash,
-} from "./hashing.js";
+import { concatClientHashPayload, encodeClientHashBase64, computeClientHash } from "./hashing.js";
 
 describe("hashing helpers", () => {
   it("concatenates with newline separators", () => {

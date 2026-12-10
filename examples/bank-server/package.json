@@ -4,9 +4,10 @@
   "type": "module",
   "scripts": {
     "prestart": "node ../../scripts/ensure-bank-deps.mjs",
-    "dev": "node ../../scripts/run-tsx.mjs src/index.ts --watch",
-    "build": "node ../../scripts/run-tsup.mjs src/index.ts --format esm --clean",
-    "start": "node ../../scripts/run-tsx.mjs src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsup src/index.ts --format esm --clean",
+    "lint": "eslint src --max-warnings 0",
+    "start": "tsx src/index.ts",
     "start:compiled": "node dist/index.js",
     "typecheck": "tsc --noEmit"
   },

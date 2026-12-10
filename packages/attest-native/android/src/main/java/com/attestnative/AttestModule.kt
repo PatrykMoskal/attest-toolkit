@@ -1,139 +1,192 @@
 package com.attestnative
 
+import android.content.pm.ApplicationInfo
 import android.util.Base64
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.ReactContextBaseJavaModule
-import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.module.annotations.ReactModule
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.tasks.Tasks
+import com.google.android.play.core.integrity.IntegrityManagerFactory
+import com.google.android.play.core.integrity.StandardIntegrityManager
+import com.google.android.play.core.integrity.StandardIntegrityException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 
+@ReactModule(name = AttestModule.NAME)
 class AttestModule(reactContext: ReactApplicationContext) :
-  ReactContextBaseJavaModule(reactContext) {
+  NativeAttestSpec(reactContext) {
+
+  private class State(
+    val mode: MockGate.Mode,
+    val challenges: ChallengeClient,
+    val signer: RequestSigner?,
+  )
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val signMutex = Mutex()
-  private var baseUrl: String = ""
-  private var mode: String = "real"
-  private var cloudProjectNumber: String = ""
-  @Volatile private var providerPrepared: Boolean = false
+  @Volatile private var state: State? = null
 
-  override fun getName(): String = "Attest"
+  override fun getName(): String = NAME
 
-  @ReactMethod
-  fun configure(options: ReadableMap, promise: Promise) {
-    if (!options.hasKey("baseUrl")) {
-      promise.reject("E_CONFIG", "baseUrl required")
-      return
-    }
-    baseUrl = options.getString("baseUrl") ?: ""
-    mode = if (options.hasKey("mode")) options.getString("mode") ?: "real" else "real"
-    cloudProjectNumber =
-      if (options.hasKey("androidCloudProjectNumber")) {
-        options.getString("androidCloudProjectNumber") ?: ""
-      } else {
-        ""
-      }
-    promise.resolve(null)
+  private fun reject(promise: Promise, e: Throwable) {
+    val code = if (e is AttestException) e.code else "E_ATTEST_REJECTED"
+    // Fixed message: never e.message (it can contain URLs).
+    promise.reject(code, code)
   }
 
-  @ReactMethod
-  fun isSupported(promise: Promise) {
-    if (mode == "mock") {
-      promise.resolve(true)
-      return
-    }
-    // Play Integrity requires Google Play services; assume supported on real devices in integration.
-    promise.resolve(true)
-  }
+  private fun playServicesAvailable(): Boolean =
+    GoogleApiAvailability.getInstance()
+      .isGooglePlayServicesAvailable(reactApplicationContext) == ConnectionResult.SUCCESS
 
-  @ReactMethod
-  fun attest(promise: Promise) {
-    if (mode == "mock") {
-      providerPrepared = true
-      promise.resolve(null)
-      return
-    }
-    providerPrepared = true
-    promise.resolve(null)
-  }
-
-  @ReactMethod
-  fun signRequest(req: ReadableMap, promise: Promise) {
-    scope.launch {
-      signMutex.withLock {
-        try {
-          val method = req.getString("method") ?: throw IllegalArgumentException("method")
-          val path = req.getString("path") ?: throw IllegalArgumentException("path")
-          val bodyB64 = req.getString("body") ?: ""
-          val body = Base64.decode(bodyB64, Base64.DEFAULT)
-          val nonce = fetchChallenge()
-          if (mode == "mock") {
-            promise.resolve(mockHeaders(nonce))
-            return@withLock
-          }
-          if (!providerPrepared) {
-            promise.resolve(unverifiedHeaders(nonce))
-            return@withLock
-          }
-          val requestHash = AttestHashing.encodeClientHashBase64(method, path, nonce, body)
-          // StandardIntegrityManager integration supplies token in a full device build.
-          val token = "INTEGRITY_TOKEN_PLACEHOLDER:$requestHash"
-          val map = com.facebook.react.bridge.Arguments.createMap()
-          map.putString("X-Attest-Platform", "android")
-          map.putString("X-Attest-Nonce", nonce)
-          map.putString("X-Attest-Token", token)
-          promise.resolve(map)
-        } catch (e: Exception) {
-          promise.reject("E_SIGN", e.message, e)
-        }
-      }
-    }
-  }
-
-  @ReactMethod
-  fun computeHashHex(method: String, path: String, nonce: String, bodyB64: String, promise: Promise) {
+  override fun configure(options: ReadableMap, promise: Promise) {
     try {
-      val body = Base64.decode(bodyB64, Base64.DEFAULT)
-      promise.resolve(AttestHashing.computeClientHashHex(method, path, nonce, body))
+      val baseUrl = if (options.hasKey("baseUrl")) options.getString("baseUrl") else null
+      if (baseUrl.isNullOrEmpty()) throw AttestException("E_NOT_CONFIGURED")
+      val debuggable =
+        (reactApplicationContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+      val mode = MockGate.resolve(
+        if (options.hasKey("mode")) options.getString("mode") else null,
+        debuggable,
+      )
+      val challenges = ChallengeClient(baseUrl)
+      var signer: RequestSigner? = null
+      if (mode == MockGate.Mode.REAL) {
+        val number = (if (options.hasKey("androidCloudProjectNumber")) {
+          options.getString("androidCloudProjectNumber")
+        } else {
+          null
+        })?.trim()?.toLongOrNull()
+        if (number == null || number <= 0) throw AttestException("E_NOT_CONFIGURED")
+        val tokens = IntegrityTokens { prepareProvider(number) }
+        signer = RequestSigner(
+          fetchNonce = { challenges.fetch(it) },
+          tokens = tokens,
+          isSupported = { playServicesAvailable() },
+          encode = { Base64.encodeToString(it, Base64.NO_WRAP) },
+        )
+      }
+      state = State(mode, challenges, signer)
+      promise.resolve(null)
     } catch (e: Exception) {
-      promise.reject("E_HASH", e.message, e)
+      reject(promise, e)
     }
   }
 
-  private fun fetchChallenge(): String {
-    val url = URL("$baseUrl/attest/challenge")
-    val conn = url.openConnection() as HttpURLConnection
-    conn.requestMethod = "GET"
-    conn.connect()
-    val text = conn.inputStream.bufferedReader().readText()
-    val nonceMatch = Regex("\"nonce\"\\s*:\\s*\"([^\"]+)\"").find(text)
-      ?: throw IllegalStateException("challenge parse failed")
-    return nonceMatch.groupValues[1]
+  override fun isSupported(promise: Promise) {
+    val s = state ?: return reject(promise, AttestException("E_NOT_CONFIGURED"))
+    promise.resolve(if (s.mode == MockGate.Mode.MOCK) true else playServicesAvailable())
   }
 
-  private fun mockHeaders(nonce: String): com.facebook.react.bridge.WritableMap {
-    val map = com.facebook.react.bridge.Arguments.createMap()
-    map.putString("X-Attest-Platform", "android")
-    map.putString("X-Attest-Nonce", nonce)
-    map.putString(
-      "X-Attest-Mock-Verdict",
-      "{\"trusted\":true,\"platform\":\"android\",\"app\":\"genuine\",\"device\":\"strong\",\"risk\":\"low\",\"reasons\":[],\"raw\":{}}",
-    )
-    return map
+  override fun attest(promise: Promise) {
+    val s = state ?: return reject(promise, AttestException("E_NOT_CONFIGURED"))
+    val signer = s.signer ?: return promise.resolve(null)
+    scope.launch {
+      try {
+        signer.attest()
+        promise.resolve(null)
+      } catch (e: Exception) {
+        reject(promise, e)
+      }
+    }
   }
 
-  private fun unverifiedHeaders(nonce: String): com.facebook.react.bridge.WritableMap {
-    val map = com.facebook.react.bridge.Arguments.createMap()
-    map.putString("X-Attest-Platform", "unverified")
-    map.putString("X-Attest-Nonce", nonce)
-    return map
+  override fun resetKey(promise: Promise) {
+    val s = state ?: return reject(promise, AttestException("E_NOT_CONFIGURED"))
+    s.signer?.reset()
+    promise.resolve(null)
+  }
+
+  override fun signRequest(req: ReadableMap, promise: Promise) {
+    val s = state ?: return reject(promise, AttestException("E_NOT_CONFIGURED"))
+    val method = req.getString("method")
+    val path = req.getString("path")
+    val body = try {
+      Base64.decode(req.getString("body") ?: "", Base64.DEFAULT)
+    } catch (e: IllegalArgumentException) {
+      null
+    }
+    if (method == null || path == null || body == null) {
+      return reject(promise, AttestException("E_NOT_CONFIGURED"))
+    }
+    scope.launch {
+      try {
+        val headers: Map<String, String> =
+          if (s.mode == MockGate.Mode.MOCK) {
+            mapOf(
+              "X-Attest-Platform" to "android",
+              "X-Attest-Nonce" to s.challenges.fetch("assert"),
+              "X-Attest-Mock-Verdict" to MOCK_VERDICT,
+            )
+          } else {
+            s.signer!!.sign(method, path, body)
+          }
+        val map: WritableMap = Arguments.createMap()
+        for ((k, v) in headers) map.putString(k, v)
+        promise.resolve(map)
+      } catch (e: Exception) {
+        reject(promise, e)
+      }
+    }
+  }
+
+  override fun computeHashHexForTest(
+    method: String,
+    path: String,
+    nonce: String,
+    body: String,
+    promise: Promise,
+  ) {
+    try {
+      val bytes = Base64.decode(body, Base64.DEFAULT)
+      promise.resolve(AttestHashing.computeClientHashHex(method, path, nonce, bytes))
+    } catch (e: Exception) {
+      reject(promise, AttestException("E_NOT_CONFIGURED"))
+    }
+  }
+
+  /** Prepares the Standard API token provider and adapts it to [TokenProvider]. */
+  private fun prepareProvider(cloudProjectNumber: Long): TokenProvider {
+    val provider = awaitPlay(::playCode) {
+      val manager = IntegrityManagerFactory.createStandard(reactApplicationContext)
+      Tasks.await(
+        manager.prepareIntegrityToken(
+          StandardIntegrityManager.PrepareIntegrityTokenRequest.builder()
+            .setCloudProjectNumber(cloudProjectNumber)
+            .build(),
+        ),
+        PLAY_TIMEOUT_SEC,
+        TimeUnit.SECONDS,
+      )
+    }
+    return object : TokenProvider {
+      override fun request(requestHashB64: String): String =
+        awaitPlay(::playCode) {
+          Tasks.await(
+            provider.request(
+              StandardIntegrityManager.StandardIntegrityTokenRequest.builder()
+                .setRequestHash(requestHashB64)
+                .build(),
+            ),
+            PLAY_TIMEOUT_SEC,
+            TimeUnit.SECONDS,
+          ).token()
+        }
+    }
+  }
+
+  private fun playCode(t: Throwable): Int? = (t as? StandardIntegrityException)?.errorCode
+
+  companion object {
+    const val NAME = "Attest"
+    private const val PLAY_TIMEOUT_SEC = 30L
+    private const val MOCK_VERDICT =
+      "{\"trusted\":true,\"platform\":\"android\",\"app\":\"genuine\",\"device\":\"strong\",\"risk\":\"low\",\"reasons\":[],\"raw\":{}}"
   }
 }

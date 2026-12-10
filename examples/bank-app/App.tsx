@@ -1,13 +1,5 @@
 import React, { useCallback, useState } from "react";
-import {
-  Button,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Button, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import AttestClient from "attest-native";
 
 const BASE_URL = process.env.BANK_API_URL ?? "http://localhost:3001";
@@ -41,11 +33,7 @@ export default function App() {
     });
     const json = await res.json();
     setVerdictJson(JSON.stringify(json.verdict ?? json, null, 2));
-    setLog(
-      (l) =>
-        l +
-        `\nTransfer status ${res.status}: policy=${json.policyAction ?? json.error}`,
-    );
+    setLog((l) => l + `\nTransfer status ${res.status}: policy=${json.policyAction ?? json.error}`);
   }, [amount]);
 
   return (

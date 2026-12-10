@@ -121,8 +121,7 @@ export async function verifyIosAttestation(
       }),
     );
     if (
-      (!config.allowDevelopmentEnvironment &&
-        result.environment === "development") ||
+      (!config.allowDevelopmentEnvironment && result.environment === "development") ||
       !categoryAllowed(config, result.validationCategory)
     ) {
       return { ok: false, reason: "ENVIRONMENT_MISMATCH" };
@@ -137,7 +136,7 @@ export async function verifyIosAttestation(
     };
   } catch (error) {
     // R8: a dependency failure is not a bad proof; the middleware answers 503.
-    if (error instanceof AttestDependencyError) throw error;
+    if (AttestDependencyError.is(error)) throw error;
     // A policy rejection, not a bad proof: no `error`, so no proof_rejected report.
     if (error instanceof Error && ENVIRONMENT_ERRORS.has(error.message)) {
       return { ok: false, reason: "ENVIRONMENT_MISMATCH" };
@@ -166,12 +165,7 @@ export async function verifyIosAssertion(
   | { ok: true; verdict: Verdict; nextCounter: number }
   | { ok: false; reason: ReasonCode; verdict?: Verdict; error?: unknown }
 > {
-  const payload = concatClientHashPayload(
-    input.method,
-    input.path,
-    input.nonce,
-    input.bodyBytes,
-  );
+  const payload = concatClientHashPayload(input.method, input.path, input.nonce, input.bodyBytes);
 
   let signCount: number;
   try {
@@ -186,7 +180,7 @@ export async function verifyIosAssertion(
     );
     signCount = result.signCount;
   } catch (error) {
-    if (error instanceof AttestDependencyError) throw error;
+    if (AttestDependencyError.is(error)) throw error;
     return { ok: false, reason: "SIGNATURE_INVALID", error };
   }
 
@@ -217,13 +211,8 @@ export async function verifyIosAssertion(
   return { ok: true, verdict, nextCounter: signCount };
 }
 
-function baseVerdict(
-  environment: string,
-  keyId: string,
-  extraReasons: ReasonCode[],
-): Verdict {
-  const app =
-    environment === "production" ? "genuine" : ("unknown" as const);
+function baseVerdict(environment: string, keyId: string, extraReasons: ReasonCode[]): Verdict {
+  const app = environment === "production" ? "genuine" : ("unknown" as const);
   return {
     trusted: false,
     platform: "ios",

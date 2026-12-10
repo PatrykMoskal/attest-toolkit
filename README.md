@@ -25,7 +25,7 @@ import { attest, createAttestRouter } from "attest-middleware-express";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 
-// Android also needs config.google and googleHooks: see docs/integration.md.
+// Android also needs config.google and googleHooks: see Production checklist in docs/integration.md.
 const deps = {
   store: new MemoryAttestStore(),
   config: { mode: "real" as const, apple: { appIds: ["TEAMID.com.example.app"] } },
@@ -55,6 +55,7 @@ export async function setupAttest() {
     // Replace with your Google Cloud project number. Android real mode requires it.
     androidCloudProjectNumber: "123456789012",
   });
+  await AttestClient.attest();
 }
 
 export async function transfer(amount: number) {

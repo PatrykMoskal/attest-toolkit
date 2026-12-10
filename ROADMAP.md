@@ -21,22 +21,24 @@ Score = confidence (0–100) that the feature is correct and shippable as 1.0. *
 | 3 | Memory store (atomic nonce + counter CAS) | attest-store-memory | **85** | ❌ | M3 |
 | 4 | Verdict types, schemas, policy engine | attest-core | **78** | ❌ | P2, S6 |
 | 5 | Mock mode end to end | middleware, native | **75** | ❌ | P2, B6 |
-| 6 | Unverified path | middleware, native | **75** | ❌ | C6 |
+| 6 | Unverified path | middleware, native | **75** | ❌ | K6, S11 |
 | 7 | Docs, ADRs, threat model | docs | **75** | ❌ | D7, F3, F4 |
 | 8 | Challenge endpoint (`GET /attest/challenge`) | middleware | **70** | ❌ | D4 |
 | 9 | Demo apps (bank-host / bank-server) | examples | **60** | ❌ | D6 |
-| 10 | Redis store | attest-store-redis | **50** | ❌ | M3, D2, D3 |
-| 11 | Protected-route middleware (raw body → verify → policy) | middleware | **45** | ❌ | P2, S2, S3 |
+| 10 | Redis store | attest-store-redis | **50** | ❌ | M3, T2 |
+| 11 | Protected-route middleware (raw body → verify → policy) | middleware | **45** | ❌ | S7, S8, S11, S12 |
 | 12 | Hash parity: Swift + Kotlin vectors in CI | native, CI | **40** | ❌ | B5, C5, E2 |
-| 13 | Packaging and npm publish readiness | all | **40** | ❌ | F1–F6 |
-| 14 | Android verification (Play Integrity) | attest-google | **35** | ❌ | S4, A6, A7, A8 |
-| 15 | iOS key registration (`POST /attest`, server) | middleware | **35** | ❌ | S2, A5, D4 |
-| 16 | Rate limiting | middleware | **30** | ❌ | D4, D5 |
-| 17 | iOS assertion verification | attest-apple | **25** | ❌ | B2, S5, A5 |
-| 18 | Build, test, CI pipeline | repo | **20** | ❌ | T2, P2, E1–E4 |
-| 19 | iOS native client (App Attest) | attest-native | **20** | ❌ | B1–B4, B7 |
-| 20 | Android native client (Play Integrity) | attest-native | **10** | ❌ | C1–C3, C7 |
-| 21 | `KEY_UNKNOWN` automatic recovery | attest-native | **5** | ❌ | B4 |
+| 13 | Packaging and npm publish readiness | all | **40** | ❌ | T4, T6 |
+| 14 | Android verification (Play Integrity) | attest-google | **35** | ❌ | A6, A7, A8, E5 |
+| 15 | iOS key registration (`POST /attest`, server) | middleware | **35** | ❌ | A5, K11, E5 |
+| 16 | Rate limiting | middleware | **30** | ❌ | M3 |
+| 17 | iOS assertion verification | attest-apple | **25** | ❌ | A5, S10, E5 |
+| 18 | Build, test, CI pipeline | repo | **20** | ❌ | T1, T2, T3 |
+| 19 | iOS native client (App Attest) | attest-native | **20** | ❌ | B1, B2, B4, B6 |
+| 20 | Android native client (Play Integrity) | attest-native | **10** | ❌ | B3, B4, B6 |
+| 21 | `KEY_UNKNOWN` automatic recovery | attest-native | **5** | ❌ | K1, B5 |
+
+Blocker IDs not in spec_1.0.md are legacy IDs from the 2026-12-08 review; spec_1.0.md task IDs are authoritative.
 
 **2 of 21 features pass.** The server core is a sound 0.x base. The real-device path is not functional on either platform, and `main` does not build.
 
@@ -127,4 +129,4 @@ From SPEC: Expo config plugin, Fastify/Hono middleware, Postgres store, edge run
 
 ## Tracking
 
-Use the roadmap IDs (**P1**, **S1**, **B1**, …) in PR titles. Update the score in the confidence table when an item is merged and verified.
+Use the spec IDs (**S7**, **M3**, **B1**, …) from spec_1.0.md in PR titles. Update the score in the confidence table when an item is merged and verified.

@@ -119,13 +119,17 @@ describe("createBankServer", () => {
     async () => {
       // Answers the ioredis init commands so the client reaches ready, then goes silent.
       const sockets: net.Socket[] = [];
+      let infoAnswered!: () => void;
+      const ready = new Promise<void>((r) => (infoAnswered = r));
       const fake = net.createServer((sock) => {
         sockets.push(sock);
         sock.on("error", () => {});
         sock.on("data", (d) => {
           // Reply per command, in order, matching RESP bulk strings so SETINFO is not read as INFO.
           for (const m of String(d).matchAll(/\$7\r\nSETINFO|\$4\r\nINFO/gi)) {
-            sock.write(/SETINFO/i.test(m[0]) ? "+OK\r\n" : "$9\r\nloading:0\r\n");
+            const isSetinfo = /SETINFO/i.test(m[0]);
+            sock.write(isSetinfo ? "+OK\r\n" : "$9\r\nloading:0\r\n");
+            if (!isSetinfo) infoAnswered();
           }
           // GET/EVAL/QUIT are never answered.
         });
@@ -134,7 +138,7 @@ describe("createBankServer", () => {
       try {
         const { port } = fake.address() as net.AddressInfo;
         const { app } = build({ ...mockEnv, REDIS_URL: `redis://127.0.0.1:${port}` });
-        await new Promise((r) => setTimeout(r, 200));
+        await ready;
         const start = Date.now();
         const res = await request(app).get("/attest/challenge?purpose=assert");
         expect(res.status).toBe(503);
@@ -149,7 +153,7 @@ describe("createBankServer", () => {
     },
   );
 
-  it("close() stops a Redis client that is still reconnecting", async () => {
+  it("close() stops a Redis client that is still connecting", async () => {
     const disconnect = vi.spyOn(Redis.prototype, "disconnect");
     try {
       const server = build({ ...mockEnv, REDIS_URL: "redis://127.0.0.1:1" });

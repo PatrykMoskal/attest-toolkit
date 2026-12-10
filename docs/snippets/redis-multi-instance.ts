@@ -12,7 +12,8 @@ app.use(
     rateLimit: new RedisRateLimiter(redis),
     config: {
       mode: "real",
-      trustProxy: 1, // behind one load balancer; see trust-proxy
+      // Set only when every request arrives through exactly one proxy that overwrites X-Forwarded-For.
+      trustProxy: 1,
       apple: { appIds: ["TEAMID.com.example.app"] },
     },
     appleHooks: createNodeAppAttestHooks(),

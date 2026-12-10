@@ -24,8 +24,8 @@ got a 403 for a problem on the server side. Source: R8, S7.
   `onError(err, { cause: "dependency_failed" })`.
 - Any other hook error gives `SIGNATURE_INVALID` and cause `proof_rejected`.
   There are two exceptions. An iOS attestation hook error "development
-  environment is not allowed" gives `ENVIRONMENT_MISMATCH` (403) and no
-  `onError`. A Google response with no payload is a plain `Error`, so it gives
+  environment is not allowed" or "validation category is not allowed" gives
+  `ENVIRONMENT_MISMATCH` (403) and no `onError`. A Google response with no payload is a plain `Error`, so it gives
   `SIGNATURE_INVALID`, not 503.
 - `createGoogleApiDecodeHooks` throws it for a Google failure that is not a
   bad token (SPEC.md section 7.11).

@@ -8,6 +8,7 @@ export async function setupAttest() {
     // Replace with your Google Cloud project number. Android real mode requires it.
     androidCloudProjectNumber: "123456789012",
   });
+  await AttestClient.attest();
 }
 
 export async function transfer(amount: number) {

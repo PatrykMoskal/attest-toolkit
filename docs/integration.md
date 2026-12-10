@@ -18,7 +18,7 @@ import { attest, createAttestRouter } from "attest-middleware-express";
 import { MemoryAttestStore } from "attest-store-memory";
 import express from "express";
 
-// Android also needs config.google and googleHooks: see docs/integration.md.
+// Android also needs config.google and googleHooks: see Production checklist in docs/integration.md.
 const deps = {
   store: new MemoryAttestStore(),
   config: { mode: "real" as const, apple: { appIds: ["TEAMID.com.example.app"] } },
@@ -50,7 +50,7 @@ app.use(express.json({ verify: attestRawBodyVerify }));
 
 `attest()` rejects a body larger than `bodyLimitBytes` (default 102400) with 413 `payload_too_large`. It rejects a body that arrives later than `bodyTimeoutMs` (default 10000) with 408 `request_timeout`. Both options are on `attest(deps, { policy, bodyLimitBytes, bodyTimeoutMs })`.
 
-With a global parser plus `attestRawBodyVerify`, these route options do not apply: `attest()` sees the kept bytes and skips its own read. Set the size limit and the deadline on the global parser, or upstream (for example in your reverse proxy).
+With a global parser plus `attestRawBodyVerify`, these route options do not apply: `attest()` sees the kept bytes and skips its own read. Set the size limit with the parser's `limit` option. The parser has no deadline: set one on the HTTP server (`server.requestTimeout`) or in your reverse proxy.
 
 ## Compression
 
@@ -109,7 +109,8 @@ app.use(
     rateLimit: new RedisRateLimiter(redis),
     config: {
       mode: "real",
-      trustProxy: 1, // behind one load balancer; see trust-proxy
+      // Set only when every request arrives through exactly one proxy that overwrites X-Forwarded-For.
+      trustProxy: 1,
       apple: { appIds: ["TEAMID.com.example.app"] },
     },
     appleHooks: createNodeAppAttestHooks(),

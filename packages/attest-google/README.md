@@ -48,6 +48,6 @@ Set `config.google = { packageName, cloudProjectNumber, maxTokenAgeSec? }` on th
 |---|---|
 | `TypeError` at creation | Bad credentials, both or neither of `credentials` and `client`, bad `timeoutMs`. |
 | `AttestDependencyError` | Timeout, network error, HTTP 401, 403, 404, 429 or 5xx, missing peer, or a failed OAuth call. The server answers 503. |
-| Plain error (`SIGNATURE_INVALID`) | The Play Integrity endpoint answers 400: the token is bad. |
+| Plain error (`SIGNATURE_INVALID`) | The Play Integrity endpoint answers 400 (the token is bad), or its response has no payload. |
 
 MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

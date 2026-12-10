@@ -56,6 +56,7 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
+      commandTimeout: 2000,
     });
     // Each request surfaces the failure as 503. Never log the error: it can contain the password.
     redis.on("error", () => console.error("redis unavailable"));
@@ -81,7 +82,8 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     app,
     mode,
     async close() {
-      await redis?.quit().catch(() => {});
+      if (redis?.status === "ready") await redis.quit().catch(() => redis.disconnect());
+      else redis?.disconnect();
     },
   };
 }

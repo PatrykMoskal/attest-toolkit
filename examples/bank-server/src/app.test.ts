@@ -1,5 +1,7 @@
+import { Redis } from "ioredis";
+import net from "node:net";
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBankServer } from "./app.js";
 
 type Env = Record<string, string | undefined>;
@@ -110,4 +112,47 @@ describe("createBankServer", () => {
       expect(res.body).toEqual({ error: "attest_unavailable", reasons: [] });
     },
   );
+
+  it(
+    "answers 503 when Redis accepts connections but never replies",
+    { timeout: 8000 },
+    async () => {
+      // Replies to the INFO ready check once, then goes silent.
+      let replied = false;
+      const sockets: net.Socket[] = [];
+      const fake = net.createServer((sock) => {
+        sockets.push(sock);
+        sock.on("error", () => {});
+        sock.on("data", () => {
+          if (replied) return;
+          replied = true;
+          sock.write("$9\r\nloading:0\r\n");
+        });
+      });
+      await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
+      try {
+        const { port } = fake.address() as net.AddressInfo;
+        const { app } = build({ ...mockEnv, REDIS_URL: `redis://127.0.0.1:${port}` });
+        await new Promise((r) => setTimeout(r, 200));
+        const res = await request(app).get("/attest/challenge?purpose=assert");
+        expect(res.status).toBe(503);
+      } finally {
+        // Close the bank server first so its client stops reconnecting.
+        await Promise.all(open.splice(0).map((s) => s.close()));
+        sockets.forEach((s) => s.destroy());
+        await new Promise((r) => fake.close(r));
+      }
+    },
+  );
+
+  it("close() stops a Redis client that is still reconnecting", async () => {
+    const disconnect = vi.spyOn(Redis.prototype, "disconnect");
+    try {
+      const server = build({ ...mockEnv, REDIS_URL: "redis://127.0.0.1:1" });
+      await server.close();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      disconnect.mockRestore();
+    }
+  });
 });

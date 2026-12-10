@@ -16,8 +16,9 @@ Source: SPEC.md section 9 (D9), K1, K11.
   for any policy (ADR 0014).
 - `attestFetch` sees `error === "attest_key_unknown"`, calls `resetKey()`,
   runs `attest()` once and retries the request once.
-- An iOS `signRequest` with no stored key rejects `E_KEY_INVALID`. The client
-  recovers once in the same way.
+- An iOS `signRequest` with no stored key rejects `E_KEY_INVALID`. `attestFetch`
+  recovers once in the same way. A direct `signRequest` caller gets the error
+  with no recovery: it must reset the key, attest and retry.
 - `POST /attest` never overwrites a key. A repeated `keyId` gives 409
   `key_exists` (K11).
 - `POST /attest` has rate limits: `registerPerIpPerMinute` (30) and

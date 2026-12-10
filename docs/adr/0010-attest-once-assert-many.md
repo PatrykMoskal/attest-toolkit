@@ -17,7 +17,8 @@ K16.
 - `attest()` is idempotent. Concurrent calls share one in-flight promise
   (`inFlightAttest` in `attest-native`).
 - Each request after that carries one assertion (iOS) or one integrity token
-  (Android), signed with a fresh `assert` nonce.
+  (Android), signed with a fresh `assert` nonce. Two cases carry no proof: the
+  unverified path (Android without Play services, ADR 0008) and mock mode.
 - If the Android provider expires (`INTEGRITY_TOKEN_PROVIDER_INVALID`), the
   module prepares it again once and retries.
 - The iOS key ID is in the Keychain. `resetKey()` deletes it.
@@ -27,4 +28,5 @@ K16.
 - A host should call `attest()` at app start. Android pays the warm-up cost
   at launch.
 - The client keeps state: the key ID and the provider. `resetKey()` clears it.
-- See [integration.md](../integration.md) for the call order.
+- See the [attest-native README](../../packages/attest-native/README.md) for
+  the call order: `configure` then `attest` then requests.

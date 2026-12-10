@@ -28,8 +28,9 @@ that is not an object or array, gives 400 and the handler does not run.
 
 ## Consequences
 
-- Protected routes cannot take compressed request bodies. Decompress at the
-  edge, before the hash is made.
+- Protected routes cannot take compressed request bodies. The client hashes
+  the bytes it sends, so clients must send them uncompressed. A proxy must
+  not decompress them.
 - A global `express.json()` needs `{ verify: attestRawBodyVerify }`.
 - Limits come from `bodyLimitBytes` (default 102400) and `bodyTimeoutMs`
   (default 10000).

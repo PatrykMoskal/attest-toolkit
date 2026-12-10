@@ -33,5 +33,7 @@ It does the following in order:
 - A host calls `configure()` once, then `attestFetch`. Methods before
   `configure()` reject `E_NOT_CONFIGURED`.
 - `Blob`, `FormData` and streams are not supported.
+- A `Uint8Array` or `ArrayBuffer` body must not change until the request
+  settles. If it does, signing and sending see different bytes.
 - A host that uses its own HTTP client must use `signRequest` and send the
   same bytes.

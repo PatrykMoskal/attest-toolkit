@@ -24,6 +24,9 @@ Every non-2xx attest response is `{ "error": string, "reasons": ReasonCode[] }`.
 
 SPEC.md section 7.4 has the full table, with 408, 409, 415, 429 and 501.
 
+- Parser errors on `POST /attest` are the exception: invalid JSON (400) and an
+  oversize body (413) use the envelope, but an unsupported `Content-Encoding`
+  (415) goes to the host's Express error handler, so it has no envelope.
 - The body has no `verdict` and no `raw`, unless `debug: true` is set. The
   production guardrail rejects `debug: true` (ADR 0012).
 - `onVerdict` and `onError` callbacks are optional. They never change a

@@ -30,6 +30,7 @@ become a step-up. Source: SPEC.md section 9 (D7), K2, K3, S6.
 
 ## Consequences
 
-- A host cannot step up a failed proof. A failed proof is always 403.
+- A host cannot step up a hard failure. A hard failure is always 403, except
+  `KEY_UNKNOWN`, which answers 401 `attest_key_unknown` (ADR 0009).
 - `requirements.trusted` does not exist (K4).
 - The policy language is small: two requirements and two fallback actions.

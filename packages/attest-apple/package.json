@@ -1,5 +1,5 @@
 {
-  "name": "attest-apple",
+  "name": "@attest-toolkit/apple",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "attest-core": "workspace:*",
+    "@attest-toolkit/core": "workspace:*",
     "node-app-attest": "^2.2.0"
   },
   "devDependencies": {

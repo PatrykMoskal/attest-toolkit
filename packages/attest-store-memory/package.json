@@ -1,5 +1,5 @@
 {
-  "name": "attest-store-memory",
+  "name": "@attest-toolkit/store-memory",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "attest-core": "workspace:*"
+    "@attest-toolkit/core": "workspace:*"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.8",

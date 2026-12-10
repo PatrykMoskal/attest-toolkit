@@ -1,5 +1,5 @@
-import { require, type AttestServerConfig } from "attest-core";
-import { MemoryAttestStore } from "attest-store-memory";
+import { require, type AttestServerConfig } from "@attest-toolkit/core";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

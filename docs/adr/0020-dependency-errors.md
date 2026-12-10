@@ -12,10 +12,10 @@ got a 403 for a problem on the server side. Source: R8, S7.
 
 ## Decision
 
-- `attest-core` exports `class AttestDependencyError extends Error`, with
+- `@attest-toolkit/core` exports `class AttestDependencyError extends Error`, with
   `(message, { cause? })`.
 - `AttestDependencyError.is(e)` checks a `Symbol.for("attest-toolkit.AttestDependencyError")`
-  brand, not `instanceof`. An error from a second copy of `attest-core` still
+  brand, not `instanceof`. An error from a second copy of `@attest-toolkit/core` still
   counts.
 - A hook throws it for a network, timeout or quota failure.
   `verifyIosAttestation`, `verifyIosAssertion` and `verifyAndroidToken`

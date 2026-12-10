@@ -1,5 +1,5 @@
 {
-  "name": "attest-google",
+  "name": "@attest-toolkit/google",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "attest-core": "workspace:*"
+    "@attest-toolkit/core": "workspace:*"
   },
   "peerDependencies": {
     "@googleapis/playintegrity": ">=18 <29"

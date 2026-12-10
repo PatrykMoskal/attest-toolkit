@@ -1,5 +1,5 @@
 {
-  "name": "attest-middleware-express",
+  "name": "@attest-toolkit/middleware-express",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -18,9 +18,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "attest-apple": "workspace:*",
-    "attest-core": "workspace:*",
-    "attest-google": "workspace:*",
+    "@attest-toolkit/apple": "workspace:*",
+    "@attest-toolkit/core": "workspace:*",
+    "@attest-toolkit/google": "workspace:*",
     "express": "^4.21.2",
     "proxy-addr": "^2.0.7"
   },
@@ -29,7 +29,7 @@
     "@types/express": "^5.0.0",
     "@types/proxy-addr": "^2.0.3",
     "@types/supertest": "^6.0.2",
-    "attest-store-memory": "workspace:*",
+    "@attest-toolkit/store-memory": "workspace:*",
     "supertest": "^7.0.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",

@@ -47,25 +47,25 @@ importers:
 
   docs/snippets:
     dependencies:
-      attest-apple:
+      '@attest-toolkit/apple':
         specifier: workspace:*
         version: link:../../packages/attest-apple
-      attest-core:
+      '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../../packages/attest-core
-      attest-google:
+      '@attest-toolkit/google':
         specifier: workspace:*
         version: link:../../packages/attest-google
-      attest-middleware-express:
+      '@attest-toolkit/middleware-express':
         specifier: workspace:*
         version: link:../../packages/attest-middleware-express
-      attest-native:
+      '@attest-toolkit/native':
         specifier: workspace:*
         version: link:../../packages/attest-native
-      attest-store-memory:
+      '@attest-toolkit/store-memory':
         specifier: workspace:*
         version: link:../../packages/attest-store-memory
-      attest-store-redis:
+      '@attest-toolkit/store-redis':
         specifier: workspace:*
         version: link:../../packages/attest-store-redis
       express:
@@ -93,7 +93,7 @@ importers:
 
   examples/bank-host:
     dependencies:
-      attest-native:
+      '@attest-toolkit/native':
         specifier: workspace:*
         version: link:../../packages/attest-native
       react:
@@ -163,27 +163,27 @@ importers:
 
   examples/bank-server:
     dependencies:
+      '@attest-toolkit/apple':
+        specifier: workspace:*
+        version: link:../../packages/attest-apple
+      '@attest-toolkit/core':
+        specifier: workspace:*
+        version: link:../../packages/attest-core
+      '@attest-toolkit/google':
+        specifier: workspace:*
+        version: link:../../packages/attest-google
+      '@attest-toolkit/middleware-express':
+        specifier: workspace:*
+        version: link:../../packages/attest-middleware-express
+      '@attest-toolkit/store-memory':
+        specifier: workspace:*
+        version: link:../../packages/attest-store-memory
+      '@attest-toolkit/store-redis':
+        specifier: workspace:*
+        version: link:../../packages/attest-store-redis
       '@googleapis/playintegrity':
         specifier: ^28.1.0
         version: 28.1.0
-      attest-apple:
-        specifier: workspace:*
-        version: link:../../packages/attest-apple
-      attest-core:
-        specifier: workspace:*
-        version: link:../../packages/attest-core
-      attest-google:
-        specifier: workspace:*
-        version: link:../../packages/attest-google
-      attest-middleware-express:
-        specifier: workspace:*
-        version: link:../../packages/attest-middleware-express
-      attest-store-memory:
-        specifier: workspace:*
-        version: link:../../packages/attest-store-memory
-      attest-store-redis:
-        specifier: workspace:*
-        version: link:../../packages/attest-store-redis
       express:
         specifier: ^4.21.2
         version: 4.22.3
@@ -212,7 +212,7 @@ importers:
 
   packages/attest-apple:
     dependencies:
-      attest-core:
+      '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../attest-core
       node-app-attest:
@@ -259,7 +259,7 @@ importers:
 
   packages/attest-google:
     dependencies:
-      attest-core:
+      '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../attest-core
     devDependencies:
@@ -281,13 +281,13 @@ importers:
 
   packages/attest-middleware-express:
     dependencies:
-      attest-apple:
+      '@attest-toolkit/apple':
         specifier: workspace:*
         version: link:../attest-apple
-      attest-core:
+      '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../attest-core
-      attest-google:
+      '@attest-toolkit/google':
         specifier: workspace:*
         version: link:../attest-google
       express:
@@ -297,6 +297,9 @@ importers:
         specifier: ^2.0.7
         version: 2.0.8
     devDependencies:
+      '@attest-toolkit/store-memory':
+        specifier: workspace:*
+        version: link:../attest-store-memory
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -309,9 +312,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^2.1.8
         version: 2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))
-      attest-store-memory:
-        specifier: workspace:*
-        version: link:../attest-store-memory
       supertest:
         specifier: ^7.0.0
         version: 7.3.2
@@ -346,7 +346,7 @@ importers:
 
   packages/attest-store-memory:
     dependencies:
-      attest-core:
+      '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../attest-core
     devDependencies:
@@ -365,7 +365,7 @@ importers:
 
   packages/attest-store-redis:
     dependencies:
-      attest-core:
+      '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../attest-core
       ioredis:

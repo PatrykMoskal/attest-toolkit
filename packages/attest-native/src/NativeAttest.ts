@@ -44,7 +44,10 @@ export function getAttestModule(): Spec {
   try {
     cached = TurboModuleRegistry.getEnforcing<Spec>("Attest");
   } catch {
-    throw new AttestError("E_UNSUPPORTED", 'attest-native: native module "Attest" is not linked');
+    throw new AttestError(
+      "E_UNSUPPORTED",
+      '@attest-toolkit/native: native module "Attest" is not linked',
+    );
   }
   return cached;
 }

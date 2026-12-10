@@ -1,4 +1,4 @@
-import AttestClient from "attest-native";
+import AttestClient from "@attest-toolkit/native";
 
 // Call once at app start.
 export async function setupAttest() {

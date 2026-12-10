@@ -1,4 +1,4 @@
-import { computeClientHash } from "attest-core";
+import { computeClientHash } from "@attest-toolkit/core";
 import { describe, expect, it } from "vitest";
 import { createFakeDevice } from "./testing/fake-device.js";
 import { createNodeAppAttestHooks, verifyIosAssertion } from "./verifier.js";

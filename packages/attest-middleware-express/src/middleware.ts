@@ -8,8 +8,8 @@ import {
   type PolicyInput,
   type ReasonCode,
   type Verdict,
-} from "attest-core";
-import { verifyIosAttestation } from "attest-apple";
+} from "@attest-toolkit/core";
+import { verifyIosAttestation } from "@attest-toolkit/apple";
 import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import { createHash } from "node:crypto";
 import express from "express";

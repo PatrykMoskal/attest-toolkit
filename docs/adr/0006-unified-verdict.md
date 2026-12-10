@@ -20,7 +20,7 @@ Both verifiers return one `Verdict` (SPEC.md section 7.5):
   Google's `raw` is the decoded payload. It can be `null` on failure.
 
 `REASON_CLASS: Record<ReasonCode, "hard" | "soft" | "unverified">` in
-`attest-core` classifies each code. A new code without a class is a compile
+`@attest-toolkit/core` classifies each code. A new code without a class is a compile
 error (ADR 0013).
 
 ## Consequences

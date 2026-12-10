@@ -77,7 +77,7 @@ export type PolicyInput = PolicyBuilder | PolicyConfig;
  * request.
  */
 export function resolvePolicy(input: PolicyInput): PolicyConfig {
-  // Duck type, not instanceof: two installed copies of attest-core must work.
+  // Duck type, not instanceof: two installed copies of @attest-toolkit/core must work.
   const candidate =
     input !== null &&
     typeof input === "object" &&

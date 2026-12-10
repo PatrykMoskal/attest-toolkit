@@ -13,7 +13,7 @@ describe("createBankServer", () => {
   };
   const open: Array<{ close(): Promise<void> }> = [];
 
-  // attest-middleware-express reads the guardrail env from process.env, so mirror it there.
+  // @attest-toolkit/middleware-express reads the guardrail env from process.env, so mirror it there.
   function build(env: Env) {
     for (const k of ["NODE_ENV", "ATTEST_ALLOW_MOCK"] as const) {
       if (env[k] === undefined) delete process.env[k];

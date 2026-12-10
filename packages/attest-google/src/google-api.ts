@@ -1,4 +1,4 @@
-import { AttestDependencyError } from "attest-core";
+import { AttestDependencyError } from "@attest-toolkit/core";
 import type { GoogleDecodeHooks, PlayIntegrityPayload } from "./verifier.js";
 
 const PACKAGE = "@googleapis/playintegrity";
@@ -92,7 +92,7 @@ async function loadClient(
     mod = (await importer(PACKAGE)) as typeof mod;
   } catch (cause) {
     throw new AttestDependencyError(
-      `attest-google: createGoogleApiDecodeHooks needs the optional peer dependency "${PACKAGE}"; install it`,
+      `@attest-toolkit/google: createGoogleApiDecodeHooks needs the optional peer dependency "${PACKAGE}"; install it`,
       { cause },
     );
   }
@@ -117,9 +117,12 @@ async function loadClient(
     });
     return mod.playintegrity({ version: "v1", auth });
   } catch (cause) {
-    throw new AttestDependencyError(`attest-google: could not create the ${PACKAGE} client`, {
-      cause,
-    });
+    throw new AttestDependencyError(
+      `@attest-toolkit/google: could not create the ${PACKAGE} client`,
+      {
+        cause,
+      },
+    );
   }
 }
 
@@ -140,7 +143,7 @@ export function createGoogleApiDecodeHooksWithImporter(
   importer: (specifier: string) => Promise<unknown>,
 ): GoogleDecodeHooks {
   if ((opts.credentials === undefined) === (opts.client === undefined)) {
-    throw new TypeError("attest-google: pass exactly one of credentials or client");
+    throw new TypeError("@attest-toolkit/google: pass exactly one of credentials or client");
   }
   // Fail fast on bad credentials JSON, at creation rather than per request.
   let credentials: object = {};
@@ -151,14 +154,14 @@ export function createGoogleApiDecodeHooksWithImporter(
       credentials = JSON.parse(opts.credentials) as object;
     } catch {
       // Never echo the value or the parser message: it is a secret.
-      throw new TypeError("attest-google: credentials is not valid JSON");
+      throw new TypeError("@attest-toolkit/google: credentials is not valid JSON");
     }
   } else {
     credentials = opts.credentials as object;
   }
   if (!opts.client) {
     if (credentials === null || typeof credentials !== "object") {
-      throw new TypeError("attest-google: credentials must be a JSON object");
+      throw new TypeError("@attest-toolkit/google: credentials must be a JSON object");
     }
     // Only service-account keys: the client is a JWT. Never echo values (secrets).
     const sa = credentials as { type?: unknown; client_email?: unknown; private_key?: unknown };
@@ -169,13 +172,13 @@ export function createGoogleApiDecodeHooksWithImporter(
       (sa.type !== undefined && sa.type !== "service_account")
     ) {
       throw new TypeError(
-        "attest-google: credentials must be a service-account key (client_email and private_key strings)",
+        "@attest-toolkit/google: credentials must be a service-account key (client_email and private_key strings)",
       );
     }
   }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647) {
-    throw new TypeError("attest-google: timeoutMs must be a positive finite integer");
+    throw new TypeError("@attest-toolkit/google: timeoutMs must be a positive finite integer");
   }
 
   let clientPromise: Promise<PlayIntegrityClientLike> | undefined;
@@ -198,7 +201,7 @@ export function createGoogleApiDecodeHooksWithImporter(
           // Reject first so the race settles on the timeout, not on the client's AbortError.
           reject(
             new AttestDependencyError(
-              `attest-google: Play Integrity decode timed out after ${timeoutMs} ms`,
+              `@attest-toolkit/google: Play Integrity decode timed out after ${timeoutMs} ms`,
             ),
           );
           // Abort so a late OAuth token cannot start the decode request after we gave up.
@@ -218,14 +221,14 @@ export function createGoogleApiDecodeHooksWithImporter(
         if (AttestDependencyError.is(err)) throw err;
         const status = httpStatus(err);
         if (status === 400 && isTokenRejection(err)) {
-          throw new Error("attest-google: Play Integrity rejected the token (HTTP 400)", {
+          throw new Error("@attest-toolkit/google: Play Integrity rejected the token (HTTP 400)", {
             cause: err,
           });
         }
         throw new AttestDependencyError(
           status !== undefined
-            ? `attest-google: Play Integrity API failed (HTTP ${status})`
-            : "attest-google: Play Integrity API unreachable",
+            ? `@attest-toolkit/google: Play Integrity API failed (HTTP ${status})`
+            : "@attest-toolkit/google: Play Integrity API unreachable",
           { cause: err },
         );
       } finally {
@@ -233,7 +236,9 @@ export function createGoogleApiDecodeHooksWithImporter(
       }
       const payload = res?.data?.tokenPayloadExternal;
       if (!payload) {
-        throw new Error("attest-google: Play Integrity response had no tokenPayloadExternal");
+        throw new Error(
+          "@attest-toolkit/google: Play Integrity response had no tokenPayloadExternal",
+        );
       }
       return payload;
     },

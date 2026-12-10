@@ -7,8 +7,8 @@ import {
   type PolicyInput,
   type ReasonCode,
   type Verdict,
-} from "attest-core";
-import { MemoryAttestStore } from "attest-store-memory";
+} from "@attest-toolkit/core";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -4,8 +4,8 @@ import {
   type AttestStore,
   type ConsumeNonceResult,
   type Verdict,
-} from "attest-core";
-import { MemoryAttestStore } from "attest-store-memory";
+} from "@attest-toolkit/core";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express, { type Request, type Response } from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

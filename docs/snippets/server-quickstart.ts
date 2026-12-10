@@ -1,7 +1,7 @@
-import { createNodeAppAttestHooks } from "attest-apple";
-import { require } from "attest-core";
-import { attest, createAttestRouter } from "attest-middleware-express";
-import { MemoryAttestStore } from "attest-store-memory";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { require } from "@attest-toolkit/core";
+import { attest, createAttestRouter } from "@attest-toolkit/middleware-express";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 
 // Android also needs config.google and googleHooks: see Production checklist in docs/integration.md.

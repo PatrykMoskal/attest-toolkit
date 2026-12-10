@@ -31,7 +31,7 @@ jobs:
       # Server packages run vitest with --coverage; thresholds live in each vitest.config.ts.
       # Redis-gated suites skip here (no REDIS_URL); the redis job runs them.
       - run: pnpm test
-      - name: No node imports in attest-core
+      - name: No node imports in @attest-toolkit/core
         run: |
           if grep -rE "from [\"']node:" packages/attest-core/src; then
             exit 1
@@ -66,10 +66,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter attest-core build
+      - run: pnpm --filter @attest-toolkit/core build
       # Runs memory + Redis store contract (incl. H4 tombstone), *.int.test.ts and the limiter contract.
-      - run: pnpm --filter attest-store-memory exec vitest run --coverage.enabled=false
-      - run: pnpm --filter attest-store-redis exec vitest run --coverage.enabled=false
+      - run: pnpm --filter @attest-toolkit/store-memory exec vitest run --coverage.enabled=false
+      - run: pnpm --filter @attest-toolkit/store-redis exec vitest run --coverage.enabled=false
 
   android:
     runs-on: ubuntu-latest
@@ -89,7 +89,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Unit tests and debug build
         working-directory: examples/bank-host/android
-        run: ./gradlew :attest-native:test :app:assembleDebug
+        run: ./gradlew :attest-toolkit_native:test :app:assembleDebug
 
   ios:
     runs-on: macos-latest

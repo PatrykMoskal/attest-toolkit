@@ -1,10 +1,10 @@
 ---
-"attest-core": major
-"attest-middleware-express": major
-"attest-apple": major
-"attest-google": major
-"attest-store-memory": major
-"attest-store-redis": major
+"@attest-toolkit/core": major
+"@attest-toolkit/middleware-express": major
+"@attest-toolkit/apple": major
+"@attest-toolkit/google": major
+"@attest-toolkit/store-memory": major
+"@attest-toolkit/store-redis": major
 ---
 
 1.0 phase 2 — contracts.

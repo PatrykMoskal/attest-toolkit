@@ -1,9 +1,9 @@
-# attest-middleware-express
+# @attest-toolkit/middleware-express
 
 Express middleware for attest-toolkit: challenge and registration endpoints, and protected routes. Express 4.21 or later.
 
 ```bash
-npm install attest-middleware-express express
+npm install @attest-toolkit/middleware-express express
 ```
 
 ## API

@@ -12,7 +12,7 @@ for parallel requests from one device. Source: K9, K10, R1.
 
 ## Decision
 
-Store interface (`attest-core/src/types.ts`, SPEC.md section 7.6):
+Store interface (`@attest-toolkit/core/src/types.ts`, SPEC.md section 7.6):
 
 - `type NoncePurpose = "attest" | "assert"`.
 - `putNonce(nonce, ttlSec, purpose)` and `consumeNonce(nonce, purpose)`. A

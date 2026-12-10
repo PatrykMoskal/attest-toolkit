@@ -7,9 +7,9 @@ import {
   type PolicyConfig,
   type ReasonCode,
   type Verdict,
-} from "attest-core";
-import { verifyIosAssertion } from "attest-apple";
-import { verifyAndroidToken } from "attest-google";
+} from "@attest-toolkit/core";
+import { verifyIosAssertion } from "@attest-toolkit/apple";
+import { verifyAndroidToken } from "@attest-toolkit/google";
 import type { AttestSetup } from "./setup.js";
 
 export interface VerifyRequestInput {
@@ -201,6 +201,6 @@ function parseMockVerdict(platform: string, raw: string): Verdict {
 export function applyPolicy(
   verdict: Verdict,
   policy: PolicyConfig,
-): import("attest-core").PolicyAction {
+): import("@attest-toolkit/core").PolicyAction {
   return evaluatePolicy(verdict, policy);
 }

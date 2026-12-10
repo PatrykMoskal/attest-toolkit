@@ -1,5 +1,5 @@
 {
-  "name": "attest-core",
+  "name": "@attest-toolkit/core",
   "version": "0.1.0",
   "type": "module",
   "sideEffects": false,

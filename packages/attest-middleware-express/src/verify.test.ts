@@ -1,5 +1,5 @@
-import { ATTEST_HEADERS, concatClientHashPayload, require } from "attest-core";
-import { MemoryAttestStore } from "attest-store-memory";
+import { ATTEST_HEADERS, concatClientHashPayload, require } from "@attest-toolkit/core";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";

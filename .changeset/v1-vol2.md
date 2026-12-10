@@ -1,10 +1,10 @@
 ---
-"attest-apple": major
-"attest-core": major
-"attest-google": major
-"attest-middleware-express": major
-"attest-store-memory": major
-"attest-store-redis": major
+"@attest-toolkit/apple": major
+"@attest-toolkit/core": major
+"@attest-toolkit/google": major
+"@attest-toolkit/middleware-express": major
+"@attest-toolkit/store-memory": major
+"@attest-toolkit/store-redis": major
 ---
 
 1.0 volume 2 (server and client completion).
@@ -20,6 +20,6 @@ Breaking changes:
 - A5: registration stores validationCategory and enforces apple.allowedValidationCategories (default [4]); development keys are rejected at assertion time unless allowed.
 - A7: Android tokens older than google.maxTokenAgeSec (default 60) or >10 s in the future give TOKEN_EXPIRED.
 - A8: createGoogleApiDecodeHooks (optional peer @googleapis/playintegrity >=18 <29, install it yourself; 5 s timeout; the decode request is aborted at the deadline). New AttestDependencyError: verifier hooks throw it for network/quota failures, which give 503 instead of SIGNATURE_INVALID.
-- R8: AttestDependencyError.is() recognises the error across duplicate attest-core copies; a decodeToken hook resolving to a non-object gives SIGNATURE_INVALID.
-- attest-google: createGoogleApiDecodeHooks accepts service-account JSON only (client_email and private_key; checked at creation); external_account and authorized_user credentials throw TypeError. `credentials` is service-account keys; for ADC or Workload Identity Federation pass a ready `client` (exactly one of `credentials` / `client` is required, else TypeError). universe_domain and quota_project_id from the key are honoured.
+- R8: AttestDependencyError.is() recognises the error across duplicate @attest-toolkit/core copies; a decodeToken hook resolving to a non-object gives SIGNATURE_INVALID.
+- @attest-toolkit/google: createGoogleApiDecodeHooks accepts service-account JSON only (client_email and private_key; checked at creation); external_account and authorized_user credentials throw TypeError. `credentials` is service-account keys; for ADC or Workload Identity Federation pass a ready `client` (exactly one of `credentials` / `client` is required, else TypeError). universe_domain and quota_project_id from the key are honoured.
 - Exports MemoryAttestStoreOptions and RedisAttestStoreOptions; the test-only importer option is no longer public.

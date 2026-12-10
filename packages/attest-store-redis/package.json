@@ -1,5 +1,5 @@
 {
-  "name": "attest-store-redis",
+  "name": "@attest-toolkit/store-redis",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "attest-core": "workspace:*",
+    "@attest-toolkit/core": "workspace:*",
     "ioredis": "^5.4.2"
   },
   "devDependencies": {

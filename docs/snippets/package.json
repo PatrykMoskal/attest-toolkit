@@ -6,13 +6,13 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "attest-apple": "workspace:*",
-    "attest-core": "workspace:*",
-    "attest-google": "workspace:*",
-    "attest-middleware-express": "workspace:*",
-    "attest-native": "workspace:*",
-    "attest-store-memory": "workspace:*",
-    "attest-store-redis": "workspace:*",
+    "@attest-toolkit/apple": "workspace:*",
+    "@attest-toolkit/core": "workspace:*",
+    "@attest-toolkit/google": "workspace:*",
+    "@attest-toolkit/middleware-express": "workspace:*",
+    "@attest-toolkit/native": "workspace:*",
+    "@attest-toolkit/store-memory": "workspace:*",
+    "@attest-toolkit/store-redis": "workspace:*",
     "express": "^4.21.2",
     "ioredis": "^5.4.2"
   },

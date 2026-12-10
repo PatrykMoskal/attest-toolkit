@@ -12,7 +12,7 @@ wrong. Source: K16, K8.
 
 ## Decision
 
-`AttestClient.attestFetch(input, init?)` in `attest-native` is the main API.
+`AttestClient.attestFetch(input, init?)` in `@attest-toolkit/native` is the main API.
 It does the following in order:
 
 1. Parses the URL itself. It does not use the platform `URL`. Only http(s)

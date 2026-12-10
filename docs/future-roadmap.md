@@ -29,13 +29,13 @@
 
 | Area | State |
 |------|--------|
-| `attest-core` | Types, hashing, policy, challenge, schemas, prod guardrails |
-| `attest-store-memory` | Nonce + key + CAS; concurrency tests |
-| `attest-store-redis` | Lua scripts + store implementation |
-| `attest-apple` / `attest-google` | Verify/decode adapters + hook factories |
-| `attest-middleware-express` | Challenge, `POST /attest`, protected routes, mock path |
+| `@attest-toolkit/core` | Types, hashing, policy, challenge, schemas, prod guardrails |
+| `@attest-toolkit/store-memory` | Nonce + key + CAS; concurrency tests |
+| `@attest-toolkit/store-redis` | Lua scripts + store implementation |
+| `@attest-toolkit/apple` / `@attest-toolkit/google` | Verify/decode adapters + hook factories |
+| `@attest-toolkit/middleware-express` | Challenge, `POST /attest`, protected routes, mock path |
 | `examples/bank-server` + `bank-host` | **Mock** transfer demo |
-| `attest-native` | Mock + partial iOS signing; **Android real path stub**; bridge modules (TurboModule planned) |
+| `@attest-toolkit/native` | Mock + partial iOS signing; **Android real path stub**; bridge modules (TurboModule planned) |
 | Docs | SPEC, ADRs, threat model, hashing spec, architecture |
 
 ---
@@ -48,7 +48,7 @@ Work is ordered **P0 → P3**. Each item lists **acceptance criteria** so contri
 
 | ID | Work | Acceptance criteria |
 |----|------|---------------------|
-| P0.1 | **iOS counter rule (K10)** | `advanceCounter(keyId, next)` stores `next` only when `next > stored` (atomic in each store). It returns `false` only when the key is missing, and verify maps that to `KEY_UNKNOWN`. A sign count that is not greater than the stored counter gives `COUNTER_REGRESSED` from `verifyIosAssertion` (`attest-apple/src/verifier.ts`), before the store is called. Tests: missing key → `KEY_UNKNOWN`; equal or lower sign count → `COUNTER_REGRESSED`; two parallel valid assertions both succeed (K10). |
+| P0.1 | **iOS counter rule (K10)** | `advanceCounter(keyId, next)` stores `next` only when `next > stored` (atomic in each store). It returns `false` only when the key is missing, and verify maps that to `KEY_UNKNOWN`. A sign count that is not greater than the stored counter gives `COUNTER_REGRESSED` from `verifyIosAssertion` (`@attest-toolkit/apple/src/verifier.ts`), before the store is called. Tests: missing key → `KEY_UNKNOWN`; equal or lower sign count → `COUNTER_REGRESSED`; two parallel valid assertions both succeed (K10). |
 | P0.2 | **OSS hygiene** | `LICENSE` (MIT) at repo root; README **v0.1 scope** table (what works in mock vs what integrators must finish). |
 | P0.3 | **Clean clone CI parity** | `pnpm install && pnpm build && pnpm test` passes on a fresh checkout (fix Vitest/hoisting if needed). CI runs the same. |
 | P0.4 | **Clarify public API surface** | Document or hide `packages/attest-native/src/http.ts` and experimental endpoints; `AttestClient` matches SPEC §7.1 in README. |
@@ -62,7 +62,7 @@ Work is ordered **P0 → P3**. Each item lists **acceptance criteria** so contri
 | P1.3 | **Middleware integration checklist** | Document: nonce TTL, store choice, rate limiter replacement, policy examples (deny unverified, step-up). |
 | P1.4 | **Link roadmap from README** | README points to this file and integration guide. |
 
-### P2 — Client reference (`attest-native`)
+### P2 — Client reference (`@attest-toolkit/native`)
 
 Specs align with SPEC §7.1 and §11 milestones 2–3. Real attestation remains **optional** for consumers who implement their own native layer; this package should still be a **credible reference**.
 
@@ -88,7 +88,7 @@ Specs align with SPEC §7.1 and §11 milestones 2–3. Real attestation remains 
 
 | ID | Work | Acceptance criteria |
 |----|------|---------------------|
-| P2.S.1 | **Vitest** | Replace `placeholder.test.ts` with tests for `bodyToBase64` / hashing parity vs `attest-core` vectors where feasible in JS. |
+| P2.S.1 | **Vitest** | Replace `placeholder.test.ts` with tests for `bodyToBase64` / hashing parity vs `@attest-toolkit/core` vectors where feasible in JS. |
 | P2.S.2 | **Release compile guard** | Document or implement mock-mode compile-out for release builds (SPEC D12 / ADR-0012). |
 
 ### P3 — Hardening & release polish (SPEC milestone 4–6)
@@ -99,7 +99,7 @@ Specs align with SPEC §7.1 and §11 milestones 2–3. Real attestation remains 
 | P3.2 | **Recorded fixtures** | Redacted real iOS attestation/assertion and Android tokens in `test-vectors/` or package fixtures; server unit tests decode/verify offline. |
 | P3.3 | **Rate limits** | Document production rate-limit strategy; optional Redis-backed limiter for challenge + re-attest (ADR D9). |
 | P3.4 | **Demo UX** | `bank-host` verdict panel shows allow / step-up / deny paths in mock mode (SPEC milestone 5). |
-| P3.5 | **`attest-core` coverage** | ≥90% coverage gate in CI (SPEC §10). |
+| P3.5 | **`@attest-toolkit/core` coverage** | ≥90% coverage gate in CI (SPEC §10). |
 | P3.6 | **npm publish** | Changesets release for all public packages; version compatibility matrix in README (Node 24+ for default Apple hooks). |
 | P3.7 | **E2E (manual gate)** | Maestro (or documented manual script) for mock SIT in CI; real-device checklist before semver minors that touch native code. |
 

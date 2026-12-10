@@ -1,4 +1,4 @@
-import type { PolicyAction, ReasonCode, Verdict } from "attest-core";
+import type { PolicyAction, ReasonCode, Verdict } from "@attest-toolkit/core";
 import type { Response } from "express";
 
 /** K1: the `error` values an attest response can carry. */

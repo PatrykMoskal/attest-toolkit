@@ -7,6 +7,15 @@ import { Redis } from "ioredis";
 const redis = new Redis(process.env.REDIS_URL ?? "");
 const packageName = "com.example.app";
 
+function googleCredentials(): object {
+  try {
+    return JSON.parse(process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON ?? "") as object;
+  } catch {
+    // Never echo the parse error: it can contain the secret.
+    throw new Error("GOOGLE_APPLICATION_CREDENTIALS_JSON is not valid JSON");
+  }
+}
+
 export const router = createAttestRouter({
   store: new RedisAttestStore(redis),
   rateLimit: new RedisRateLimiter(redis),
@@ -19,7 +28,7 @@ export const router = createAttestRouter({
   },
   appleHooks: createNodeAppAttestHooks(),
   googleHooks: createGoogleApiDecodeHooks({
-    credentials: JSON.parse(process.env.GOOGLE_CREDENTIALS_JSON ?? "{}") as object,
+    credentials: googleCredentials(),
     packageName,
   }),
   onError: (err, ctx) => console.error("attest", ctx.stage, ctx.cause, err),

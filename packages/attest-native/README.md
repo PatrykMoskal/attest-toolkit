@@ -12,11 +12,11 @@ cd ios && pod install
 <!-- snippet: docs/snippets/client-quickstart.tsx -->
 ```tsx
 import AttestClient from "attest-native";
-
 export async function transfer(amount: number) {
   await AttestClient.configure({ baseUrl: "https://api.example.com", mode: "real" });
   const res = await AttestClient.attestFetch("https://api.example.com/transfer", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ amount }),
   });
   return res.json();
@@ -75,10 +75,10 @@ The server hashes `METHOD`, `PATH`, the nonce and the raw body bytes ([hashing-s
 | Code | Meaning | App action |
 |---|---|---|
 | `E_NOT_CONFIGURED` | `configure()` is missing or invalid. | Fix the config. |
-| `E_UNSUPPORTED` | The device or the request cannot attest. | Send the request unverified, or block it. |
+| `E_UNSUPPORTED` | The device cannot attest, or the request shape is invalid (for example a `GET` with a body). | Fix the request. If the device is unsupported, decide whether to send it unverified. |
 | `E_NONCE_TIMEOUT` | The challenge or registration timed out. | Retry. |
 | `E_ATTEST_REJECTED` | The platform rejected the attestation. | Stop. Do not send the request. |
-| `E_KEY_INVALID` | The device key is no longer valid. | Call `resetKey()`, then retry. |
+| `E_KEY_INVALID` | The device key is no longer valid. | `attestFetch` already resets the key, attests again and retries once, so this error means that recovery failed: stop. If you use `signRequest`, call `resetKey()`, attest and retry yourself. |
 | `E_KEYCHAIN` | The key store failed. | Stop. |
 | `E_NONCE_HTTP_<n>` | The challenge endpoint answered HTTP `n` (0 = no valid response). | Retry if `n` is 0 or 500 or more. Otherwise stop. |
 | `E_INTEGRITY_<n>` | Play Integrity error code `n`. | Retry. |

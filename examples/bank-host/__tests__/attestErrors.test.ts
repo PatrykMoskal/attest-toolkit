@@ -7,7 +7,7 @@ describe('describeAttestError', () => {
     ['E_UNSUPPORTED', 'send-unverified'],
     ['E_NONCE_TIMEOUT', 'retry'],
     ['E_ATTEST_REJECTED', 'stop'],
-    ['E_KEY_INVALID', 'reset-key-and-retry'],
+    ['E_KEY_INVALID', 'stop'],
     ['E_KEYCHAIN', 'stop'],
     ['E_NONCE_HTTP_503', 'retry'],
     ['E_NONCE_HTTP_0', 'retry'],

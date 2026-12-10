@@ -1,5 +1,4 @@
-export type ErrorAction =
-  'retry' | 'reset-key-and-retry' | 'send-unverified' | 'fix-config' | 'stop';
+export type ErrorAction = 'retry' | 'send-unverified' | 'fix-config' | 'stop';
 
 export function describeAttestError(code: string): {
   action: ErrorAction;
@@ -15,7 +14,7 @@ export function describeAttestError(code: string): {
       return {
         action: 'send-unverified',
         message:
-          'This device cannot attest. Send the request unverified, or block it.',
+          'The device cannot attest or the request is invalid. Fix the request; if the device is unsupported, decide whether to send unverified.',
       };
     case 'E_NONCE_TIMEOUT':
       return {
@@ -30,9 +29,9 @@ export function describeAttestError(code: string): {
       };
     case 'E_KEY_INVALID':
       return {
-        action: 'reset-key-and-retry',
+        action: 'stop',
         message:
-          'The device key is no longer valid. Reset it and attest again.',
+          'The device key is no longer valid and the built-in recovery already failed. Do not send the request.',
       };
     case 'E_KEYCHAIN':
       return {

@@ -20,10 +20,15 @@ npm install attest-google @googleapis/playintegrity
 ```ts
 import { createGoogleApiDecodeHooks } from "attest-google";
 
-const googleHooks = createGoogleApiDecodeHooks({
-  credentials: JSON.parse(process.env.GOOGLE_CREDENTIALS_JSON ?? "{}") as object,
-  packageName: "com.example.app",
-});
+let credentials: object;
+try {
+  credentials = JSON.parse(process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON ?? "") as object;
+} catch {
+  // Never echo the parse error: it can contain the secret.
+  throw new Error("GOOGLE_APPLICATION_CREDENTIALS_JSON is not valid JSON");
+}
+
+const googleHooks = createGoogleApiDecodeHooks({ credentials, packageName: "com.example.app" });
 ```
 
 ## Options

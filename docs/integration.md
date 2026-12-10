@@ -155,6 +155,15 @@ import { Redis } from "ioredis";
 const redis = new Redis(process.env.REDIS_URL ?? "");
 const packageName = "com.example.app";
 
+function googleCredentials(): object {
+  try {
+    return JSON.parse(process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON ?? "") as object;
+  } catch {
+    // Never echo the parse error: it can contain the secret.
+    throw new Error("GOOGLE_APPLICATION_CREDENTIALS_JSON is not valid JSON");
+  }
+}
+
 export const router = createAttestRouter({
   store: new RedisAttestStore(redis),
   rateLimit: new RedisRateLimiter(redis),
@@ -167,7 +176,7 @@ export const router = createAttestRouter({
   },
   appleHooks: createNodeAppAttestHooks(),
   googleHooks: createGoogleApiDecodeHooks({
-    credentials: JSON.parse(process.env.GOOGLE_CREDENTIALS_JSON ?? "{}") as object,
+    credentials: googleCredentials(),
     packageName,
   }),
   onError: (err, ctx) => console.error("attest", ctx.stage, ctx.cause, err),
@@ -175,7 +184,7 @@ export const router = createAttestRouter({
 });
 ```
 
-- [ ] `mode: "real"`. Mock mode needs `ATTEST_ALLOW_MOCK=1` and a `NODE_ENV` of `development`, `test` or `sit`. The server refuses to start otherwise.
+- [ ] `mode: "real"`. Mock mode needs `ATTEST_ALLOW_MOCK=1` and a `NODE_ENV` of `development`, `test` or `sit`. An unset `NODE_ENV` counts as production. The server refuses to start otherwise.
 - [ ] `debug` is off. With `debug: true`, responses carry the `verdict`. Production refuses it.
 - [ ] `apple.allowDevelopmentEnvironment` is `false`.
 - [ ] `apple.allowedValidationCategories` is `[4]` (App Store only). Add `2` for TestFlight. Never add `3` in production.

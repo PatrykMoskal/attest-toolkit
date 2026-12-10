@@ -46,20 +46,7 @@ export default function App() {
 
   const transfer = useCallback(async () => {
     try {
-      let res: Response;
-      try {
-        res = await send();
-      } catch (e) {
-        if (
-          !(e instanceof AttestError) ||
-          describeAttestError(e.code).action !== 'reset-key-and-retry'
-        ) {
-          throw e;
-        }
-        await AttestClient.resetKey();
-        await AttestClient.attest();
-        res = await send();
-      }
+      const res = await send();
       setBody(JSON.stringify(await res.json(), null, 2));
       addLog(`Transfer HTTP ${res.status}`);
     } catch (e) {

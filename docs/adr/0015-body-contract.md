@@ -12,7 +12,7 @@ an early body read can break that. After the proof passes, handlers still need
 
 ## Decision
 
-`rawBodyCapture({ limitBytes, timeoutMs, onError? })` checks in this order
+`rawBodyCapture({ limitBytes, timeoutMs, onError?, skipCapture? })` checks in this order
 (SPEC.md section 7.9):
 
 1. `Content-Encoding` other than `identity`: 415 `unsupported_media_type`.

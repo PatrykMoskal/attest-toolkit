@@ -13,8 +13,10 @@ describe("createBankServer", () => {
 
   // attest-middleware-express reads the guardrail env from process.env, so mirror it there.
   function build(env: Env) {
-    process.env.NODE_ENV = env.NODE_ENV;
-    process.env.ATTEST_ALLOW_MOCK = env.ATTEST_ALLOW_MOCK;
+    for (const k of ["NODE_ENV", "ATTEST_ALLOW_MOCK"] as const) {
+      if (env[k] === undefined) delete process.env[k];
+      else process.env[k] = env[k];
+    }
     const server = createBankServer(env);
     open.push(server);
     return server;
@@ -54,6 +56,15 @@ describe("createBankServer", () => {
     };
     expect(() => build(env)).toThrow(/GOOGLE_APPLICATION_CREDENTIALS_JSON/);
     expect(() => build(env)).not.toThrow(/SECRET/);
+  });
+
+  it("TRUST_PROXY reaches the attest config: X-Forwarded-For gets its own rate-limit bucket", async () => {
+    const { app } = build({ ...mockEnv, TRUST_PROXY: "1" });
+    const challenge = (ip: string) =>
+      request(app).get("/attest/challenge").set("X-Forwarded-For", ip);
+    for (let i = 0; i < 120; i++) await challenge("203.0.113.1");
+    expect((await challenge("203.0.113.1")).status).toBe(429);
+    expect((await challenge("203.0.113.2")).status).toBe(200);
   });
 
   it("Apple-only real config starts; an android request is unverified and denied", async () => {

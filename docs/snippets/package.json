@@ -1,0 +1,26 @@
+{
+  "name": "docs-snippets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "attest-apple": "workspace:*",
+    "attest-core": "workspace:*",
+    "attest-google": "workspace:*",
+    "attest-middleware-express": "workspace:*",
+    "attest-native": "workspace:*",
+    "attest-store-memory": "workspace:*",
+    "attest-store-redis": "workspace:*",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/react": "^18.2.6",
+    "react": "18.3.1",
+    "react-native": "0.76.3",
+    "typescript": "^5.7.2"
+  }
+}

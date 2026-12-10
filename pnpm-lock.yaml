@@ -45,6 +45,52 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@26.6.11)(terser@5.51.4)
 
+  docs/snippets:
+    dependencies:
+      attest-apple:
+        specifier: workspace:*
+        version: link:../../packages/attest-apple
+      attest-core:
+        specifier: workspace:*
+        version: link:../../packages/attest-core
+      attest-google:
+        specifier: workspace:*
+        version: link:../../packages/attest-google
+      attest-middleware-express:
+        specifier: workspace:*
+        version: link:../../packages/attest-middleware-express
+      attest-native:
+        specifier: workspace:*
+        version: link:../../packages/attest-native
+      attest-store-memory:
+        specifier: workspace:*
+        version: link:../../packages/attest-store-memory
+      attest-store-redis:
+        specifier: workspace:*
+        version: link:../../packages/attest-store-redis
+      express:
+        specifier: ^4.21.2
+        version: 4.22.3
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
+    devDependencies:
+      '@types/express':
+        specifier: ^5.0.0
+        version: 5.0.6
+      '@types/react':
+        specifier: ^18.2.6
+        version: 18.3.32
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-native:
+        specifier: 0.76.3
+        version: 0.76.3(@babel/core@7.29.13)(@babel/preset-env@7.29.14(@babel/core@7.29.13))(@react-native-community/cli-server-api@15.0.1)(@types/react@18.3.32)(react@18.3.1)
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   examples/bank-host:
     dependencies:
       attest-native:
@@ -7770,7 +7816,9 @@ snapshots:
     transitivePeerDependencies:
       - '@babel/core'
       - '@babel/preset-env'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.76.3': {}
 

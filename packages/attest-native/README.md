@@ -1,0 +1,89 @@
+# attest-native
+
+React Native TurboModule for iOS App Attest and Android Play Integrity. Needs React Native 0.76 or later.
+
+```bash
+npm install attest-native
+cd ios && pod install
+```
+
+## Quickstart
+
+<!-- snippet: docs/snippets/client-quickstart.tsx -->
+```tsx
+import AttestClient from "attest-native";
+
+export async function transfer(amount: number) {
+  await AttestClient.configure({ baseUrl: "https://api.example.com", mode: "real" });
+  const res = await AttestClient.attestFetch("https://api.example.com/transfer", {
+    method: "POST",
+    body: JSON.stringify({ amount }),
+  });
+  return res.json();
+}
+```
+
+## API
+
+Import the default export: `import AttestClient from "attest-native"`. `attestFetch` is a method of it, not a named export.
+
+| Export | Purpose |
+|---|---|
+| `AttestClient.configure({ baseUrl, mode, androidCloudProjectNumber? })` | Set the server and mode. Call it first. |
+| `AttestClient.attestFetch(url, init?)` | Sign and send a request. Recovers from `KEY_UNKNOWN` once. |
+| `AttestClient.isSupported()` | `false` when the device cannot attest. |
+| `AttestClient.attest()` | Register the device key (iOS) or warm up the provider (Android). Idempotent. |
+| `AttestClient.signRequest({ method, path, body })` | Return the headers for a request you send yourself. |
+| `AttestClient.resetKey()` | Delete the local key. |
+| `AttestError`, `toAttestError` | Error class and mapper. `error.code` is an `AttestErrorCode`. |
+| Types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure`, `SignRequestParams` | Public types. |
+
+## Options
+
+| Option | Meaning |
+|---|---|
+| `baseUrl` | http(s) URL of your server, with no trailing `/`. |
+| `mode` | `"real"`, or `"mock"` (debug builds only). |
+| `androidCloudProjectNumber` | Google Cloud project number. Required in `real` mode on Android. |
+
+## iOS: App Attest
+
+1. In Xcode, add the App Attest capability to the app target.
+2. Set the entitlement `com.apple.developer.devicecheck.appattest-environment` to `development` for debug builds and `production` for release builds. See the files in [examples/bank-host/ios/BankHost](../../examples/bank-host/ios/BankHost).
+3. App Attest does not run on the iOS Simulator. Use `mode: "mock"` there, or a real device.
+
+## Android: Play Integrity
+
+1. Create a Google Cloud project. Enable the Play Integrity API.
+2. Link the project to your app in the Google Play Console.
+3. Pass the project number as `androidCloudProjectNumber`.
+4. Give the server the same project number (`config.google.cloudProjectNumber`) and a service account that can decode tokens.
+
+## Path and body contract
+
+The server hashes `METHOD`, `PATH`, the nonce and the raw body bytes ([hashing-spec.md](../../docs/hashing-spec.md)).
+
+- `PATH` (K8) is the percent-encoded path plus `?query`, exactly as sent. `attestFetch` builds it and the request URL from one parse, so they always match.
+- The body (K7) is the exact bytes sent. The body must be a string, `ArrayBuffer` or `Uint8Array`. Do not re-serialize it after signing.
+- `GET` and `HEAD` cannot carry a body.
+- With `signRequest`, you must send the same method, path and bytes that you signed.
+
+## Errors
+
+`attestFetch` and every other method reject with an `AttestError`. Messages never contain a URL.
+
+| Code | Meaning | App action |
+|---|---|---|
+| `E_NOT_CONFIGURED` | `configure()` is missing or invalid. | Fix the config. |
+| `E_UNSUPPORTED` | The device or the request cannot attest. | Send the request unverified, or block it. |
+| `E_NONCE_TIMEOUT` | The challenge or registration timed out. | Retry. |
+| `E_ATTEST_REJECTED` | The platform rejected the attestation. | Stop. Do not send the request. |
+| `E_KEY_INVALID` | The device key is no longer valid. | Call `resetKey()`, then retry. |
+| `E_KEYCHAIN` | The key store failed. | Stop. |
+| `E_NONCE_HTTP_<n>` | The challenge endpoint answered HTTP `n` (0 = no valid response). | Retry if `n` is 0 or 500 or more. Otherwise stop. |
+| `E_INTEGRITY_<n>` | Play Integrity error code `n`. | Retry. |
+| any other code | Unknown. | Stop. |
+
+`attestFetch` already re-registers once on `KEY_UNKNOWN`. Your app does not handle it. The mapping above is in [examples/bank-host/src/attestErrors.ts](../../examples/bank-host/src/attestErrors.ts).
+
+MIT. Contract: [SPEC.md](../../SPEC.md) §7.1.

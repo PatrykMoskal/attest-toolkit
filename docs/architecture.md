@@ -13,7 +13,7 @@
 |-------|---------|-------|
 | Runtime / language | TypeScript (Node 20+), Swift, Kotlin | Core must avoid Node-only imports in `@attest-toolkit/core` (CI enforces) |
 | Client | React Native 0.76, bare RN (not Expo v1) | `packages/attest-native` |
-| Server | Express 4 | `@attest-toolkit/middleware-express` |
+| Server | Express 4.21+ or 5 | `@attest-toolkit/middleware-express` |
 | Data / storage | In-memory store; Redis (Lua scripts) | `@attest-toolkit/store-memory`, `@attest-toolkit/store-redis` |
 | External | Apple App Attest, Play Integrity API, `node-app-attest` (via hooks) | Wrapped in `@attest-toolkit/apple` / `@attest-toolkit/google` |
 | Tooling | pnpm 9, Turborepo, Changesets, tsup, Vitest, react-native-builder-bob | Root `package.json`, `turbo.json` |

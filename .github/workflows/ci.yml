@@ -29,6 +29,8 @@ jobs:
       - run: pnpm build
       - name: Pack smoke test
         run: node scripts/pack-smoke.mjs
+      - name: Middleware tests on Express 5
+        run: EXPRESS_MAJOR=5 pnpm --filter @attest-toolkit/middleware-express exec vitest run --coverage.enabled=false
       - run: pnpm typecheck
       # Server packages run vitest with --coverage; thresholds live in each vitest.config.ts.
       # Redis-gated suites skip here (no REDIS_URL); the redis job runs them.

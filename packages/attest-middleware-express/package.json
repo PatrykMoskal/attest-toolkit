@@ -61,7 +61,8 @@
     "vitest": "^2.1.8",
     "@attest-toolkit/apple": "workspace:*",
     "@attest-toolkit/google": "workspace:*",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "express5": "npm:express@^5"
   },
   "peerDependencies": {
     "express": "^4.21 || ^5",

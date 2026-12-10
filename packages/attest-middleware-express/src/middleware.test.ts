@@ -6,6 +6,7 @@ import {
   type Verdict,
 } from "@attest-toolkit/core";
 import { MemoryAttestStore } from "@attest-toolkit/store-memory";
+import expressPkg from "express/package.json" with { type: "json" };
 import express, { type Request, type Response } from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,6 +56,12 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe("express major", () => {
+  it("reports the Express major under test", () => {
+    expect(expressPkg.version.startsWith(`${process.env.EXPRESS_MAJOR ?? "4"}.`)).toBe(true);
+  });
 });
 
 describe("attest middleware", () => {

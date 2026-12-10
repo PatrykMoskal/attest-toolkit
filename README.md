@@ -7,7 +7,7 @@ Device attestation for React Native apps. iOS App Attest and Android Play Integr
 
 ## Install
 
-Requires Node 24 or later and Express 4.21 or later.
+Requires Node 24 or later and Express 4.21+ or 5.
 
 ```bash
 npm install @attest-toolkit/native                      # React Native app

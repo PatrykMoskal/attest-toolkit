@@ -376,7 +376,7 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 
 ### 7.10 Packaging — K14, K15
 
-- **K14 (implemented by T4):** ESM-only. The exports map has the conditions `types`, `import` and `default`, so Node ≥ 24 `require(esm)` works. `engines.node >= 24` in each server package.
+- **K14 (implemented):** ESM-only. The exports map has the conditions `types`, `import` and `default`, so Node ≥ 24 `require(esm)` works. `engines.node >= 24` in each server package.
 - **K15 package names: Decided.** All packages are scoped as `@attest-toolkit/*` (for example `@attest-toolkit/core`). The unscoped names can collide on npm. Directories and the CocoaPods pod name (`attest-native`) do not change.
 
 ### 7.11 Dependency errors and the Google decoder (R8, A8)

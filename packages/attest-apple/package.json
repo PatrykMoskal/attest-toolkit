@@ -1,21 +1,49 @@
 {
   "name": "@attest-toolkit/apple",
   "version": "0.1.0",
+  "description": "Apple App Attest verification for attest-toolkit",
+  "keywords": [
+    "attestation",
+    "app-attest",
+    "play-integrity",
+    "apple",
+    "ios"
+  ],
+  "author": "Patryk Moskal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PatrykMoskal/attest-toolkit.git",
+    "directory": "packages/attest-apple"
+  },
+  "homepage": "https://github.com/PatrykMoskal/attest-toolkit#readme",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
     "lint": "eslint src --max-warnings 0",
     "test": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "cp ../../LICENSE LICENSE"
   },
   "dependencies": {
     "@attest-toolkit/core": "workspace:*",

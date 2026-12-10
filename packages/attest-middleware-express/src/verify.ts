@@ -7,10 +7,31 @@ import {
   type PolicyConfig,
   type ReasonCode,
   type Verdict,
+  AttestDependencyError,
 } from "@attest-toolkit/core";
-import { verifyIosAssertion } from "@attest-toolkit/apple";
-import { verifyAndroidToken } from "@attest-toolkit/google";
 import type { AttestSetup } from "./setup.js";
+
+/** R-c: apple and google are optional peers; load each once, on first use. */
+function lazyPeer<T>(name: string, platform: string, load: () => Promise<T>): () => Promise<T> {
+  let loaded: Promise<T> | undefined;
+  return () =>
+    (loaded ??= load().catch((cause: unknown) => {
+      throw new AttestDependencyError(
+        `${name} is not installed; install it to verify ${platform} requests`,
+        { cause },
+      );
+    }));
+}
+export const loadApple = lazyPeer(
+  "@attest-toolkit/apple",
+  "iOS",
+  () => import("@attest-toolkit/apple"),
+);
+const loadGoogle = lazyPeer(
+  "@attest-toolkit/google",
+  "Android",
+  () => import("@attest-toolkit/google"),
+);
 
 export interface VerifyRequestInput {
   method: string;
@@ -109,7 +130,9 @@ export async function verifyAttestedRequest(
     if (!key) {
       return { verdict: failVerdict("ios", "KEY_UNKNOWN") };
     }
-    const result = await verifyIosAssertion(deps.apple.hooks, deps.apple.config, {
+    const result = await (
+      await loadApple()
+    ).verifyIosAssertion(deps.apple.hooks, deps.apple.config, {
       assertionB64: assertion,
       publicKey: key.publicKey,
       keyId,
@@ -145,7 +168,9 @@ export async function verifyAttestedRequest(
     if (!token) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
-    const result = await verifyAndroidToken(deps.google.hooks, deps.google.config, {
+    const result = await (
+      await loadGoogle()
+    ).verifyAndroidToken(deps.google.hooks, deps.google.config, {
       token,
       method: input.method,
       path: input.path,

@@ -27,6 +27,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm build
+      - name: Pack smoke test
+        run: node scripts/pack-smoke.mjs
       - run: pnpm typecheck
       # Server packages run vitest with --coverage; thresholds live in each vitest.config.ts.
       # Redis-gated suites skip here (no REDIS_URL); the redis job runs them.

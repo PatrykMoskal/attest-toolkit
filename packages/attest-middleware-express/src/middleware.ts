@@ -9,7 +9,6 @@ import {
   type ReasonCode,
   type Verdict,
 } from "@attest-toolkit/core";
-import { verifyIosAttestation } from "@attest-toolkit/apple";
 import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import { createHash } from "node:crypto";
 import express from "express";
@@ -18,7 +17,13 @@ import { clientIp, compileTrust, InMemoryRateLimiter, rateLimitIpKey } from "./r
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
-import { applyPolicy, failVerdict, unverifiedRouting, verifyAttestedRequest } from "./verify.js";
+import {
+  applyPolicy,
+  failVerdict,
+  loadApple,
+  unverifiedRouting,
+  verifyAttestedRequest,
+} from "./verify.js";
 import { DEFAULT_BODY_TIMEOUT_MS, platformHeader, rawBodyCapture } from "./body.js";
 
 export { rawBodyCapture } from "./body.js";
@@ -181,7 +186,9 @@ export function createAttestRouter(options: CreateAttestRouterOptions): Router {
         deny(403, "attest_denied", [nonceConsumeReason(consume)], keyId);
         return;
       }
-      const result = await verifyIosAttestation(apple.hooks, apple.config, {
+      const result = await (
+        await loadApple()
+      ).verifyIosAttestation(apple.hooks, apple.config, {
         attestationB64: attestation,
         challenge: nonce,
         keyId,

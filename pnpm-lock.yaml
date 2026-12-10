@@ -281,22 +281,19 @@ importers:
 
   packages/attest-middleware-express:
     dependencies:
-      '@attest-toolkit/apple':
-        specifier: workspace:*
-        version: link:../attest-apple
       '@attest-toolkit/core':
         specifier: workspace:*
         version: link:../attest-core
-      '@attest-toolkit/google':
-        specifier: workspace:*
-        version: link:../attest-google
-      express:
-        specifier: ^4.21.2
-        version: 4.22.3
       proxy-addr:
         specifier: ^2.0.7
         version: 2.0.8
     devDependencies:
+      '@attest-toolkit/apple':
+        specifier: workspace:*
+        version: link:../attest-apple
+      '@attest-toolkit/google':
+        specifier: workspace:*
+        version: link:../attest-google
       '@attest-toolkit/store-memory':
         specifier: workspace:*
         version: link:../attest-store-memory
@@ -312,6 +309,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^2.1.8
         version: 2.1.9(vitest@2.1.9(@types/node@26.6.11)(terser@5.51.4))
+      express:
+        specifier: ^4.21.2
+        version: 4.22.3
       supertest:
         specifier: ^7.0.0
         version: 7.3.2

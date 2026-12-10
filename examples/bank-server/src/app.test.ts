@@ -117,16 +117,17 @@ describe("createBankServer", () => {
     "answers 503 when Redis accepts connections but never replies",
     { timeout: 8000 },
     async () => {
-      // Replies to the INFO ready check once, then goes silent.
-      let replied = false;
+      // Answers the ioredis init commands so the client reaches ready, then goes silent.
       const sockets: net.Socket[] = [];
       const fake = net.createServer((sock) => {
         sockets.push(sock);
         sock.on("error", () => {});
-        sock.on("data", () => {
-          if (replied) return;
-          replied = true;
-          sock.write("$9\r\nloading:0\r\n");
+        sock.on("data", (d) => {
+          const t = String(d);
+          if (/INFO/i.test(t)) sock.write("$9\r\nloading:0\r\n");
+          else if (/SETINFO/i.test(t))
+            sock.write("+OK\r\n".repeat((t.match(/SETINFO/gi) ?? []).length));
+          // GET/EVAL/QUIT are never answered.
         });
       });
       await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
@@ -134,8 +135,11 @@ describe("createBankServer", () => {
         const { port } = fake.address() as net.AddressInfo;
         const { app } = build({ ...mockEnv, REDIS_URL: `redis://127.0.0.1:${port}` });
         await new Promise((r) => setTimeout(r, 200));
+        const start = Date.now();
         const res = await request(app).get("/attest/challenge?purpose=assert");
         expect(res.status).toBe(503);
+        // Must wait for commandTimeout, not fast-fail through the offline queue.
+        expect(Date.now() - start).toBeGreaterThanOrEqual(1500);
       } finally {
         // Close the bank server first so its client stops reconnecting.
         await Promise.all(open.splice(0).map((s) => s.close()));

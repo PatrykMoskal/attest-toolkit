@@ -123,10 +123,10 @@ describe("createBankServer", () => {
         sockets.push(sock);
         sock.on("error", () => {});
         sock.on("data", (d) => {
-          const t = String(d);
-          if (/INFO/i.test(t)) sock.write("$9\r\nloading:0\r\n");
-          else if (/SETINFO/i.test(t))
-            sock.write("+OK\r\n".repeat((t.match(/SETINFO/gi) ?? []).length));
+          // Reply per command, in order, matching RESP bulk strings so SETINFO is not read as INFO.
+          for (const m of String(d).matchAll(/\$7\r\nSETINFO|\$4\r\nINFO/gi)) {
+            sock.write(/SETINFO/i.test(m[0]) ? "+OK\r\n" : "$9\r\nloading:0\r\n");
+          }
           // GET/EVAL/QUIT are never answered.
         });
       });

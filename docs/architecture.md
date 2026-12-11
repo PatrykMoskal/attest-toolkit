@@ -308,8 +308,5 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 ## Open questions
 
 - **TurboModule migration:** When will Codegen specs and New Architecture modules replace bridge modules in `@attest-toolkit/native`?
-- **iOS client registration:** Who should implement `attestKey` + `POST /attest` — native module only, or JS helper? Current `attest()` stops after `generateKey`.
-- **Android Play Integrity:** `AttestModule.kt` uses a placeholder token; `play:integrity` is on the classpath but not invoked — track against SPEC milestones.
-- **KEY_UNKNOWN auto-recovery:** `packages/attest-native/src/http.ts` references `GET/HEAD /attest/health-key-unknown`, which is **not** defined in `@attest-toolkit/middleware-express`; recovery is not wired into `AttestClient.signRequest`.
-- **Production Apple/Google hooks:** `bank-server` wires `appleHooks` (`createNodeAppAttestHooks()`) in real mode only; it also wires the Android decoder, `createGoogleApiDecodeHooks` (`@attest-toolkit/google`), when `GOOGLE_APPLICATION_CREDENTIALS_JSON` is set.
-- **Swift hashing CI:** `.github/workflows/ci.yml` references a Swift test package path that may not exist under `packages/attest-native/ios/` (only `AttestHashing.swift` in tree).
+- **Device verification:** The real-device paths (iOS registration and assertion, the Android Play Integrity token, `KEY_UNKNOWN` recovery end to end) have unit and fixture coverage but no recorded device run yet. See [ROADMAP.md](../ROADMAP.md).
+- **Swift hashing CI:** The `ios` CI job runs `swift test` on `packages/attest-native/ios/AttestKit`, but the shared hashing vectors have not been run on a physical device.

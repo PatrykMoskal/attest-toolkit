@@ -40,6 +40,8 @@ jobs:
           if grep -rE "from [\"']node:" packages/attest-core/src; then
             exit 1
           fi
+      - name: Docs guard
+        run: node scripts/docs-guard.mjs
       - name: Hashing vector count
         run: node -e "const v=require('./test-vectors/hashing.json'); if(v.vectors.length<20) process.exit(1)"
 

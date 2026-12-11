@@ -8,7 +8,7 @@ Accepted
 
 Two defects in the pre-1.0 store. A registration nonce could be used for a
 request. And a strict expected-counter check gave false `COUNTER_REGRESSED`
-for parallel requests from one device. Source: K9, K10, R1.
+for parallel requests from one device. Source: K9, K10, K11, R1.
 
 ## Decision
 
@@ -21,6 +21,11 @@ Store interface (`@attest-toolkit/core/src/types.ts`, SPEC.md section 7.6):
   `purpose` defaults to `assert`. Any other value gives 400.
 - `advanceCounter(keyId, next): Promise<boolean>` sets `max(stored, next)`.
   It has no `expectedMax`. It returns `false` only when the key is missing.
+- `saveKey(keyId, record)` stores `{ publicKey, counter, environment, validationCategory?, createdAt }`
+  (K11). `environment` is `"development"` or `"production"`. `validationCategory`
+  is the Apple value from attestation. `POST /attest` does not overwrite an
+  existing keyId: the response is 409 `key_exists`. Assertion checks read
+  `environment` from the record, not a default.
 - The verifier checks `next > stored` on the counter it read. The single-use
   nonce blocks replay (ADR 0004).
 

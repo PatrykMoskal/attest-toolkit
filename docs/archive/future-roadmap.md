@@ -1,5 +1,7 @@
 # Future roadmap
 
+> Archived 2026-12-11: superseded by [ROADMAP.md](../../ROADMAP.md) and `spec_1.0.md`. Kept for history; not current.
+
 > Living plan for **attest-toolkit** as an **open-source integration library** for React Native teams.  
 > Integrators wire hooks, config, and deployment; the repo provides contracts, reference implementations, and server packages—not a turnkey attestation product.  
 > Normative contracts stay in [SPEC.md](../SPEC.md); architecture snapshot in [architecture.md](./architecture.md).

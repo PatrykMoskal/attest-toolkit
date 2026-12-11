@@ -49,7 +49,7 @@ After the device work:
 
 5. Set trusted publishers on npm for each package.
 6. Delete the `NPM_TOKEN` secret.
-7. C8: `pnpm changeset pre exit` and publish 1.0.0.
+7. When no Critical or Important findings are open (spec_1.0 C8): `pnpm changeset pre exit` and publish 1.0.0.
 
 Steps for 5 to 7 are in [RELEASING.md](./RELEASING.md).
 

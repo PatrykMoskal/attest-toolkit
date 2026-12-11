@@ -23,8 +23,9 @@ export function describeAttestError(code: string): {
       };
     case 'E_TIMEOUT':
       return {
-        action: 'retry',
-        message: 'The request timed out. Check your connection.',
+        action: 'stop',
+        message:
+          'The request timed out and its outcome is unknown. Check your balance before sending it again.',
       };
     case 'E_ATTEST_REJECTED':
       return {

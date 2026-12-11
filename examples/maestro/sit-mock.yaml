@@ -3,5 +3,6 @@ appId: com.bankhost
 - launchApp
 - assertVisible: "Attest Bank (host demo)"
 - tapOn: "Setup attest"
+- assertVisible: ".*and attested\\..*"
 - tapOn: "Send transfer"
-- assertVisible: "Response body"
+- assertVisible: ".*Transfer HTTP 200.*"

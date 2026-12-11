@@ -6,7 +6,7 @@ describe('describeAttestError', () => {
     ['E_NOT_CONFIGURED', 'fix-config'],
     ['E_UNSUPPORTED', 'send-unverified'],
     ['E_NONCE_TIMEOUT', 'retry'],
-    ['E_TIMEOUT', 'retry'],
+    ['E_TIMEOUT', 'stop'],
     ['E_ATTEST_REJECTED', 'stop'],
     ['E_KEY_INVALID', 'stop'],
     ['E_KEYCHAIN', 'stop'],

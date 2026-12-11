@@ -4,7 +4,7 @@
 
 > Living plan for **attest-toolkit** as an **open-source integration library** for React Native teams.  
 > Integrators wire hooks, config, and deployment; the repo provides contracts, reference implementations, and server packages—not a turnkey attestation product.  
-> Normative contracts stay in [SPEC.md](../SPEC.md); architecture snapshot in [architecture.md](./architecture.md).
+> Normative contracts stay in [SPEC.md](../../SPEC.md); architecture snapshot in [architecture.md](../architecture.md).
 
 **Last updated:** 2026-12-01
 
@@ -174,4 +174,4 @@ Parallel tracks: **server/packages** (P0, P1, P3.1) can proceed while **native**
 1. Pick a **tier** (P0 first for publish).
 2. Open a PR with the **ID** in the title (e.g. `P0.1: fail verify on CAS miss`).
 3. Update **Current status** when an item’s acceptance criteria are met.
-4. Keep [SPEC.md](../SPEC.md) in sync when normative behavior changes.
+4. Keep [SPEC.md](../../SPEC.md) in sync when normative behavior changes.

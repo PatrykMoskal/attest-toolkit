@@ -29,7 +29,7 @@ const rateLimit = new RedisRateLimiter(redis);
 | `prefix` | both | `"attest:"`. Must end with `:`. |
 | `keyTtlSec` | store | none (key records do not expire) |
 
-Keys are `${prefix}nonce:<n>`, `${prefix}key:<id>` and `${prefix}rl:<key>`. Each script touches one key, so Redis Cluster works without a hash tag. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#multiple-instances-redis). Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire. The rc.0 hash-tagged keys (`<prefix>` followed by the tag) have no TTL by default: `SCAN` for them and `UNLINK` them after upgrading, and expect a burst of re-attestation that counts against `registerPerIpPerMinute`.
+Keys are `${prefix}nonce:<n>`, `${prefix}key:<id>` and `${prefix}rl:<key>`. Each script touches one key, so Redis Cluster works without a hash tag. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#multiple-instances-redis). Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire. The rc.0 hash-tagged keys (`<prefix>` followed by the tag) have no TTL by default: `SCAN` for them and `UNLINK` them after upgrading, and expect a burst of re-attestation that counts against `registerPerIpPerMinute`. Upgrading from rc.0 needs a stop-the-world cutover: stop or drain every rc.0 instance before starting rc.1, because the two layouts cannot read each other's nonces (a mixed fleet gives 403 `NONCE_UNKNOWN`). Before starting rc.1, delete any untagged `<prefix>key:*` records left from before rc.0 (the rc.0 migration copied them and may have kept the originals), as well as the rc.0 hash-tagged keys.
 
 ## Errors
 

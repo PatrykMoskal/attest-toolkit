@@ -308,5 +308,5 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 ## Open questions
 
 - **TurboModule migration:** When will Codegen specs and New Architecture modules replace bridge modules in `@attest-toolkit/native`?
-- **Device verification:** The real-device paths (iOS registration and assertion, the Android Play Integrity token, `KEY_UNKNOWN` recovery end to end) have unit and fixture coverage but no recorded device run yet. See [ROADMAP.md](../ROADMAP.md).
+- **Device verification:** The real-device paths (iOS registration and assertion, the Android Play Integrity token, `KEY_UNKNOWN` recovery end to end) have unit coverage with synthetic hooks; recorded device fixtures (B6) are pending but no recorded device run yet. See [ROADMAP.md](../ROADMAP.md).
 - **Swift hashing CI:** The `ios` CI job runs `swift test` on `packages/attest-native/ios/AttestKit`, but the shared hashing vectors have not been run on a physical device.

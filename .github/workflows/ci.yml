@@ -124,7 +124,7 @@ jobs:
           CODE_SIGNING_ALLOWED=NO
 
   changeset:
-    if: github.head_ref != 'changeset-release/main'
+    if: github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

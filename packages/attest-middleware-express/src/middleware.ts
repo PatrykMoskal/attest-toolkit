@@ -12,8 +12,14 @@ import {
 import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import { createHash } from "node:crypto";
 import express from "express";
-import type { AttestMiddlewareDeps, AttestRequest } from "./types.js";
-import { clientIp, compileTrust, InMemoryRateLimiter, rateLimitIpKey } from "./rate-limit.js";
+import type { AttestMiddlewareDeps, AttestRequest, RateLimiter } from "./types.js";
+import {
+  clientIp,
+  compileTrust,
+  createProxyWarner,
+  InMemoryRateLimiter,
+  rateLimitIpKey,
+} from "./rate-limit.js";
 import { createAttestErrorHandler, safeInvoke, wrapAsync } from "./async-errors.js";
 import { resolveAttestSetup, type AttestSetup } from "./setup.js";
 import { rejectionFor, sendAttestError } from "./responses.js";
@@ -105,10 +111,12 @@ export function createAttestRouter(options: CreateAttestRouterOptions): Router {
   const trust = compileTrust(setup.config.trustProxy);
 
   const onError = options.onError;
+  const warnProxy = createProxyWarner(setup.config.trustProxy, onError);
 
   router.get(
     "/attest/challenge",
     wrapAsync("challenge", async (req, res) => {
+      warnProxy(req, "challenge");
       const ip = rateLimitIpKey(clientIp(req, trust));
       if (!(await rateLimit.hit(`challenge:ip:${ip}`, limits.challengePerIpPerMinute, 60))) {
         sendAttestError(res, 429, "rate_limited");
@@ -140,6 +148,7 @@ export function createAttestRouter(options: CreateAttestRouterOptions): Router {
         sendAttestError(res, 501, "verifier_not_configured");
         return;
       }
+      warnProxy(req, "register");
       const ip = rateLimitIpKey(clientIp(req, trust));
       if (!(await rateLimit.hit(`register:ip:${ip}`, limits.registerPerIpPerMinute, 60))) {
         sendAttestError(res, 429, "rate_limited");
@@ -249,6 +258,15 @@ export function attestMiddleware(
   return verifyHandler(resolveAttestSetup(deps), deps, options);
 }
 
+// One default limiter per deps object, so every attest() route shares the verify bucket.
+const defaultLimiters = new WeakMap<object, InMemoryRateLimiter>();
+function sharedLimiter(deps: AttestMiddlewareDeps): RateLimiter {
+  if (deps.rateLimit) return deps.rateLimit;
+  let l = defaultLimiters.get(deps);
+  if (!l) defaultLimiters.set(deps, (l = new InMemoryRateLimiter()));
+  return l;
+}
+
 function verifyHandler(
   setup: AttestSetup,
   deps: AttestMiddlewareDeps,
@@ -256,10 +274,24 @@ function verifyHandler(
 ): RequestHandler {
   const policy = resolvePolicy(options.policy);
   const onFailure = createAttestErrorHandler({ onError: deps.onError });
+  const verifyLimit = setup.config.rateLimits.verifyPerIpPerMinute;
+  const trust = compileTrust(setup.config.trustProxy);
+  const warnProxy = createProxyWarner(setup.config.trustProxy, deps.onError);
+  const rateLimit = verifyLimit === undefined ? undefined : sharedLimiter(deps);
   const handler = wrapAsync("verify", async (req: Request, res: Response, next: NextFunction) => {
     const startedAt = performance.now();
     const ar = req as AttestRequest;
     const path = req.originalUrl || req.path;
+
+    // I9: only requests that reach a verifier count; unverified routing costs nothing.
+    if (rateLimit && verifyLimit !== undefined && unverifiedRouting(setup, req.headers) === null) {
+      warnProxy(req, "verify");
+      const ip = rateLimitIpKey(clientIp(req, trust));
+      if (!(await rateLimit.hit(`verify:ip:${ip}`, verifyLimit, 60))) {
+        sendAttestError(res, 429, "rate_limited");
+        return;
+      }
+    }
 
     // A proof without captured bytes cannot be bound (an upstream parser ate
     // the body). K6: without a proof there is nothing to bind.

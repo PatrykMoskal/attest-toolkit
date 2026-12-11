@@ -155,3 +155,56 @@ describe("verifyAttestedRequest", () => {
     );
   });
 });
+
+describe("I9 - Android token shape", () => {
+  const google = { packageName: "com.example", cloudProjectNumber: "1" };
+  const seg = "abc_-DEF123";
+  const valid = [seg, seg, seg, seg, seg].join(".");
+
+  async function run(token: string) {
+    const store = new MemoryAttestStore();
+    await store.putNonce("n1", 300, "assert");
+    const decodeToken = vi.fn().mockRejectedValue(new Error("decoded"));
+    const { verdict } = await verifyAttestedRequest(
+      {
+        store,
+        ...resolveAttestSetup({
+          store,
+          config: { mode: "real", nonceTtlSec: 300, google },
+          googleHooks: { decodeToken },
+        }),
+      },
+      {
+        method: "POST",
+        path: "/t",
+        headers: {
+          [ATTEST_HEADERS.platform]: "android",
+          [ATTEST_HEADERS.nonce]: "n1",
+          [ATTEST_HEADERS.token]: token,
+        },
+        bodyBytes: new Uint8Array(),
+      },
+    );
+    return { verdict, decodeToken };
+  }
+
+  it("a malformed Android token never calls decodeToken", async () => {
+    const bad = [
+      "a.b.c",
+      `${seg}.${seg}.${seg}.${seg}.${seg}+`,
+      `${"a".repeat(16385 - 4)}....`,
+      "a".repeat(16385),
+    ];
+    expect(bad[2]).toHaveLength(16385);
+    for (const token of bad) {
+      const { verdict, decodeToken } = await run(token);
+      expect(verdict.reasons).toEqual(["SIGNATURE_INVALID"]);
+      expect(decodeToken).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a five-segment base64url token reaches decodeToken", async () => {
+    const { decodeToken } = await run(valid);
+    expect(decodeToken).toHaveBeenCalledOnce();
+  });
+});

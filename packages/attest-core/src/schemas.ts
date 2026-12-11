@@ -111,6 +111,8 @@ export const attestServerConfigSchema = z
         challengePerIpPerMinute: z.number().int().min(1).default(120),
         registerPerIpPerMinute: z.number().int().min(1).default(30),
         registerPerKeyIdPerHour: z.number().int().min(1).default(10),
+        /** I9: per-IP limit on protected-route verification. No default: unset means no limit. */
+        verifyPerIpPerMinute: z.number().int().min(1).optional(),
       })
       .strict()
       .default({}),

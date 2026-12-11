@@ -440,7 +440,7 @@ describe("S12 — error envelope contract (K1)", () => {
         .post("/transfer")
         .set("X-Attest-Platform", "android")
         .set("X-Attest-Nonce", nonce)
-        .set("X-Attest-Token", "tok")
+        .set("X-Attest-Token", "a.b.c.d.e")
         .set("Content-Type", "text/plain")
         .send(body);
       expect(res.status).toBe(403);
@@ -482,7 +482,7 @@ describe("S12 — error envelope contract (K1)", () => {
         .post("/transfer")
         .set("X-Attest-Platform", "android")
         .set("X-Attest-Nonce", nonce)
-        .set("X-Attest-Token", "tok")
+        .set("X-Attest-Token", "a.b.c.d.e")
         .set("Content-Type", "text/plain")
         .send("{}");
       expect(res.status).toBe(403);
@@ -502,7 +502,7 @@ describe("S12 — error envelope contract (K1)", () => {
         .post("/transfer")
         .set("X-Attest-Platform", "android")
         .set("X-Attest-Nonce", nonce)
-        .set("X-Attest-Token", "tok")
+        .set("X-Attest-Token", "a.b.c.d.e")
         .set("Content-Type", "text/plain")
         .send("{}");
       expect(res.status).toBe(428);
@@ -519,7 +519,7 @@ describe("S12 — error envelope contract (K1)", () => {
         .post("/transfer")
         .set("X-Attest-Platform", "android")
         .set("X-Attest-Nonce", nonce)
-        .set("X-Attest-Token", "tok")
+        .set("X-Attest-Token", "a.b.c.d.e")
         .set("Content-Type", "text/plain")
         .send("{}");
       expect(res.status).toBe(503);

@@ -20,6 +20,10 @@
 - Store App Attest **public keys and counters**; reject counter regression.
 - Never enable `mock` mode or development Apple/Play environments in production.
 
+## Decode quota
+
+Each Android request that passes the token-shape check costs one Google `decodeIntegrityToken` call, and Google's default quota is limited per day. An attacker with nonces can spend it. Set `rateLimits.verifyPerIpPerMinute` to cap decode calls per client IP. Tokens that are not five base64url segments (at most 16384 characters) are rejected before any decode call.
+
 ## Client responsibilities
 
 - Call `attest()` once per install (rate-limited by Apple).

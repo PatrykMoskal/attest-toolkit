@@ -1,6 +1,7 @@
 import type { Request } from "express";
 import { isIP } from "node:net";
 import proxyaddr from "proxy-addr";
+import { safeInvoke, type AttestStage, type OnAttestError } from "./async-errors.js";
 
 export interface InMemoryRateLimiterOptions {
   /** Max tracked keys. Default 10_000. At the cap, expired windows go first, then the oldest key. */
@@ -59,6 +60,29 @@ export function compileTrust(trustProxy: boolean | number | string): TrustFn {
   if (typeof trustProxy === "boolean") return () => trustProxy;
   if (typeof trustProxy === "number") return (_addr, i) => i < trustProxy;
   return proxyaddr.compile(trustProxy.split(/ *, */));
+}
+
+/**
+ * M16: reports once (per call to this factory) that a request carried
+ * X-Forwarded-For while `trustProxy` is false: behind a proxy every client then
+ * shares the proxy's rate-limit bucket.
+ */
+export function createProxyWarner(
+  trustProxy: boolean | number | string,
+  onError: OnAttestError | undefined,
+): (req: Request, stage: AttestStage) => void {
+  let reported = false;
+  return (req, stage) => {
+    if (reported || trustProxy !== false || req.headers["x-forwarded-for"] === undefined) return;
+    reported = true;
+    safeInvoke(
+      onError,
+      new Error(
+        "trust_proxy_unset: X-Forwarded-For is present but config.trustProxy is false; all clients behind the proxy share one rate-limit bucket",
+      ),
+      { stage, cause: "trust_proxy_unset" },
+    );
+  };
 }
 
 /** The client IP. With `trustProxy: false` it is the socket address. */

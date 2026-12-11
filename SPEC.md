@@ -240,12 +240,12 @@ onVerdict?: (event: {
 
 onError?: (err: unknown, ctx: {
   stage: "challenge" | "register" | "verify" | "body";
-  cause: "dependency_failed" | "verifier_not_configured" | "proof_rejected" | "body_stream_error";
+  cause: "dependency_failed" | "verifier_not_configured" | "proof_rejected" | "body_stream_error" | "trust_proxy_unset";
 }) => void;
 ```
 
 - `onVerdict` fires once for every request that reaches a policy decision: protected routes (including the `HASH_MISMATCH` branch) and `POST /attest` (`allow` on 204, `deny` on 403 or 409). It does not fire for the challenge or for the 400, 408, 413, 415, 429, 501 and 503 rows.
-- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), including an `AttestDependencyError` thrown by a verifier hook (R8), `proof_rejected` when a verifier hook throws any other error, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9.
+- `onError` fires once per internal failure: `dependency_failed` for a store or dependency error (503), including an `AttestDependencyError` thrown by a verifier hook (R8), `proof_rejected` when a verifier hook throws any other error, `verifier_not_configured` per §7.3, `body_stream_error` per §7.9. `trust_proxy_unset` (M16) fires once per router or `attest()` setup, with the stage of the first request, when a request carries `X-Forwarded-For` while `config.trustProxy` is `false` (every client behind the proxy then shares one rate-limit bucket).
 
 ### 7.5 Verdict (public API, versioned, changes only in a major release) — K4, K5
 
@@ -340,7 +340,7 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 | `apple.allowDevelopmentEnvironment` | boolean | `false` |
 | `apple.allowedValidationCategories` | integer[] (non-empty, 0 – 2³²−1) | `[4]` |
 | `google.packageName` | string | — |
-| `google.cloudProjectNumber` | digit string | — |
+| `google.cloudProjectNumber` | digit string; informational, not used by verification | — |
 | `google.maxTokenAgeSec` | integer, 1–600 | `60` |
 | `bodyLimitBytes` | integer ≥ 0 | `102400` |
 | `debug` | boolean | `false` |
@@ -348,8 +348,11 @@ One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServer
 | `rateLimits.challengePerIpPerMinute` | integer ≥ 1 | `120` |
 | `rateLimits.registerPerIpPerMinute` | integer ≥ 1 | `30` |
 | `rateLimits.registerPerKeyIdPerHour` | integer ≥ 1 | `10` |
+| `rateLimits.verifyPerIpPerMinute` | integer ≥ 1, optional | unset (no limit) |
 
 - Removed in 1.0: the top-level `allowDevelopmentEnvironment`, `deps.googleConfig` and `deps.googleDecode` (use `config.google` and `googleHooks`), and the `APPLE_TEAM_ID` / `APPLE_BUNDLE_ID` environment fallbacks.
+- I9: when `rateLimits.verifyPerIpPerMinute` is set, each request that reaches a verifier on an `attest()` / `attestMiddleware()` route counts against `verify:ip:<ip>` (same limiter, IP keying and 429 `rate_limited` as the challenge). Routes built from the same deps share the bucket. The Android token must be a JWE compact string (five base64url segments, at most 16384 characters, `/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*){4}$/`); otherwise the verdict is `SIGNATURE_INVALID` and `decodeToken` is not called.
+- M1: `createGoogleApiDecodeHooks` exposes `packageName` on its hooks. `resolveAttestSetup` throws a `TypeError` when `googleHooks.packageName` is set and differs from `config.google.packageName`.
 - Verifiers: `appleHooks` needs `config.apple`; `googleHooks` needs `config.google`. `mode: "real"` needs at least one configured verifier. Each Apple app ID is tried in turn on an app ID mismatch.
 - Apple environment and validation category (A5). The environment comes from the attestation's AAGUID (`appattestdevelop` = development, `appattest` + seven `0x00` = production). The validation category is Apple's `apple_validation_category_01` (UInt32) in the `extensions` CBOR map of the attestation's authenticator data (Apple, "Validating apps that connect to your server": 2 = TestFlight, 3 = development signing, 4 = App Store). `AppleVerifierConfig` is `{ appIds, allowDevelopmentEnvironment, allowedValidationCategories }`; the hooks pass the list to node-app-attest as `authenticatorExtensions.allowedValidationCategories`.
   - `POST /attest`: a development attestation when `allowDevelopmentEnvironment` is `false`, or a category not in `allowedValidationCategories`, gives 403 `attest_denied` with `["ENVIRONMENT_MISMATCH"]`. The key record stores `environment` and, when present, `validationCategory` (§7.6). An attestation without the category extension is accepted and stores no `validationCategory`.

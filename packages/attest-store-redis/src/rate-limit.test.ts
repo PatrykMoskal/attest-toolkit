@@ -45,21 +45,6 @@ describe("RedisRateLimiter", () => {
     expect(String(f.attestRateHit.mock.calls[0]?.[0])).not.toMatch(/[{}]/);
   });
 
-  it("builds the verify:ip rate-limit key", async () => {
-    const f = fakeRedis();
-    f.attestRateHit.mockResolvedValue(1);
-    const l = new RedisRateLimiter(f.redis, { prefix: "p:" });
-    await l.hit("verify:ip:1.2.3.4", 5, 60);
-    expect(f.attestRateHit).toHaveBeenCalledWith("p:rl:verify:ip:1.2.3.4", "5", "60");
-  });
-
-  it("no key contains a hash tag", async () => {
-    const f = fakeRedis();
-    f.attestRateHit.mockResolvedValue(1);
-    await new RedisRateLimiter(f.redis, { prefix: "p:" }).hit("k", 1, 60);
-    expect(String(f.attestRateHit.mock.calls[0]?.[0])).not.toMatch(/[{}]/);
-  });
-
   it("maps a 0 script result to refused and propagates Redis errors", async () => {
     const f = fakeRedis();
     const l = new RedisRateLimiter(f.redis);

@@ -1,0 +1,15 @@
+{
+  "mode": "pre",
+  "tag": "rc",
+  "initialVersions": {
+    "bank-host": "0.0.1",
+    "@attest-toolkit/apple": "0.1.0",
+    "@attest-toolkit/core": "0.1.0",
+    "@attest-toolkit/google": "0.1.0",
+    "@attest-toolkit/middleware-express": "0.1.0",
+    "@attest-toolkit/native": "0.1.0",
+    "@attest-toolkit/store-memory": "0.1.0",
+    "@attest-toolkit/store-redis": "0.1.0"
+  },
+  "changesets": []
+}

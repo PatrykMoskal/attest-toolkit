@@ -1,9 +1,9 @@
-# attest-store-memory
+# @attest-toolkit/store-memory
 
 In-memory `AttestStore` for attest-toolkit. For development and tests, with one process only.
 
 ```bash
-npm install attest-store-memory
+npm install @attest-toolkit/store-memory
 ```
 
 ## API
@@ -14,7 +14,7 @@ npm install attest-store-memory
 | Type `MemoryAttestStoreOptions` | Constructor options. |
 
 ```ts
-import { MemoryAttestStore } from "attest-store-memory";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 
 const store = new MemoryAttestStore({ maxNonces: 100_000 });
 ```
@@ -32,6 +32,6 @@ const store = new MemoryAttestStore({ maxNonces: 100_000 });
 |---|---|
 | `TypeError` | `putNonce` gets a `ttlSec` that is not a positive integer. |
 
-State is lost on restart and is not shared between processes. Use [attest-store-redis](https://github.com/PatrykMoskal/attest-toolkit/blob/main/packages/attest-store-redis) in production.
+State is lost on restart and is not shared between processes. Use [@attest-toolkit/store-redis](https://github.com/PatrykMoskal/attest-toolkit/blob/main/packages/attest-store-redis) in production.
 
 MIT. Node 24 or later. Contract: [SPEC.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/SPEC.md) §7.

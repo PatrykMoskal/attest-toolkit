@@ -1,6 +1,6 @@
-import { createNodeAppAttestHooks } from "attest-apple";
-import { createAttestRouter } from "attest-middleware-express";
-import { RedisAttestStore, RedisRateLimiter } from "attest-store-redis";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { createAttestRouter } from "@attest-toolkit/middleware-express";
+import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import express from "express";
 import { Redis } from "ioredis";
 

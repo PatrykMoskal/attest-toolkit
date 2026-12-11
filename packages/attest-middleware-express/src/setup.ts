@@ -2,9 +2,9 @@ import {
   assertProdGuardrails,
   resolveServerConfig,
   type ResolvedAttestServerConfig,
-} from "attest-core";
-import type { AppleVerifierConfig, AppleVerifyHooks } from "attest-apple";
-import type { GoogleDecodeHooks, GoogleVerifierConfig } from "attest-google";
+} from "@attest-toolkit/core";
+import type { AppleVerifierConfig, AppleVerifyHooks } from "@attest-toolkit/apple";
+import type { GoogleDecodeHooks, GoogleVerifierConfig } from "@attest-toolkit/google";
 import type { AttestMiddlewareDeps } from "./types.js";
 
 /** Everything an entry point needs, resolved once at construction. */

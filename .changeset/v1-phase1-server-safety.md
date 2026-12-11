@@ -1,6 +1,6 @@
 ---
-"attest-core": major
-"attest-middleware-express": major
+"@attest-toolkit/core": major
+"@attest-toolkit/middleware-express": major
 ---
 
 1.0 phase 1 — server safety.

@@ -1,7 +1,7 @@
-import { createNodeAppAttestHooks } from "attest-apple";
-import { createGoogleApiDecodeHooks } from "attest-google";
-import { createAttestRouter } from "attest-middleware-express";
-import { RedisAttestStore, RedisRateLimiter } from "attest-store-redis";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { createGoogleApiDecodeHooks } from "@attest-toolkit/google";
+import { createAttestRouter } from "@attest-toolkit/middleware-express";
+import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import { Redis } from "ioredis";
 
 const redis = new Redis(process.env.REDIS_URL ?? "");

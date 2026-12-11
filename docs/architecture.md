@@ -5,17 +5,17 @@
 
 ## Executive summary
 
-**attest-toolkit** is an open-source trust layer for React Native apps. It binds HTTP requests to **Apple App Attest** (iOS) and **Google Play Integrity** (Android) through a shared client API, a unified server **Verdict**, atomic **nonce** replay protection, and **declarative policy** (allow / step-up / deny). The repo is a **pnpm + Turborepo** monorepo using **ports and adapters**: runtime-agnostic rules live in `attest-core`; platform verification, storage, and Express glue are separate packages. A **fake bank** demo (`examples/bank-host` + `bank-server`) exercises the flow in **mock** mode without real device attestation.
+**attest-toolkit** is an open-source trust layer for React Native apps. It binds HTTP requests to **Apple App Attest** (iOS) and **Google Play Integrity** (Android) through a shared client API, a unified server **Verdict**, atomic **nonce** replay protection, and **declarative policy** (allow / step-up / deny). The repo is a **pnpm + Turborepo** monorepo using **ports and adapters**: runtime-agnostic rules live in `@attest-toolkit/core`; platform verification, storage, and Express glue are separate packages. A **fake bank** demo (`examples/bank-host` + `bank-server`) exercises the flow in **mock** mode without real device attestation.
 
 ## Tech stack
 
 | Layer | Choices | Notes |
 |-------|---------|-------|
-| Runtime / language | TypeScript (Node 20+), Swift, Kotlin | Core must avoid Node-only imports in `attest-core` (CI enforces) |
+| Runtime / language | TypeScript (Node 20+), Swift, Kotlin | Core must avoid Node-only imports in `@attest-toolkit/core` (CI enforces) |
 | Client | React Native 0.76, bare RN (not Expo v1) | `packages/attest-native` |
-| Server | Express 4 | `attest-middleware-express` |
-| Data / storage | In-memory store; Redis (Lua scripts) | `attest-store-memory`, `attest-store-redis` |
-| External | Apple App Attest, Play Integrity API, `node-app-attest` (via hooks) | Wrapped in `attest-apple` / `attest-google` |
+| Server | Express 4.21+ or 5 | `@attest-toolkit/middleware-express` |
+| Data / storage | In-memory store; Redis (Lua scripts) | `@attest-toolkit/store-memory`, `@attest-toolkit/store-redis` |
+| External | Apple App Attest, Play Integrity API, `node-app-attest` (via hooks) | Wrapped in `@attest-toolkit/apple` / `@attest-toolkit/google` |
 | Tooling | pnpm 9, Turborepo, Changesets, tsup, Vitest, react-native-builder-bob | Root `package.json`, `turbo.json` |
 
 ## Repository layout
@@ -68,8 +68,8 @@ attest-toolkit/
 ```mermaid
 flowchart LR
   User["Mobile user"]
-  RN["bank-host / consumer app<br/>attest-native"]
-  API["Integrator API<br/>attest-middleware-express"]
+  RN["bank-host / consumer app<br/>@attest-toolkit/native"]
+  API["Integrator API<br/>@attest-toolkit/middleware-express"]
   Store[("AttestStore<br/>memory or Redis")]
   Apple["Apple App Attest"]
   Google["Google Play Integrity"]
@@ -87,8 +87,8 @@ Vertical slice follows **ports and adapters** (`docs/adr/0001-ports-and-adapters
 
 1. **Client (device)** — `AttestClient` fetches a server nonce, hashes the outgoing request per `docs/hashing-spec.md`, attaches platform attestation material as headers.
 2. **Delivery (HTTP)** — Express router issues challenges and registers iOS keys; middleware captures **raw body bytes** before JSON parsing, then verifies and applies policy.
-3. **Domain** — `attest-core`: hashing, `Verdict`, `ReasonCode`, policy evaluation, server config, challenge generation.
-4. **Infrastructure** — `attest-apple` / `attest-google` verifiers (hooks for real crypto upstream), `attest-store-*` persistence.
+3. **Domain** — `@attest-toolkit/core`: hashing, `Verdict`, `ReasonCode`, policy evaluation, server config, challenge generation.
+4. **Infrastructure** — `@attest-toolkit/apple` / `@attest-toolkit/google` verifiers (hooks for real crypto upstream), `attest-store-*` persistence.
 
 **Inferred:** New Architecture TurboModule is the target (`SPEC.md`, README); native code today uses classic React Native bridge modules (`RCTBridgeModule` / `ReactContextBaseJavaModule`), while `NativeAttest.ts` probes `TurboModuleRegistry` first.
 
@@ -96,13 +96,13 @@ Vertical slice follows **ports and adapters** (`docs/adr/0001-ports-and-adapters
 
 | Module / package | Purpose | Key entry files |
 |------------------|---------|-----------------|
-| `attest-core` | Shared contracts and rules | `packages/attest-core/src/index.ts`, `hashing.ts`, `policy.ts`, `types.ts` |
-| `attest-native` | Device attestation client | `packages/attest-native/src/index.tsx`, `NativeAttest.ts`, `ios/AttestModule.swift`, `android/.../AttestModule.kt` |
-| `attest-apple` | iOS verify pipeline | `packages/attest-apple/src/verifier.ts` |
-| `attest-google` | Android verify pipeline | `packages/attest-google/src/verifier.ts` |
-| `attest-store-memory` | Dev / single-node store | `packages/attest-store-memory/src/memory-store.ts` |
-| `attest-store-redis` | Production-oriented store | `packages/attest-store-redis/src/redis-store.ts`, `lua.ts` |
-| `attest-middleware-express` | HTTP surface + middleware | `packages/attest-middleware-express/src/middleware.ts`, `verify.ts` |
+| `@attest-toolkit/core` | Shared contracts and rules | `packages/attest-core/src/index.ts`, `hashing.ts`, `policy.ts`, `types.ts` |
+| `@attest-toolkit/native` | Device attestation client | `packages/attest-native/src/index.tsx`, `NativeAttest.ts`, `ios/AttestModule.swift`, `android/.../AttestModule.kt` |
+| `@attest-toolkit/apple` | iOS verify pipeline | `packages/attest-apple/src/verifier.ts` |
+| `@attest-toolkit/google` | Android verify pipeline | `packages/attest-google/src/verifier.ts` |
+| `@attest-toolkit/store-memory` | Dev / single-node store | `packages/attest-store-memory/src/memory-store.ts` |
+| `@attest-toolkit/store-redis` | Production-oriented store | `packages/attest-store-redis/src/redis-store.ts`, `lua.ts` |
+| `@attest-toolkit/middleware-express` | HTTP surface + middleware | `packages/attest-middleware-express/src/middleware.ts`, `verify.ts` |
 | `bank-server` | Reference integration | `examples/bank-server/src/index.ts` |
 | `bank-host` | Reference RN app | `examples/bank-host/App.tsx` |
 
@@ -112,7 +112,7 @@ Vertical slice follows **ports and adapters** (`docs/adr/0001-ports-and-adapters
 |-------|------|------|
 | Workspace build/test | `package.json` → `turbo run build` / `test` | Builds all `dist/` and `lib/` artifacts |
 | Demo API | `pnpm run demo:server` → `examples/bank-server/src/index.ts` | Listens on `PORT` (default 3001) |
-| Demo Metro | `pnpm --filter bank-host start` | Bundles RN app with linked `attest-native` |
+| Demo Metro | `pnpm --filter bank-host start` | Bundles RN app with linked `@attest-toolkit/native` |
 | Library (core) | `packages/attest-core/src/index.ts` | Published surface via `dist/index.js` |
 | Library (middleware) | `packages/attest-middleware-express/src/index.ts` | `createAttestRouter`, `attest`, `verifyAttestedRequest` |
 | RN public API | `packages/attest-native/src/index.tsx` | Default export `AttestClient` |
@@ -127,9 +127,9 @@ Vertical slice follows **ports and adapters** (`docs/adr/0001-ports-and-adapters
 ```mermaid
 sequenceDiagram
   participant App as bank-host App.tsx
-  participant NC as attest-native
+  participant NC as @attest-toolkit/native
   participant Srv as bank-server
-  participant Core as attest-core policy
+  participant Core as @attest-toolkit/core policy
   App->>NC: signRequest(POST, /transfer, body)
   NC->>Srv: GET /attest/challenge
   Srv-->>NC: nonce
@@ -162,7 +162,7 @@ sequenceDiagram
   participant Client as iOS app (intended)
   participant Srv as createAttestRouter
   participant Store as AttestStore
-  participant Apple as attest-apple hooks
+  participant Apple as @attest-toolkit/apple hooks
   Client->>Srv: POST /attest
   Srv->>Store: consumeNonce
   Srv->>Apple: verifyIosAttestation
@@ -218,8 +218,8 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 
 | Integration | Direction | Config / module |
 |-------------|-----------|-----------------|
-| Apple App Attest | Client signs; server verifies via hooks | `AttestServerConfig.apple` in `types.ts`; `attest-apple` |
-| Play Integrity | Client token; server decodes via hooks | `google.packageName`, `cloudProjectNumber`; `attest-google` |
+| Apple App Attest | Client signs; server verifies via hooks | `AttestServerConfig.apple` in `types.ts`; `@attest-toolkit/apple` |
+| Play Integrity | Client token; server decodes via hooks | `google.packageName`, `cloudProjectNumber`; `@attest-toolkit/google` |
 | Express routes | Inbound HTTP | `createAttestRouter`, `attest(deps, { policy })` |
 | Redis | Optional store backend | `RedisAttestStore` + env-specific Redis connection *(caller-provided `ioredis`)* |
 
@@ -274,12 +274,12 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 
 **Package build styles:**
 
-- Node libraries: `tsup` → `dist/` (`attest-core`, middleware, stores, apple, google).
+- Node libraries: `tsup` → `dist/` (`@attest-toolkit/core`, middleware, stores, apple, google).
 - RN library: `react-native-builder-bob` → `packages/attest-native/lib/`.
 
 ## Cross-cutting concerns
 
-- **Request hashing:** Single normative algorithm in `docs/hashing-spec.md`; implementations in `packages/attest-core/src/hashing.ts`, Swift/Kotlin under `attest-native`, vectors in `test-vectors/hashing.json`. CI requires ≥20 vectors.
+- **Request hashing:** Single normative algorithm in `docs/hashing-spec.md`; implementations in `packages/attest-core/src/hashing.ts`, Swift/Kotlin under `@attest-toolkit/native`, vectors in `test-vectors/hashing.json`. CI requires ≥20 vectors.
 - **Replay protection:** Atomic `consumeNonce` (a synchronous in-process check in the memory store, or Redis Lua in `packages/attest-store-redis/src/lua.ts`).
 - **Counter regression:** the verifier compares the assertion counter with the stored one (`COUNTER_REGRESSED` if lower), then `advanceCounter` stores `max(stored, next)` (`verify.ts`, SPEC §7.6).
 - **Rate limiting:** Fixed-window limits per client IP on `GET /attest/challenge` and `POST /attest`, and per `keyId` on `POST /attest` (`config.rateLimits`). The default limiter is `InMemoryRateLimiter` (`packages/attest-middleware-express/src/rate-limit.ts`); `RedisRateLimiter` (`packages/attest-store-redis/src/rate-limit.ts`) is for multi-process deployments. The client IP follows `config.trustProxy` (SPEC §7.4). A limiter error gives 503.
@@ -288,9 +288,9 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 
 ## Conventions for contributors
 
-- New **domain rules** → `attest-core` only; keep WebCrypto-portable (no `node:` imports in `packages/attest-core/src`).
-- New **platform verify** logic → extend `attest-apple` or `attest-google`, wire hooks from the integrator app.
-- New **HTTP behavior** → `attest-middleware-express`; keep `Verdict` shape stable (`docs/adr/0006-unified-verdict.md`).
+- New **domain rules** → `@attest-toolkit/core` only; keep WebCrypto-portable (no `node:` imports in `packages/attest-core/src`).
+- New **platform verify** logic → extend `@attest-toolkit/apple` or `@attest-toolkit/google`, wire hooks from the integrator app.
+- New **HTTP behavior** → `@attest-toolkit/middleware-express`; keep `Verdict` shape stable (`docs/adr/0006-unified-verdict.md`).
 - **Client changes** → mirror hashing in both `AttestHashing.swift` and `AttestHashing.kt`; update shared vectors.
 - **Decisions** → add ADR under `docs/adr/` and cross-reference `SPEC.md` §9.
 - **Demo changes** → `examples/bank-host`.
@@ -306,9 +306,9 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 
 ## Open questions
 
-- **TurboModule migration:** When will Codegen specs and New Architecture modules replace bridge modules in `attest-native`?
+- **TurboModule migration:** When will Codegen specs and New Architecture modules replace bridge modules in `@attest-toolkit/native`?
 - **iOS client registration:** Who should implement `attestKey` + `POST /attest` — native module only, or JS helper? Current `attest()` stops after `generateKey`.
 - **Android Play Integrity:** `AttestModule.kt` uses a placeholder token; `play:integrity` is on the classpath but not invoked — track against SPEC milestones.
-- **KEY_UNKNOWN auto-recovery:** `packages/attest-native/src/http.ts` references `GET/HEAD /attest/health-key-unknown`, which is **not** defined in `attest-middleware-express`; recovery is not wired into `AttestClient.signRequest`.
-- **Production Apple/Google hooks:** `bank-server` wires `appleHooks` (`createNodeAppAttestHooks()`) in real mode only; it also wires the Android decoder, `createGoogleApiDecodeHooks` (`attest-google`), when `GOOGLE_APPLICATION_CREDENTIALS_JSON` is set.
+- **KEY_UNKNOWN auto-recovery:** `packages/attest-native/src/http.ts` references `GET/HEAD /attest/health-key-unknown`, which is **not** defined in `@attest-toolkit/middleware-express`; recovery is not wired into `AttestClient.signRequest`.
+- **Production Apple/Google hooks:** `bank-server` wires `appleHooks` (`createNodeAppAttestHooks()`) in real mode only; it also wires the Android decoder, `createGoogleApiDecodeHooks` (`@attest-toolkit/google`), when `GOOGLE_APPLICATION_CREDENTIALS_JSON` is set.
 - **Swift hashing CI:** `.github/workflows/ci.yml` references a Swift test package path that may not exist under `packages/attest-native/ios/` (only `AttestHashing.swift` in tree).

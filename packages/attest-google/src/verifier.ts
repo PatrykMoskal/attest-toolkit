@@ -5,7 +5,7 @@ import {
   REASON_CLASS,
   type ReasonCode,
   type Verdict,
-} from "attest-core";
+} from "@attest-toolkit/core";
 
 export interface PlayIntegrityPayload {
   requestDetails?: {
@@ -138,7 +138,7 @@ export async function verifyAndroidToken(
     return {
       ok: false,
       reason: "SIGNATURE_INVALID",
-      error: new TypeError("attest-google: decodeToken did not return an object"),
+      error: new TypeError("@attest-toolkit/google: decodeToken did not return an object"),
       verdict: failedVerdict(null),
     };
   }

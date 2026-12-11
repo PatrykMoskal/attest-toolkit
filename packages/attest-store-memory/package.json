@@ -1,24 +1,54 @@
 {
-  "name": "attest-store-memory",
+  "name": "@attest-toolkit/store-memory",
   "version": "0.1.0",
+  "description": "In-memory nonce and key store for attest-toolkit",
+  "keywords": [
+    "attestation",
+    "app-attest",
+    "play-integrity",
+    "store",
+    "memory"
+  ],
+  "author": "Patryk Moskal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PatrykMoskal/attest-toolkit.git",
+    "directory": "packages/attest-store-memory"
+  },
+  "homepage": "https://github.com/PatrykMoskal/attest-toolkit#readme",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
     "lint": "eslint src --max-warnings 0",
     "test": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "cp ../../LICENSE LICENSE"
   },
   "dependencies": {
-    "attest-core": "workspace:*"
+    "@attest-toolkit/core": "workspace:^"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.8",

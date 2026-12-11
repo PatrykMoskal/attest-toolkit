@@ -1,4 +1,4 @@
-import { AttestDependencyError } from "attest-core";
+import { AttestDependencyError } from "@attest-toolkit/core";
 import { auth, playintegrity } from "@googleapis/playintegrity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -37,7 +37,9 @@ describe("A8 createGoogleApiDecodeHooks", () => {
           client: clientWith(() => Promise.resolve({ data: {} })),
           timeoutMs,
         }),
-      ).toThrow(new TypeError("attest-google: timeoutMs must be a positive finite integer"));
+      ).toThrow(
+        new TypeError("@attest-toolkit/google: timeoutMs must be a positive finite integer"),
+      );
     },
   );
 
@@ -302,7 +304,7 @@ describe("A8 createGoogleApiDecodeHooks", () => {
 
   it("neither credentials nor client throws TypeError at creation", () => {
     expect(() => createGoogleApiDecodeHooks({ packageName: "p" })).toThrow(
-      new TypeError("attest-google: pass exactly one of credentials or client"),
+      new TypeError("@attest-toolkit/google: pass exactly one of credentials or client"),
     );
   });
 
@@ -313,7 +315,7 @@ describe("A8 createGoogleApiDecodeHooks", () => {
         client: clientWith(() => Promise.resolve({ data: {} })),
         packageName: "p",
       }),
-    ).toThrow(new TypeError("attest-google: pass exactly one of credentials or client"));
+    ).toThrow(new TypeError("@attest-toolkit/google: pass exactly one of credentials or client"));
   });
 
   it("a client alone works and runs no credential checks", async () => {
@@ -383,7 +385,7 @@ describe("A8 createGoogleApiDecodeHooks", () => {
   ])("credentials %s without a client throw TypeError at creation", (_n, credentials) => {
     expect(() => createGoogleApiDecodeHooks({ credentials, packageName: "p" })).toThrow(
       new TypeError(
-        "attest-google: credentials must be a service-account key (client_email and private_key strings)",
+        "@attest-toolkit/google: credentials must be a service-account key (client_email and private_key strings)",
       ),
     );
   });

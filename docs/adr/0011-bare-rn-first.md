@@ -11,9 +11,9 @@ for plain React Native is the common base. Source: SPEC.md section 9 (D11).
 
 ## Decision
 
-- `attest-native` is a React Native native module (iOS Swift, Android Kotlin)
+- `@attest-toolkit/native` is a React Native native module (iOS Swift, Android Kotlin)
   for React Native 0.76 or later, new architecture. Its JS entry is
-  `attest-native/src/index.tsx`.
+  `@attest-toolkit/native/src/index.tsx`.
 - 1.0 ships no Expo config plugin.
 - The testable core is separate: `ios/AttestKit` (SwiftPM) and plain-JDK
   Kotlin files, so tests run without an app.

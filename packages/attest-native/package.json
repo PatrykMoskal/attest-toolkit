@@ -1,7 +1,26 @@
 {
-  "name": "attest-native",
+  "name": "@attest-toolkit/native",
   "version": "0.1.0",
   "description": "React Native TurboModule for App Attest and Play Integrity",
+  "keywords": [
+    "attestation",
+    "app-attest",
+    "play-integrity",
+    "react-native",
+    "turbomodule"
+  ],
+  "author": "Patryk Moskal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PatrykMoskal/attest-toolkit.git",
+    "directory": "packages/attest-native"
+  },
+  "homepage": "https://github.com/PatrykMoskal/attest-toolkit#readme",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/index.d.ts",
   "exports": {
@@ -17,15 +36,22 @@
     "lib",
     "android",
     "ios",
-    "cpp",
     "*.podspec",
-    "react-native.config.js"
+    "react-native.config.js",
+    "README.md",
+    "LICENSE",
+    "!**/*.test.*",
+    "!android/build",
+    "!android/src/test",
+    "!ios/AttestKit/Tests",
+    "!ios/AttestKit/.build"
   ],
   "scripts": {
     "build": "bob build",
     "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "cp ../../LICENSE LICENSE"
   },
   "peerDependencies": {
     "react": "*",

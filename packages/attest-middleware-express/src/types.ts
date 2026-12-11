@@ -1,4 +1,4 @@
-import type { AttestServerConfig, PolicyAction, ReasonCode, Verdict } from "attest-core";
+import type { AttestServerConfig, PolicyAction, ReasonCode, Verdict } from "@attest-toolkit/core";
 import type { Request } from "express";
 
 export interface AttestRequest extends Request {
@@ -11,12 +11,12 @@ export interface AttestRequest extends Request {
 }
 
 export interface AttestMiddlewareDeps {
-  store: import("attest-core").AttestStore;
+  store: import("@attest-toolkit/core").AttestStore;
   config: AttestServerConfig;
   /** iOS verifier. Needs `config.apple`. */
-  appleHooks?: import("attest-apple").AppleVerifyHooks;
+  appleHooks?: import("@attest-toolkit/apple").AppleVerifyHooks;
   /** Android verifier. Needs `config.google`. */
-  googleHooks?: import("attest-google").GoogleDecodeHooks;
+  googleHooks?: import("@attest-toolkit/google").GoogleDecodeHooks;
   rateLimit?: RateLimiter;
   /**
    * Called once per internal failure: a store or dependency error

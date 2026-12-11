@@ -1,5 +1,5 @@
-import { AttestDependencyError } from "attest-core";
-import { createPlayIntegrityDecodeHooks, type PlayIntegrityPayload } from "attest-google";
+import { AttestDependencyError } from "@attest-toolkit/core";
+import { createPlayIntegrityDecodeHooks, type PlayIntegrityPayload } from "@attest-toolkit/google";
 
 declare function callMyDecoder(token: string): Promise<PlayIntegrityPayload>;
 declare function isDecoderOutage(e: unknown): boolean;

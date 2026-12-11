@@ -15,7 +15,7 @@ K16.
 - `attest()` registers once: on iOS it generates a key, attests it and sends
   `POST /attest`. On Android it prepares the token provider.
 - `attest()` is idempotent. Concurrent calls share one in-flight promise
-  (`inFlightAttest` in `attest-native`).
+  (`inFlightAttest` in `@attest-toolkit/native`).
 - Each request after that carries one assertion (iOS) or one integrity token
   (Android), signed with a fresh `assert` nonce. Two cases carry no proof: the
   unverified path (Android without Play services, ADR 0008) and mock mode.

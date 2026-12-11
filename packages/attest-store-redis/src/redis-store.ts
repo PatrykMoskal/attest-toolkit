@@ -1,4 +1,9 @@
-import type { AttestKeyRecord, AttestStore, ConsumeNonceResult, NoncePurpose } from "attest-core";
+import type {
+  AttestKeyRecord,
+  AttestStore,
+  ConsumeNonceResult,
+  NoncePurpose,
+} from "@attest-toolkit/core";
 import type { Redis } from "ioredis";
 import { ADVANCE_COUNTER_SCRIPT, CONSUME_NONCE_SCRIPT, SAVE_KEY_SCRIPT } from "./lua.js";
 

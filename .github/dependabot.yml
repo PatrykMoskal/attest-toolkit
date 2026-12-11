@@ -4,3 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # v2 renames the version/publish/title inputs and changes tag pushing;
+      # migrate release.yml deliberately after 1.0 GA.
+      - dependency-name: changesets/action
+        update-types: ["version-update:semver-major"]

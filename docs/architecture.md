@@ -58,7 +58,7 @@ attest-toolkit/
 | `packages/attest-apple` | Attestation/assertion verification orchestration using injectable `AppleVerifyHooks` |
 | `packages/attest-google` | Play Integrity payload mapping and request-hash binding checks |
 | `packages/attest-store-*` | Nonce consumption and App Attest counter CAS |
-| `packages/attest-middleware-express` | `GET /attest/challenge`, `POST /attest`, `attest()` middleware, `verifyAttestedRequest` |
+| `packages/attest-middleware-express` | `GET /attest/challenge`, `POST /attest`, `attest()` middleware |
 | `examples/bank-server` | Minimal integrator: memory store, mock mode, `/transfer` protected route |
 | `examples/bank-host` | Metro RN app calling `AttestClient` against `bank-server` |
 | `docs/adr` | Recorded tradeoffs (ports/adapters, raw-body hash, KEY_UNKNOWN, mock vs real, etc.) |
@@ -114,7 +114,7 @@ Vertical slice follows **ports and adapters** (`docs/adr/0001-ports-and-adapters
 | Demo API | `pnpm run demo:server` → `examples/bank-server/src/index.ts` | Listens on `PORT` (default 3001) |
 | Demo Metro | `pnpm --filter bank-host start` | Bundles RN app with linked `@attest-toolkit/native` |
 | Library (core) | `packages/attest-core/src/index.ts` | Published surface via `dist/index.js` |
-| Library (middleware) | `packages/attest-middleware-express/src/index.ts` | `createAttestRouter`, `attest`, `verifyAttestedRequest` |
+| Library (middleware) | `packages/attest-middleware-express/src/index.ts` | `createAttestRouter`, `attest`, `attestMiddleware` |
 | RN public API | `packages/attest-native/src/index.tsx` | Default export `AttestClient` |
 
 ## Key user flows
@@ -135,7 +135,7 @@ sequenceDiagram
   Srv-->>NC: nonce
   NC-->>App: X-Attest-* headers (mock verdict in mock mode)
   App->>Srv: POST /transfer + headers + same body bytes
-  Srv->>Srv: consumeNonce, verifyAttestedRequest
+  Srv->>Srv: consumeNonce, verify proof
   Srv->>Core: evaluatePolicy
   Srv-->>App: 200 + verdict or 403/428
 ```

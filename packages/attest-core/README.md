@@ -13,9 +13,9 @@ npm install @attest-toolkit/core
 | `require(requirements)` | Policy builder. Chain `.onUnverified(action)`, `.onFail(action)`, `.build()`. |
 | `resolvePolicy`, `evaluatePolicy`, `unverifiedVerdict`, `REASON_CLASS` | Policy evaluation. Each reason code is hard, soft or unverified. |
 | `attestServerConfigSchema`, `resolveServerConfig` | Zod config schema and its parser. |
-| `validateProdGuardrails`, `assertProdGuardrails`, `isDevEnvironment` | Production start-up checks. |
+| `assertProdGuardrails`, `isDevEnvironment` | Production start-up checks. |
 | `AttestDependencyError` | Thrown by a verifier hook when a dependency fails. Check with `AttestDependencyError.is(e)`. |
-| `computeClientHash`, `computeClientHashHex`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash. See [hashing-spec.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/hashing-spec.md). |
+| `computeClientHash`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash. See [hashing-spec.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/hashing-spec.md). |
 | `generateNonce`, `challengeExpiresAt` | Nonce helpers. |
 | `ATTEST_HEADERS` | Header names. |
 | Types `Verdict`, `ReasonCode`, `PolicyAction`, `AttestStore`, `AttestKeyRecord`, `AttestServerConfig` | Public types. |

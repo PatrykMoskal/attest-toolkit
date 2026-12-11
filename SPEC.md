@@ -390,6 +390,41 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 
 `@attest-toolkit/google` exports `createGoogleApiDecodeHooks({ credentials?, packageName, timeoutMs = 5000, client? })`, which calls Google's `decodeIntegrityToken` through the optional peer `@googleapis/playintegrity`. HTTP 400 from the Play Integrity endpoint (`playintegrity.googleapis.com`, or an error with no request URL) is a plain error (`SIGNATURE_INVALID`). A 400 from any other host, such as the OAuth token endpoint (`oauth2.googleapis.com`), or an OAuth error body (`invalid_grant`, `invalid_client`, `unauthorized_client`) means our service-account credentials failed (revoked key, deleted account, clock skew), so it is a dependency error. `timeoutMs` must be a positive integer no greater than 2147483647; otherwise `createGoogleApiDecodeHooks` throws `TypeError` at creation. The client is built with `new auth.JWT({ email, key, keyId, scopes })` (plus `universeDomain` and `quotaProjectId` when the JSON has non-empty `universe_domain` and `quota_project_id` strings) from the service-account JSON (`GoogleAuth({ credentials })` and `fromJSON` print deprecation warnings). Only service-account keys are accepted (`client_email` and `private_key` non-empty strings, `type` absent or `service_account`); anything else, such as `external_account` or `authorized_user`, throws `TypeError` at creation. Exactly one of `credentials` and `client` is required (neither or both throws `TypeError("@attest-toolkit/google: pass exactly one of credentials or client")` at creation). `client` is the supported route for non-key auth, such as Application Default Credentials or Workload Identity Federation: pass a ready client, e.g. `playintegrity({ version: "v1", auth: new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/playintegrity"] }) })`; no credential parsing or service-account checks run for it. A timeout, a network error, HTTP 401, 403, 404, 429 or 5xx, or a missing peer throws `AttestDependencyError`. Ruling: 401, 403 and 404 mean our credentials or package name are wrong, which is not the client's fault, so they are dependency errors.
 
+### 7.12 Exported API (I5)
+
+The runtime exports below are the whole public surface of each package; `src/api-surface.test.ts` in each package fails when the built entry differs. Every other helper is internal and may change in any release. A symbol is kept when SPEC names it (§7.1 to §7.11), when `docs/integration.md`, `docs/snippets/*` or `examples/*/src` use it, or when core exports it for a sibling `@attest-toolkit/*` package. Types follow their values: a type is kept when a kept signature names it. Each package also exports `./package.json` (M7).
+
+`@attest-toolkit/core`
+
+| Export | Why public |
+|---|---|
+| `ATTEST_HEADERS`, `computeClientHash`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash and header names shared with the verifier packages (§7.2, §7.3) |
+| `verdictSchema`, `iosAttestBodySchema`, `attestServerConfigSchema`, `resolveServerConfig` | Schemas and config parser used by the middleware (§7.8) |
+| `require`, `resolvePolicy`, `evaluatePolicy`, `unverifiedVerdict`, `REASON_CLASS` | Policy (§7.7); used by the middleware and the Google verifier |
+| `assertProdGuardrails`, `isDevEnvironment` | Start-up checks (§8); used by the middleware and `examples/bank-server` |
+| `generateNonce`, `challengeExpiresAt` | Challenge helpers used by the middleware |
+| `AttestDependencyError` | §7.11 |
+| Types `Verdict`, `ReasonCode`, `PolicyAction`, `AttestStore`, `AttestKeyRecord`, `ConsumeNonceResult`, `NoncePurpose`, `AttestServerConfig`, `ResolvedAttestServerConfig`, `PolicyConfig`, `PolicyInput`, `PolicyBuilder`, `PolicyRequirements`, `DeviceLevel`, `AppLevel`, `GuardrailEnv` | Named by the signatures above |
+
+`@attest-toolkit/apple`: `verifyIosAttestation`, `verifyIosAssertion`, `createNodeAppAttestHooks`; types `AppleVerifierConfig`, `AppleVerifyHooks`.
+
+`@attest-toolkit/google`: `verifyAndroidToken`, `createPlayIntegrityDecodeHooks`, `createGoogleApiDecodeHooks`; types `GoogleVerifierConfig`, `GoogleDecodeHooks`, `PlayIntegrityPayload`, `GoogleApiDecodeOptions`, `PlayIntegrityClientLike`.
+
+`@attest-toolkit/middleware-express`
+
+| Export | Why public |
+|---|---|
+| `createAttestRouter`, `attest`, `attestMiddleware` | §7.4 |
+| `attestRawBodyVerify`, `rawBodyCapture` | §7.9 |
+| `InMemoryRateLimiter` | §7.4 (rate limits) |
+| Types `RateLimiter`, `AttestOptions`, `CreateAttestRouterOptions`, `AttestMiddlewareDeps`, `AttestRequest`, `AttestVerdictEvent`, `OnAttestError`, `AttestErrorContext`, `AttestErrorCause`, `AttestStage`, `InMemoryRateLimiterOptions` | Named by the signatures above (`req.attest`, `onVerdict`, `onError`) |
+
+`@attest-toolkit/store-memory`: `MemoryAttestStore`; type `MemoryAttestStoreOptions`.
+
+`@attest-toolkit/store-redis`: `RedisAttestStore`, `RedisRateLimiter`; types `RedisAttestStoreOptions`, `RedisRateLimiterOptions`. The Lua scripts are internal.
+
+`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types per §7.1.
+
 ## 8. Environments
 
 | Env | Mode | Server config |

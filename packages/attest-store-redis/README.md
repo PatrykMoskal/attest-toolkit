@@ -12,7 +12,6 @@ npm install @attest-toolkit/store-redis ioredis
 |---|---|
 | `RedisAttestStore(redis, options?)` | Nonce and key store. Nonce consume, key save and counter advance are Lua scripts. `putNonce` is a `MULTI`/`EXEC` of `HSET` and `EXPIRE`. `getKey` uses `HGETALL` and `deleteKey` uses `DEL`. |
 | `RedisRateLimiter(redis, options?)` | Fixed-window rate limiter. Pass it as `rateLimit`. |
-| `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT` | The Lua sources. |
 
 ```ts
 import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";

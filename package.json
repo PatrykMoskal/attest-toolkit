@@ -14,7 +14,7 @@
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "pnpm build && changeset publish",
-    "demo:server": "NODE_ENV=development ATTEST_ALLOW_MOCK=1 pnpm --filter bank-server start",
+    "demo:server": "NODE_ENV=development ATTEST_MODE=mock ATTEST_ALLOW_MOCK=1 pnpm --filter bank-server start",
     "stop:demo": "node scripts/kill-demo-port.mjs 3001",
     "demo:metro": "pnpm --filter bank-host start",
     "demo:pod-install": "node scripts/pod-install-bank-host.mjs",

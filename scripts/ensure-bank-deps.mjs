@@ -9,6 +9,9 @@ const required = [
   "packages/attest-core/dist/index.js",
   "packages/attest-store-memory/dist/index.js",
   "packages/attest-middleware-express/dist/index.js",
+  "packages/attest-apple/dist/index.js",
+  "packages/attest-google/dist/index.js",
+  "packages/attest-store-redis/dist/index.js",
 ];
 
 const missing = required.filter((rel) => !existsSync(path.join(root, rel)));

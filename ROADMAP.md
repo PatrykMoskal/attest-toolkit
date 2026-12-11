@@ -20,23 +20,25 @@ Score = confidence (0–100) that the feature is correct and shippable as 1.0. *
 | 2 | Production guardrails (mock / dev env refuse to boot) | attest-core | **92** | ✅ | — |
 | 3 | Memory store (atomic nonce + counter CAS) | attest-store-memory | **85** | ❌ | M3 |
 | 4 | Verdict types, schemas, policy engine | attest-core | **78** | ❌ | P2, S6 |
-| 5 | Mock mode end to end | middleware, native | **75** | ❌ | P1, P2, B6 |
-| 6 | Unverified path | middleware, native | **75** | ❌ | C6 |
+| 5 | Mock mode end to end | middleware, native | **75** | ❌ | P2, B6 |
+| 6 | Unverified path | middleware, native | **75** | ❌ | K6, S11 |
 | 7 | Docs, ADRs, threat model | docs | **75** | ❌ | D7, F3, F4 |
 | 8 | Challenge endpoint (`GET /attest/challenge`) | middleware | **70** | ❌ | D4 |
 | 9 | Demo apps (bank-host / bank-server) | examples | **60** | ❌ | D6 |
-| 10 | Redis store | attest-store-redis | **50** | ❌ | D1, D2, D3 |
-| 11 | Protected-route middleware (raw body → verify → policy) | middleware | **45** | ❌ | P1, P2, S2, S3 |
+| 10 | Redis store | attest-store-redis | **50** | ❌ | M3, T2 |
+| 11 | Protected-route middleware (raw body → verify → policy) | middleware | **45** | ❌ | S7, S8, S11, S12 |
 | 12 | Hash parity: Swift + Kotlin vectors in CI | native, CI | **40** | ❌ | B5, C5, E2 |
-| 13 | Packaging and npm publish readiness | all | **40** | ❌ | F1–F6 |
-| 14 | Android verification (Play Integrity) | attest-google | **35** | ❌ | S4, A6, A7, A8 |
-| 15 | iOS key registration (`POST /attest`, server) | middleware | **35** | ❌ | P1, S2, A5, D4 |
-| 16 | Rate limiting | middleware | **30** | ❌ | D4, D5 |
-| 17 | iOS assertion verification | attest-apple | **25** | ❌ | S1, S5, A5 |
-| 18 | Build, test, CI pipeline | repo | **20** | ❌ | P1, P2, E1–E4 |
-| 19 | iOS native client (App Attest) | attest-native | **20** | ❌ | B1–B4, B7 |
-| 20 | Android native client (Play Integrity) | attest-native | **10** | ❌ | C1–C3, C7 |
-| 21 | `KEY_UNKNOWN` automatic recovery | attest-native | **5** | ❌ | B4 |
+| 13 | Packaging and npm publish readiness | all | **40** | ❌ | T4, T6 |
+| 14 | Android verification (Play Integrity) | attest-google | **35** | ❌ | A6, A7, A8, E5 |
+| 15 | iOS key registration (`POST /attest`, server) | middleware | **35** | ❌ | A5, K11, E5 |
+| 16 | Rate limiting | middleware | **30** | ❌ | M3 |
+| 17 | iOS assertion verification | attest-apple | **25** | ❌ | A5, S10, E5 |
+| 18 | Build, test, CI pipeline | repo | **20** | ❌ | T1, T2, T3 |
+| 19 | iOS native client (App Attest) | attest-native | **20** | ❌ | B1, B2, B4, B6 |
+| 20 | Android native client (Play Integrity) | attest-native | **10** | ❌ | B3, B4, B6 |
+| 21 | `KEY_UNKNOWN` automatic recovery | attest-native | **5** | ❌ | K1, B5 |
+
+Blocker IDs not in spec_1.0.md are legacy IDs from the 2026-12-08 review; spec_1.0.md task IDs are authoritative.
 
 **2 of 21 features pass.** The server core is a sound 0.x base. The real-device path is not functional on either platform, and `main` does not build.
 
@@ -115,86 +117,7 @@ A release candidate satisfies **all** of:
 
 ## Remaining work
 
-### P. Restore a green `main` (do first)
-
-| ID | Work | Done when |
-|----|------|-----------|
-| P1 | Fix the middleware test suite | `afterEach` is imported. All 7 `middleware.test.ts` tests load and pass. |
-| P2 | Fix the DTS build | `parseMockVerdict` returns a `Verdict` (set `raw: parsed.data.raw ?? null`, or make `raw` required in the schema). `pnpm --filter attest-middleware-express build` passes. |
-| E2 | Native package runners | `attest-native` uses root-resolving scripts for `bob` and `vitest` (same pattern as `run-tsup.mjs`). The root `pnpm build` passes. |
-| E1 | Clean-checkout gate | Fresh clone: `pnpm install`, `pnpm build`, `pnpm typecheck`, `pnpm test` all succeed. |
-
-### S. Security and correctness
-
-| ID | Work | Done when |
-|----|------|-----------|
-| S1 | Fix the iOS double hash | Server passes the canonical payload bytes (`concatClientHashPayload`) to `node-app-attest`, not `computeClientHash`. A test uses the real library with a recorded fixture (E5), not a stub. |
-| S2 | Body handling owned by the middleware | The router parses JSON for `POST /attest` itself. `rawBodyCapture` fails fast when the stream was already read (`req.readableEnded` or `req.body` already set) and returns a clear error instead of hanging. A tested max body size returns 413. |
-| S3 | Integration order documented and tested | Tests cover the global `express.json()` case and the no-parser case for both endpoints. |
-| S4 | Android binding checks | Require `appIntegrity.packageName` **and** `requestDetails.requestPackageName` to equal the configured package. Missing fields fail. |
-| S5 | Real `COUNTER_REGRESSED` | Read the assertion counter before calling the library, or map the library's `invalid signCount` error to `COUNTER_REGRESSED`. A test uses the real library. |
-| S6 | Hard failures always deny | `NONCE_*`, `HASH_MISMATCH`, `SIGNATURE_INVALID`, `COUNTER_REGRESSED`, `KEY_UNKNOWN`, `TOKEN_EXPIRED` → deny, whatever `onFail` says. `onFail` applies only to integrity-level failures (device or app level). ADR-0007 updated. |
-| A5 | Store the Apple environment | `saveKey` persists the environment (an `AttestStore` contract change, so do it before the SPEC §7 freeze). Assertions use the stored value. |
-| A6 | Policy owns the device level (Android) | A valid, bound token → `trusted: true`. `DEVICE_INTEGRITY_LOW` is a reason that policy acts on. |
-| A7 | Token freshness | `timestampMillis` outside the allowed window → `TOKEN_EXPIRED`. The cloud project is validated when present. |
-| A8 | Ship a real Google decoder | A `createGoogleApiDecodeHooks({ credentials })` wrapper around `@googleapis/playintegrity` `decodeIntegrityToken`, or the docs state clearly that integrators supply it. |
-
-### B. iOS client
-
-| ID | Work | Done when |
-|----|------|-----------|
-| B1 | Register the key with the server | `attest()`: challenge → `generateKey` → `attestKey(clientDataHash: SHA256(nonce))` → `POST /attest` → `204`. |
-| B2 | One key per install | `attest()` is idempotent. It reuses the Keychain key ID once registered. |
-| B3 | Serialize signing | The signing queue is held until the assertion completes (serial async queue or actor). A concurrency test on a device or simulator harness. |
-| B4 | `KEY_UNKNOWN` recovery | Inside `signRequest`/fetch wrapper: on a `KEY_UNKNOWN` response, delete the local key, re-attest once, retry once. Delete `src/http.ts`. |
-| B5 | Swift hash vectors in CI | XCTest/SwiftPM runs every `test-vectors/hashing.json` entry. A CI job fails on a mismatch, with no `|| echo`. |
-| B6 | Mock path out of release builds | Compile-time flag. A release build cannot send `X-Attest-Mock-Verdict`. |
-| B7 | HTTP robustness | Non-2xx challenge → reject. Invalid key after reinstall → re-attest path (B4). |
-
-### C. Android client
-
-| ID | Work | Done when |
-|----|------|-----------|
-| C1 | Real integrity token | `StandardIntegrityManager` with `requestHash = base64(clientHash)`. |
-| C2 | Remove the placeholder | Real mode never sends `INTEGRITY_TOKEN_PLACEHOLDER`. |
-| C3 | Prepare the provider | `attest()` warms the provider. One retry on `INTEGRITY_TOKEN_PROVIDER_INVALID`. |
-| C5 | Kotlin vectors in CI | The existing `AttestHashingTest` runs in a CI Gradle job that can fail. |
-| C6 | Unsupported device | `isSupported` checks Play services. When it is false, requests send `unverified`. |
-| C7 | HTTP robustness | Connect and read timeouts, status check, JSON parsing instead of a regex. |
-
-### D. Server hardening and docs
-
-| ID | Work | Done when |
-|----|------|-----------|
-| D1 | Redis integration tests | The 100-way nonce and CAS tests run against a Redis service container in CI. |
-| D2 | Redis script reload | Use `ioredis` `defineCommand`, or reload on `NOSCRIPT` and retry once. Tested. |
-| D3 | Expired vs unknown | Redis behavior made consistent with the memory store, or the difference documented in SPEC §7.6. |
-| D4 | Rate limits | `POST /attest` limited. Client key from `req.ip` with Express `trust proxy`, not raw `X-Forwarded-For`. Bounded memory (evict expired windows). |
-| D5 | Limit re-attest abuse | Per-device and per-account limit on automatic re-attest (ADR-0009). |
-| D6 | Example server real mode | `bank-server` wires `createNodeAppAttestHooks` and the Google decoder when env vars are present. Otherwise mock. |
-| D7 | Integration guide | Middleware order, body parsing, headers, nonce TTL, store choice, trusted proxy, policy examples. |
-| M3 | Memory store eviction | Expired and used nonces are evicted. Document that the memory store is single-process and dev-only. |
-
-### E. Tests and CI
-
-| ID | Work | Done when |
-|----|------|-----------|
-| E3 | Node 24 | CI uses Node 24. `engines` in the root and server packages says `>=24`. README updated. |
-| E4 | CI gates are real | Root `pnpm build`, `typecheck` and `test` (core ≥ 90% coverage threshold) on PRs. Native jobs can fail. Triggers match the default branch. |
-| E5 | Recorded fixtures | Redacted iOS attestation and assertion, plus an Android token payload. Verifier tests run the real libraries against them. |
-| E6 | Mock demo in CI | The Maestro `sit-mock.yaml` flow runs in CI, or a signed checklist exists per release. |
-| E7 | Real-device checklist | Manual gate before the tag: trusted, replay, counter, hash mismatch on one iPhone and one Android. |
-
-### F. Publish version 1.0.0
-
-| ID | Work | Done when |
-|----|------|-----------|
-| F1 | npm scope and names | Scope chosen and reserved (for example `@attest-toolkit/*`). Imports, docs and examples renamed. |
-| F2 | Package metadata | `license`, `repository`, `homepage`, `publishConfig.access` in every package. Podspec homepage and author are real. |
-| F3 | Changesets for 1.0.0 | The release changeset produces 1.0.0 (a `major` bump or `pre exit`), not 0.2.0. |
-| F4 | README scope | What 1.0 includes, explicit out-of-scope list, Node 24 prerequisite. |
-| F5 | Doc links | README → this file, threat model, integration guide. |
-| F6 | Contract freeze | SPEC §7 (including the A5 store change) frozen. Breaking changes need a major bump. |
+The work plan, the order of work and the verification commands now live in [spec_1.0.md](./spec_1.0.md) and [spec_1.0.vol2.md](./spec_1.0.vol2.md). Use the task IDs from those files in PR titles.
 
 ---
 
@@ -204,32 +127,6 @@ From SPEC: Expo config plugin, Fastify/Hono middleware, Postgres store, edge run
 
 ---
 
-## Recommended order
-
-1. **P1, P2, E2, E1** — green `main`. Nothing else can be verified until this is done.
-2. **S1, S2, S3, S4, S5, S6** — security and correctness fixes on the server.
-3. **E3, E4** — make CI a real gate, so the fixes stay fixed.
-4. **A5, A6, A7, A8** — server semantics. A5 changes the store contract, so land it before any freeze.
-5. **B1–B7, then C1–C7** — real-device clients, with the B5 and C5 vector jobs.
-6. **E5, D1, D2, D3** — fixtures and Redis.
-7. **D4, D5, M3, D6, D7** — hardening, demo real mode, integration guide.
-8. **E6, E7** — mock flow in CI, manual real-device gate.
-9. **F1–F6** — publish **1.0.0**.
-
-Re-score the confidence table after each phase. Release only when every row is ≥ 90.
-
----
-
-## Verification commands
-
-```bash
-pnpm install --frozen-lockfile
-pnpm build
-pnpm typecheck
-pnpm test
-cd packages/attest-native/android && ./gradlew test   # Kotlin vectors (C5)
-```
-
 ## Tracking
 
-Use the roadmap IDs (**P1**, **S1**, **B1**, …) in PR titles. Update the score in the confidence table when an item is merged and verified.
+Use the spec IDs (**S7**, **M3**, **B1**, …) from spec_1.0.md in PR titles. Update the score in the confidence table when an item is merged and verified.

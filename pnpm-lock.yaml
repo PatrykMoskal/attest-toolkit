@@ -45,24 +45,48 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@26.6.11)(terser@5.51.4)
 
-  examples/bank-app:
+  docs/snippets:
     dependencies:
+      attest-apple:
+        specifier: workspace:*
+        version: link:../../packages/attest-apple
+      attest-core:
+        specifier: workspace:*
+        version: link:../../packages/attest-core
+      attest-google:
+        specifier: workspace:*
+        version: link:../../packages/attest-google
+      attest-middleware-express:
+        specifier: workspace:*
+        version: link:../../packages/attest-middleware-express
       attest-native:
         specifier: workspace:*
         version: link:../../packages/attest-native
+      attest-store-memory:
+        specifier: workspace:*
+        version: link:../../packages/attest-store-memory
+      attest-store-redis:
+        specifier: workspace:*
+        version: link:../../packages/attest-store-redis
+      express:
+        specifier: ^4.21.2
+        version: 4.22.3
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
+    devDependencies:
+      '@types/express':
+        specifier: ^5.0.0
+        version: 5.0.6
+      '@types/react':
+        specifier: ^18.2.6
+        version: 18.3.32
       react:
         specifier: 18.3.1
         version: 18.3.1
       react-native:
         specifier: 0.76.3
         version: 0.76.3(@babel/core@7.29.13)(@babel/preset-env@7.29.14(@babel/core@7.29.13))(@react-native-community/cli-server-api@15.0.1)(@types/react@18.3.32)(react@18.3.1)
-    devDependencies:
-      '@react-native/babel-preset':
-        specifier: 0.76.3
-        version: 0.76.3(@babel/core@7.29.13)(@babel/preset-env@7.29.14(@babel/core@7.29.13))
-      '@react-native/metro-config':
-        specifier: 0.76.3
-        version: 0.76.3(@babel/core@7.29.13)(@babel/preset-env@7.29.14(@babel/core@7.29.13))
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -127,6 +151,9 @@ importers:
       prettier:
         specifier: 2.8.8
         version: 2.8.8
+      react-native-dotenv:
+        specifier: ^3.4.11
+        version: 3.4.12(@babel/runtime@7.29.15)
       react-test-renderer:
         specifier: 18.3.1
         version: 18.3.1(react@18.3.1)
@@ -154,10 +181,22 @@ importers:
       attest-store-memory:
         specifier: workspace:*
         version: link:../../packages/attest-store-memory
+      attest-store-redis:
+        specifier: workspace:*
+        version: link:../../packages/attest-store-redis
       express:
         specifier: ^4.21.2
         version: 4.22.3
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
     devDependencies:
+      '@types/supertest':
+        specifier: ^6.0.2
+        version: 6.0.3
+      supertest:
+        specifier: ^7.0.0
+        version: 7.3.2
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -167,6 +206,9 @@ importers:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@26.6.11)(terser@5.51.4)
 
   packages/attest-apple:
     dependencies:
@@ -3096,6 +3138,10 @@ packages:
     resolution: {integrity: sha512-yS+Q5i3hBf7GBkd4KG8a7eBNNWNGLTaEwwYWUijIYM7zrlYDM0BFXHjjPWlWZ1Rg7UaddZeIDmi9jF3HmqiQ2w==}
     engines: {node: '>=6.0.0'}
 
+  dotenv@17.4.2:
+    resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
+    engines: {node: '>=12'}
+
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
@@ -4908,6 +4954,11 @@ packages:
     resolution: {integrity: sha512-vGd6l/iaMirnVucQlm2OJWTDQjxbYxHNmqXtDRWXMRubwotKKycx1ARj/aJYbzbCdzHBB00bGzYEhUcq4sbGog==}
     engines: {node: ^20.19.0 || ^22.12.0 || >= 23.4.0}
     hasBin: true
+
+  react-native-dotenv@3.4.12:
+    resolution: {integrity: sha512-CEHSiLTaE1vwW/TgI5CIp/AXi2/O2Lz6oZwbxHGMRNLr50cUXMaR5ThHW/FIFWnrNK5VRCWB2YmFzk6p3csVkg==}
+    peerDependencies:
+      '@babel/runtime': ^7.20.6
 
   react-native-monorepo-config@0.3.5:
     resolution: {integrity: sha512-Xdu7k0s4V2FHn2OGnlr3D22Dgt5ij0ek9yzloPoLkHh3rL/jUQbPrawieKsAbkqoenv/7pfPJwMlPT27bvN1fg==}
@@ -7765,7 +7816,9 @@ snapshots:
     transitivePeerDependencies:
       - '@babel/core'
       - '@babel/preset-env'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.76.3': {}
 
@@ -9043,6 +9096,8 @@ snapshots:
   doctrine@3.0.0:
     dependencies:
       esutils: 2.0.3
+
+  dotenv@17.4.2: {}
 
   dunder-proto@1.0.1:
     dependencies:
@@ -11442,6 +11497,11 @@ snapshots:
       yargs: 17.7.3
     transitivePeerDependencies:
       - supports-color
+
+  react-native-dotenv@3.4.12(@babel/runtime@7.29.15):
+    dependencies:
+      '@babel/runtime': 7.29.15
+      dotenv: 17.4.2
 
   react-native-monorepo-config@0.3.5:
     dependencies:

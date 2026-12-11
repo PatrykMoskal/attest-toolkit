@@ -113,7 +113,7 @@ Specs align with SPEC §7.1 and §11 milestones 2–3. Real attestation remains 
 | 2 iOS E2E | P2.iOS.*, P0.1, P1.* | Real iPhone `trusted: true` is **integrator-validated** + reference client |
 | 3 Android | P2.A.*, P1.* | Real device + `HASH_MISMATCH` test |
 | 4 Hardening | P0.1, P3.1–P3.3, P2.iOS.3 | Redis, recovery, guardrails |
-| 5 Demo | P3.4, P1.2 | Prefer `bank-host` over legacy `bank-app` |
+| 5 Demo | P3.4, P1.2 | Use `bank-host` |
 | 6 Release | P0.2, P0.3, P3.6, P3.7 | License, npm, blog draft optional |
 
 ---
@@ -164,7 +164,6 @@ Parallel tracks: **server/packages** (P0, P1, P3.1) can proceed while **native**
 |-------|---------|---------------------|
 | KEY_UNKNOWN probe | Implement `GET /attest/key-status` vs infer from failed verify only | Retry on first `KEY_UNKNOWN` from protected route without extra endpoint |
 | TurboModule timing | v0.1 bridge-only vs v0.2 Codegen | Ship v0.1 with bridge; track Turbo in P2.iOS.4 |
-| `bank-app` package | Remove vs keep stub | Keep stub redirecting to `bank-host` until v0.2 |
 
 ---
 

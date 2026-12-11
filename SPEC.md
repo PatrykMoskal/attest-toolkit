@@ -86,7 +86,7 @@ flowchart LR
 │  ├─ attest-store-redis/  # ioredis + Lua scripts for atomic ops
 │  └─ attest-middleware-express/
 ├─ examples/
-│  ├─ bank-app/            # RN app, fake transfer screen + verdict debug panel
+│  ├─ bank-host/           # RN app, fake transfer screen + response debug panel
 │  └─ bank-server/         # Express backend using all packages
 ├─ test-vectors/           # shared hashing vectors + recorded real attestation fixtures
 └─ .github/workflows/
@@ -434,7 +434,7 @@ Guardrails:
    - Accept when the hashing vectors pass in Kotlin and a real Android phone gets `trusted: true`. A changed body gets `HASH_MISMATCH`.
 4. **Hardening (week 4).** Key-loss recovery, rate limits, Redis store, the unverified path, mock mode and environment guardrails.
    - Accept when wiping the server's key store leads to an automatic re-attest and the request succeeds, the Redis store passes the concurrency test, and the prod config with mock mode fails to boot.
-5. **Demo (week 5).** `examples/bank-app` and `bank-server`, the verdict debug panel, and the threat-model README.
+5. **Demo (week 5).** `examples/bank-host` and `bank-server`, the response debug panel, and the threat-model README.
    - Accept when a transfer can be shown being allowed, stepped up and denied on a device.
 6. **Release (week 6).** ADRs D1 to D12, a docs site, a Changesets release to npm, and a blog post draft on how verification works.
 

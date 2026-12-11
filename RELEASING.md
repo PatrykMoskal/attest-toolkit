@@ -6,15 +6,21 @@ The repo is in `rc` pre mode, so the first publish is `1.0.0-rc.0`.
 ## Owner steps
 
 1. Create the npm org `attest-toolkit` on npmjs.com.
-2. Create a granular npm access token: read and write on `@attest-toolkit`, short expiry. Add it as the repository secret `NPM_TOKEN` (Settings, Secrets and variables, Actions). The first publish needs it because a trusted publisher can only be set on a package that already exists.
-3. Merge to `main`. The workflow opens a "Version Packages" PR.
-4. A PR opened by `GITHUB_TOKEN` does not trigger CI, so the required checks never run. Close and reopen the PR to run CI under your identity, then merge it. The merge publishes `1.0.0-rc.0` with provenance.
-5. On npmjs.com, open each of the seven packages, Settings, Trusted Publisher: repository `PatrykMoskal/attest-toolkit`, workflow `release.yml`. Then delete the `NPM_TOKEN` secret. Keep the `NODE_AUTH_TOKEN` line in the workflow: with no secret it resolves to an empty string, which npm treats as no token, so it falls back to OIDC (checked against npm 11.21 source, see below).
-6. Verify: in a clean directory run `npm i @attest-toolkit/<package>@1.0.0-rc.0` for each package, run the import and require checks, and confirm the provenance badge on each npmjs.com package page.
-7. Later rcs: add changesets and merge as in steps 3 and 4. For GA, run `pnpm changeset pre exit`, commit, and merge.
+2. In the GitHub repo: Settings, Actions, General, Workflow permissions, tick "Allow GitHub Actions to create and approve pull requests". Without it the action cannot open the Version Packages PR.
+3. Create a granular npm token: read and write on scope `@attest-toolkit`, "Bypass 2FA" ticked, expiry about 7 days. Add it as repository secret `NPM_TOKEN`. The first publish needs it because a trusted publisher can only be set on a package that already exists. npm plans to remove direct publishing with bypass-2FA tokens around January 2027, so publish before then.
+4. Merge to `main`. The workflow opens a "Version Packages" PR.
+5. Pushes and PRs made with `GITHUB_TOKEN` do not trigger CI, so required checks never run. Close and reopen the PR to run CI under your identity, then merge it. Do the same whenever the action updates that PR with new changesets. The merge publishes `1.0.0-rc.0` with provenance.
+6. On npmjs.com, for each of the seven packages, Settings, Trusted Publisher: Publisher "GitHub Actions", Organization or user `PatrykMoskal`, Repository `attest-toolkit`, Workflow filename `release.yml`, Environment empty, Allowed actions tick `npm publish` (publishers created after 2026-09-03 default to `npm stage publish` only). Optionally set Publishing access to "Require 2FA and disallow tokens". Then delete the `NPM_TOKEN` secret. Keep the `NODE_AUTH_TOKEN` line in the workflow: empty, it is treated as no token and npm uses OIDC.
+7. Verify, in a clean directory, for each package (example for core):
+   `npm i @attest-toolkit/core@1.0.0-rc.0`
+   `node -e "require('@attest-toolkit/core')"`
+   `node --input-type=module -e "await import('@attest-toolkit/core')"`
+   `npm view @attest-toolkit/core dist-tags` (should show `rc`)
+   Confirm the provenance badge on each npmjs.com package page.
+8. Later rcs: add changesets and merge, then repeat steps 4 and 5. For GA, run `pnpm changeset pre exit`, commit and merge. That opens a new Version PR, which needs the close and reopen step again.
 
 ## Notes
 
 - A local `pnpm release` fails by design: provenance needs the GitHub Actions OIDC identity. Never publish by hand.
-- OIDC check: `npm publish` calls its OIDC exchange in CI before it reads any stored token. A successful exchange replaces the token, so a trusted publisher wins over `NPM_TOKEN`. An empty `NODE_AUTH_TOKEN` in `.npmrc` (`_authToken=${NODE_AUTH_TOKEN}`) resolved without error on npm 11.21.1.
+- Checked against npm 11.21.1 source: in CI, `npm publish` tries the OIDC exchange before it reads any stored token, and a success overrides `NPM_TOKEN`. An empty `NODE_AUTH_TOKEN` in `.npmrc` resolves without error.
 - The workflow needs `id-token: write` for both provenance and OIDC.

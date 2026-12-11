@@ -29,6 +29,10 @@ Store interface (`@attest-toolkit/core/src/types.ts`, SPEC.md section 7.6):
 - The verifier checks `next > stored` on the counter it read. The single-use
   nonce blocks replay (ADR 0004).
 
+## Amendment, 2026-12-11
+
+K11 (the key record and the 409 `key_exists` rule) was added to this ADR; before this it appeared only in passing in ADR 0009.
+
 ## Consequences
 
 - A custom `AttestStore` must implement both rules atomically. The shared

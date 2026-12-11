@@ -159,7 +159,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  participant Client as iOS app (intended)
+  participant Client as iOS app
   participant Srv as createAttestRouter
   participant Store as AttestStore
   participant Apple as @attest-toolkit/apple hooks
@@ -179,7 +179,7 @@ sequenceDiagram
 | Verification | `packages/attest-apple/src/verifier.ts` `verifyIosAttestation` |
 | Persist key | `packages/attest-store-memory/src/memory-store.ts` (or Redis equivalent) |
 
-**Note:** `packages/attest-native/ios/AttestModule.swift` `attest()` currently calls `generateKey` and saves to Keychain only; it does **not** call `POST /attest` in this repository (see Open questions).
+**Note:** The iOS client registers the key through `POST {base}/attest`: `AttestModule.swift` `attest()` calls the attestor, which expects 204. No device run is recorded yet (see Open questions).
 
 ### Flow: iOS signed request (real mode)
 

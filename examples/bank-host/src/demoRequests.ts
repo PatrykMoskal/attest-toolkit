@@ -33,7 +33,7 @@ export function createDemoRequests({signRequest, fetch, baseUrl}: DemoDeps) {
     signRequest({method: 'POST', path: '/transfer', body: SIGNED_BODY});
 
   return {
-    /** Signs one body and sends another: the server answers 403 HASH_MISMATCH. */
+    /** Signs one body and sends another: 403 HASH_MISMATCH (Android) or SIGNATURE_INVALID (iOS). */
     async tamper(): Promise<DemoResult> {
       const headers = await sign();
       return post({...JSON_HEADERS, ...headers}, TAMPERED_BODY);

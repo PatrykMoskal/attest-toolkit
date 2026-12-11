@@ -35,7 +35,7 @@ Upgrading from rc.0 needs a stop-the-world cutover, because the two layouts cann
 
 1. Stop or drain every rc.0 instance.
 2. Delete the rc.0 hash-tagged keys (`<prefix>` followed by the tag; `SCAN` for them and `UNLINK` them, as they have no TTL by default) and any untagged `<prefix>key:*` records left from before rc.0 (the rc.0 migration copied them and may have kept the originals).
-3. Start rc.1.
+3. Start rc.1. Requests in flight during the cutover get 403 `NONCE_UNKNOWN`; clients must resend them.
 
 ## Errors
 

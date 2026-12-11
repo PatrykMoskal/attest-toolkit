@@ -1,6 +1,6 @@
 # bank-host
 
-Minimal React Native **host app** for `attest-native` and the fake-bank demo UI.
+Minimal React Native **host app** for `@attest-toolkit/native` and the fake-bank demo UI.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ By default the app uses **mock** attestation and talks to:
 
 ## Native linking
 
-`attest-native` autolinks via CocoaPods (iOS) and Gradle (Android). After changing native code:
+`@attest-toolkit/native` autolinks via CocoaPods (iOS) and Gradle (Android). After changing native code:
 
 ```bash
 cd ios && pod install   # CocoaPods 1.15+ recommended for RN 0.76

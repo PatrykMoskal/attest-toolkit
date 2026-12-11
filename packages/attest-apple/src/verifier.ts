@@ -3,7 +3,7 @@ import {
   concatClientHashPayload,
   type ReasonCode,
   type Verdict,
-} from "attest-core";
+} from "@attest-toolkit/core";
 
 export interface AppleVerifierConfig {
   /** Full app IDs, `TEAMID.bundle.id`, tried in order on an appId mismatch. */

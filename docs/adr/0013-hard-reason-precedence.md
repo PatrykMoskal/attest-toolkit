@@ -12,7 +12,7 @@ turn a failed proof into a step-up. Source: K5, S6.
 
 ## Decision
 
-`REASON_CLASS` in `attest-core/src/policy.ts` is a
+`REASON_CLASS` in `@attest-toolkit/core/src/policy.ts` is a
 `Record<ReasonCode, "hard" | "soft" | "unverified">`.
 
 | Class | Codes |

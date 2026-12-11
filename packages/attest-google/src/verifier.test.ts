@@ -6,7 +6,7 @@ import {
   evaluatePolicy,
   require,
   resolvePolicy,
-} from "attest-core";
+} from "@attest-toolkit/core";
 import { describe, expect, it } from "vitest";
 import {
   createPlayIntegrityDecodeHooks,

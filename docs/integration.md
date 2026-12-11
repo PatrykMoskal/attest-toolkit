@@ -12,10 +12,10 @@ The `deps` object is the same for the router and for `attest()`.
 
 <!-- snippet: docs/snippets/server-quickstart.ts -->
 ```ts
-import { createNodeAppAttestHooks } from "attest-apple";
-import { require } from "attest-core";
-import { attest, createAttestRouter } from "attest-middleware-express";
-import { MemoryAttestStore } from "attest-store-memory";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { require } from "@attest-toolkit/core";
+import { attest, createAttestRouter } from "@attest-toolkit/middleware-express";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 
 // Android also needs config.google and googleHooks: see Production checklist in docs/integration.md.
@@ -40,7 +40,7 @@ A global parser (for example `express.json()`) reads the body before `attest()`.
 
 <!-- snippet: docs/snippets/body-parsers.ts -->
 ```ts
-import { attestRawBodyVerify } from "attest-middleware-express";
+import { attestRawBodyVerify } from "@attest-toolkit/middleware-express";
 import express from "express";
 
 const app = express();
@@ -64,9 +64,9 @@ Rate limits use the client IP. Behind a reverse proxy, every request shows the p
 
 <!-- snippet: docs/snippets/trust-proxy.ts -->
 ```ts
-import { createNodeAppAttestHooks } from "attest-apple";
-import { createAttestRouter } from "attest-middleware-express";
-import { MemoryAttestStore } from "attest-store-memory";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { createAttestRouter } from "@attest-toolkit/middleware-express";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 
 const app = express();
@@ -95,9 +95,9 @@ The default store and rate limiter live in one process. With more than one insta
 
 <!-- snippet: docs/snippets/redis-multi-instance.ts -->
 ```ts
-import { createNodeAppAttestHooks } from "attest-apple";
-import { createAttestRouter } from "attest-middleware-express";
-import { RedisAttestStore, RedisRateLimiter } from "attest-store-redis";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { createAttestRouter } from "@attest-toolkit/middleware-express";
+import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import express from "express";
 import { Redis } from "ioredis";
 
@@ -136,8 +136,8 @@ If you throw a plain `Error` for an outage, every user is denied while the outag
 
 <!-- snippet: docs/snippets/custom-decoder.ts -->
 ```ts
-import { AttestDependencyError } from "attest-core";
-import { createPlayIntegrityDecodeHooks, type PlayIntegrityPayload } from "attest-google";
+import { AttestDependencyError } from "@attest-toolkit/core";
+import { createPlayIntegrityDecodeHooks, type PlayIntegrityPayload } from "@attest-toolkit/google";
 
 declare function callMyDecoder(token: string): Promise<PlayIntegrityPayload>;
 declare function isDecoderOutage(e: unknown): boolean;
@@ -161,10 +161,10 @@ export const googleHooks = createPlayIntegrityDecodeHooks(async (token) => {
 
 <!-- snippet: docs/snippets/production-config.ts -->
 ```ts
-import { createNodeAppAttestHooks } from "attest-apple";
-import { createGoogleApiDecodeHooks } from "attest-google";
-import { createAttestRouter } from "attest-middleware-express";
-import { RedisAttestStore, RedisRateLimiter } from "attest-store-redis";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { createGoogleApiDecodeHooks } from "@attest-toolkit/google";
+import { createAttestRouter } from "@attest-toolkit/middleware-express";
+import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import { Redis } from "ioredis";
 
 const redis = new Redis(process.env.REDIS_URL ?? "");

@@ -1,10 +1,13 @@
-# attest-middleware-express
+# @attest-toolkit/middleware-express
 
-Express middleware for attest-toolkit: challenge and registration endpoints, and protected routes. Express 4.21 or later.
+Express middleware for attest-toolkit: challenge and registration endpoints, and protected routes. Express 4.21+ or 5.
 
 ```bash
-npm install attest-middleware-express express
+npm install @attest-toolkit/middleware-express express
+npm install @attest-toolkit/apple @attest-toolkit/google   # the platforms you serve
 ```
+
+`@attest-toolkit/apple` and `@attest-toolkit/google` are optional peers. If a configured platform's package is missing, the middleware answers 503 `attest_unavailable` and `onError` names the package. TypeScript projects with `skipLibCheck: false` need both platform packages installed (at least as devDependencies), because the middleware's types reference them.
 
 ## API
 

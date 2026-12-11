@@ -12,7 +12,7 @@ describe("AttestDependencyError (R8)", () => {
     expect(e.cause).toBe(cause);
   });
 
-  it("is() recognises an error from another attest-core copy", () => {
+  it("is() recognises an error from another @attest-toolkit/core copy", () => {
     const foreign = new Error("down");
     Object.defineProperty(foreign, Symbol.for("attest-toolkit.AttestDependencyError"), {
       value: true,

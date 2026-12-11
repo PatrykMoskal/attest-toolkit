@@ -1,9 +1,9 @@
-# attest-core
+# @attest-toolkit/core
 
 Shared types, policy builder, config schema and request hashing for attest-toolkit.
 
 ```bash
-npm install attest-core
+npm install @attest-toolkit/core
 ```
 
 ## API
@@ -21,7 +21,7 @@ npm install attest-core
 | Types `Verdict`, `ReasonCode`, `PolicyAction`, `AttestStore`, `AttestKeyRecord`, `AttestServerConfig` | Public types. |
 
 ```ts
-import { require } from "attest-core";
+import { require } from "@attest-toolkit/core";
 
 const policy = require({ app: "genuine", device: ["strong", "standard"] })
   .onUnverified("deny")

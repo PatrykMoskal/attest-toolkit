@@ -10,7 +10,7 @@ export class AttestDependencyError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "AttestDependencyError";
-    // Non-enumerable own brand: survives a second copy of attest-core, where instanceof fails.
+    // Non-enumerable own brand: survives a second copy of @attest-toolkit/core, where instanceof fails.
     Object.defineProperty(this, BRAND, { value: true });
   }
 

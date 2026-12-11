@@ -14,7 +14,7 @@ Mock must never run in production. Source: SPEC.md section 9 (D12), K13.
 - `mode: "mock"` takes the verdict from `X-Attest-Mock-Verdict`. It needs
   `ATTEST_ALLOW_MOCK=1` and `NODE_ENV` in `development`, `test` or `sit`
   (case-insensitive allow-list).
-- The guardrail in `attest-core/src/config.ts` runs in `createAttestRouter`,
+- The guardrail in `@attest-toolkit/core/src/config.ts` runs in `createAttestRouter`,
   `attest()` and `attestMiddleware()`. It fails startup when mock is on,
   `apple.allowDevelopmentEnvironment` is true, `allowedValidationCategories`
   includes 3, or `debug` is true, and `NODE_ENV` is not on the allow-list. An

@@ -1,9 +1,9 @@
-# attest-apple
+# @attest-toolkit/apple
 
 iOS App Attest verification for attest-toolkit. It wraps `node-app-attest`.
 
 ```bash
-npm install attest-apple
+npm install @attest-toolkit/apple
 ```
 
 ## API
@@ -16,7 +16,7 @@ npm install attest-apple
 | Types `AppleVerifierConfig`, `AppleVerifyHooks` | Verifier config and hook types. |
 
 ```ts
-import { createNodeAppAttestHooks } from "attest-apple";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
 
 const deps = {
   // …store, config

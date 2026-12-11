@@ -1,11 +1,11 @@
 ---
-"attest-core": patch
-"attest-apple": patch
-"attest-google": patch
-"attest-middleware-express": patch
-"attest-store-memory": patch
-"attest-store-redis": patch
-"attest-native": patch
+"@attest-toolkit/core": patch
+"@attest-toolkit/apple": patch
+"@attest-toolkit/google": patch
+"@attest-toolkit/middleware-express": patch
+"@attest-toolkit/store-memory": patch
+"@attest-toolkit/store-redis": patch
+"@attest-toolkit/native": patch
 ---
 
 Add package READMEs.

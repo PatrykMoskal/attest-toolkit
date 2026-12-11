@@ -1,4 +1,4 @@
-import { AttestDependencyError } from "attest-core";
+import { AttestDependencyError } from "@attest-toolkit/core";
 import { describe, expect, it, vi } from "vitest";
 import { createNodeAppAttestHooks, verifyIosAssertion, verifyIosAttestation } from "./verifier.js";
 

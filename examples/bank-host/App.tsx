@@ -1,4 +1,4 @@
-import AttestClient, {AttestError} from 'attest-native';
+import AttestClient, {AttestError} from '@attest-toolkit/native';
 import React, {useCallback, useState} from 'react';
 import {
   Button,

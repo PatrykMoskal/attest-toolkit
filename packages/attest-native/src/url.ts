@@ -1,7 +1,7 @@
 import { AttestError } from "./errors";
 
 // React Native's built-in URL does not implement pathname/search/protocol and does no
-// percent-encoding, so attest-native parses URLs itself and never touches globalThis.URL.
+// percent-encoding, so @attest-toolkit/native parses URLs itself and never touches globalThis.URL.
 
 export interface ParsedUrl {
   origin: string;
@@ -64,10 +64,10 @@ function hasBlankOrControl(s: string): boolean {
 export function parseHttpUrl(input: string): ParsedUrl {
   const m = HTTP_PREFIX.exec(input);
   if (!m) {
-    throw reject("attest-native: only http(s) URLs are supported");
+    throw reject("@attest-toolkit/native: only http(s) URLs are supported");
   }
   if (input.includes("\\")) {
-    throw reject("attest-native: a backslash is not allowed in a URL");
+    throw reject("@attest-toolkit/native: a backslash is not allowed in a URL");
   }
   const rest = input.slice(m[0].length);
   const hash = rest.indexOf("#");
@@ -76,10 +76,10 @@ export function parseHttpUrl(input: string): ParsedUrl {
   const authority = end === -1 ? noFragment : noFragment.slice(0, end);
   const tail = end === -1 ? "" : noFragment.slice(end);
   if (authority === "" || hasBlankOrControl(authority)) {
-    throw reject("attest-native: the URL has no valid host");
+    throw reject("@attest-toolkit/native: the URL has no valid host");
   }
   if (authority.includes("@")) {
-    throw reject("attest-native: a URL with user info is not allowed");
+    throw reject("@attest-toolkit/native: a URL with user info is not allowed");
   }
   const q = tail.indexOf("?");
   const rawPath = q === -1 ? tail : tail.slice(0, q);
@@ -87,7 +87,7 @@ export function parseHttpUrl(input: string): ParsedUrl {
   for (const seg of rawPath.split("/")) {
     const dots = seg.replace(/%2e/gi, ".");
     if (dots === "." || dots === "..") {
-      throw reject("attest-native: a URL path with dot segments is not allowed");
+      throw reject("@attest-toolkit/native: a URL path with dot segments is not allowed");
     }
   }
   return {

@@ -2,27 +2,28 @@
 
 Device attestation for React Native apps. iOS App Attest and Android Play Integrity give one server verdict. The server checks each request against a policy.
 
-- Client: `attest-native` signs each request.
+- Client: `@attest-toolkit/native` signs each request.
 - Server: Express middleware verifies it, with single-use nonces and replay protection.
 
 ## Install
 
-Requires Node 24 or later and Express 4.21 or later.
+Requires Node 24 or later and Express 4.21+ or 5.
 
 ```bash
-npm install attest-native                      # React Native app
-npm install attest-core attest-apple attest-google attest-middleware-express \
-  attest-store-memory attest-store-redis       # server (pick the ones you use)
+npm install @attest-toolkit/native                      # React Native app
+npm install @attest-toolkit/core @attest-toolkit/middleware-express express \
+  @attest-toolkit/apple @attest-toolkit/google \
+  @attest-toolkit/store-memory @attest-toolkit/store-redis       # server (pick the platforms and store you use)
 ```
 
 ## Server quickstart
 
 <!-- snippet: docs/snippets/server-quickstart.ts -->
 ```ts
-import { createNodeAppAttestHooks } from "attest-apple";
-import { require } from "attest-core";
-import { attest, createAttestRouter } from "attest-middleware-express";
-import { MemoryAttestStore } from "attest-store-memory";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { require } from "@attest-toolkit/core";
+import { attest, createAttestRouter } from "@attest-toolkit/middleware-express";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 
 // Android also needs config.google and googleHooks: see Production checklist in docs/integration.md.
@@ -45,7 +46,7 @@ app.listen(3000);
 
 <!-- snippet: docs/snippets/client-quickstart.tsx -->
 ```tsx
-import AttestClient from "attest-native";
+import AttestClient from "@attest-toolkit/native";
 
 // Call once at app start.
 export async function setupAttest() {
@@ -72,13 +73,13 @@ export async function transfer(amount: number) {
 
 | Package | Role |
 |---|---|
-| [`attest-native`](./packages/attest-native) | React Native client (Swift and Kotlin) |
-| [`attest-core`](./packages/attest-core) | Types, policy, config, hashing |
-| [`attest-apple`](./packages/attest-apple) | iOS verification |
-| [`attest-google`](./packages/attest-google) | Android verification |
-| [`attest-store-memory`](./packages/attest-store-memory) | In-memory store (development) |
-| [`attest-store-redis`](./packages/attest-store-redis) | Redis store and rate limiter |
-| [`attest-middleware-express`](./packages/attest-middleware-express) | Express middleware |
+| [`@attest-toolkit/native`](./packages/attest-native) | React Native client (Swift and Kotlin) |
+| [`@attest-toolkit/core`](./packages/attest-core) | Types, policy, config, hashing |
+| [`@attest-toolkit/apple`](./packages/attest-apple) | iOS verification |
+| [`@attest-toolkit/google`](./packages/attest-google) | Android verification |
+| [`@attest-toolkit/store-memory`](./packages/attest-store-memory) | In-memory store (development) |
+| [`@attest-toolkit/store-redis`](./packages/attest-store-redis) | Redis store and rate limiter |
+| [`@attest-toolkit/middleware-express`](./packages/attest-middleware-express) | Express middleware |
 
 ## Docs
 

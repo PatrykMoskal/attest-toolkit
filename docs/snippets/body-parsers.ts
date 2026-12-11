@@ -1,4 +1,4 @@
-import { attestRawBodyVerify } from "attest-middleware-express";
+import { attestRawBodyVerify } from "@attest-toolkit/middleware-express";
 import express from "express";
 
 const app = express();

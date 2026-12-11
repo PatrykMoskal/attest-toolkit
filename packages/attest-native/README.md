@@ -1,9 +1,9 @@
-# attest-native
+# @attest-toolkit/native
 
 React Native TurboModule for iOS App Attest and Android Play Integrity. Needs React Native 0.76 or later.
 
 ```bash
-npm install attest-native
+npm install @attest-toolkit/native
 cd ios && pod install
 ```
 
@@ -11,7 +11,7 @@ cd ios && pod install
 
 <!-- snippet: docs/snippets/client-quickstart.tsx -->
 ```tsx
-import AttestClient from "attest-native";
+import AttestClient from "@attest-toolkit/native";
 
 // Call once at app start.
 export async function setupAttest() {
@@ -38,7 +38,7 @@ Call order: `configure`, then `attest`, then requests.
 
 ## API
 
-Import the default export: `import AttestClient from "attest-native"`. `attestFetch` is a method of it, not a named export.
+Import the default export: `import AttestClient from "@attest-toolkit/native"`. `attestFetch` is a method of it, not a named export.
 
 | Export | Purpose |
 |---|---|

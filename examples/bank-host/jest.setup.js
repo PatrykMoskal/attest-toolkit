@@ -1,4 +1,4 @@
-// Fake the "Attest" native module at the native boundary so attest-native's
+// Fake the "Attest" native module at the native boundary so @attest-toolkit/native's
 // real JS (loadAttestModule) resolves under jest.
 const {NativeModules} = require('react-native');
 

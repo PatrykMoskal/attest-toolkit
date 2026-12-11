@@ -1,8 +1,8 @@
 ---
-"attest-apple": minor
-"attest-core": minor
-"attest-google": minor
-"attest-middleware-express": minor
+"@attest-toolkit/apple": minor
+"@attest-toolkit/core": minor
+"@attest-toolkit/google": minor
+"@attest-toolkit/middleware-express": minor
 ---
 
 v1.0 critical fixes. Breaking changes:

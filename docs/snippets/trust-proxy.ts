@@ -1,6 +1,6 @@
-import { createNodeAppAttestHooks } from "attest-apple";
-import { createAttestRouter } from "attest-middleware-express";
-import { MemoryAttestStore } from "attest-store-memory";
+import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
+import { createAttestRouter } from "@attest-toolkit/middleware-express";
+import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 
 const app = express();

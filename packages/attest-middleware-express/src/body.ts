@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ATTEST_HEADERS } from "attest-core";
+import { ATTEST_HEADERS } from "@attest-toolkit/core";
 import type { RequestHandler } from "express";
 import { safeInvoke, type OnAttestError } from "./async-errors.js";
 import { sendAttestError } from "./responses.js";

@@ -1,9 +1,9 @@
-# attest-store-redis
+# @attest-toolkit/store-redis
 
 Redis `AttestStore` and rate limiter for attest-toolkit. Use them when you run more than one server instance.
 
 ```bash
-npm install attest-store-redis ioredis
+npm install @attest-toolkit/store-redis ioredis
 ```
 
 ## API
@@ -15,7 +15,7 @@ npm install attest-store-redis ioredis
 | `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT` | The Lua sources. |
 
 ```ts
-import { RedisAttestStore, RedisRateLimiter } from "attest-store-redis";
+import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import { Redis } from "ioredis";
 
 const redis = new Redis(process.env.REDIS_URL ?? "");

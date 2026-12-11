@@ -1,9 +1,9 @@
-# attest-google
+# @attest-toolkit/google
 
 Android Play Integrity verification for attest-toolkit.
 
 ```bash
-npm install attest-google @googleapis/playintegrity
+npm install @attest-toolkit/google @googleapis/playintegrity
 ```
 
 `@googleapis/playintegrity` (18 to 28) is an optional peer. You need it for `createGoogleApiDecodeHooks`.
@@ -18,7 +18,7 @@ npm install attest-google @googleapis/playintegrity
 | Types `GoogleDecodeHooks`, `PlayIntegrityPayload`, `GoogleVerifierConfig`, `GoogleApiDecodeOptions`, `PlayIntegrityClientLike` | Public types. |
 
 ```ts
-import { createGoogleApiDecodeHooks } from "attest-google";
+import { createGoogleApiDecodeHooks } from "@attest-toolkit/google";
 
 let credentials: object;
 try {

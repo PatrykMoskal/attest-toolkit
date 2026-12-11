@@ -118,9 +118,9 @@ app.use(
 );
 ```
 
-- Keys use the hash tag `{attest}`: `${prefix}{attest}:nonce:<n>` and `${prefix}{attest}:key:<id>`. All keys stay in one Redis Cluster slot, so the Lua scripts run atomically.
+- Keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`. Each Lua script touches one key, so it is atomic on Redis Cluster without a hash tag. Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire.
 - `RedisAttestStore(redis, { prefix?, keyTtlSec? })`. `prefix` must end with `:`.
-- `RedisRateLimiter(redis, { prefix? })`. The limiter has the same hash tag.
+- `RedisRateLimiter(redis, { prefix? })`. Its keys are `${prefix}rl:<key>`, for example `${prefix}rl:verify:ip:<ip>`.
 - If Redis fails, the server answers 503 `attest_unavailable`. It never allows the request.
 
 ## Custom Google decoder

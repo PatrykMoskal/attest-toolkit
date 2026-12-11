@@ -111,7 +111,7 @@ describe("RedisAttestStore", () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake));
     await store.consumeNonce("n", "assert");
-    expect(fake.attestConsume).toHaveBeenCalledWith("attest:{attest}:nonce:n", "assert");
+    expect(fake.attestConsume).toHaveBeenCalledWith("attest:nonce:n", "assert");
   });
 
   it("throws when an exec() command result is an error", async () => {
@@ -133,12 +133,12 @@ describe("RedisAttestStore", () => {
     const { fake, chain } = makeFake();
     const store = new RedisAttestStore(asRedis(fake));
     await store.putNonce("n", 60, "attest");
-    expect(chain.hset).toHaveBeenCalledWith("attest:{attest}:nonce:n", {
+    expect(chain.hset).toHaveBeenCalledWith("attest:nonce:n", {
       used: "0",
       purpose: "attest",
       ttl: "60",
     });
-    expect(chain.expire).toHaveBeenCalledWith("attest:{attest}:nonce:n", 120);
+    expect(chain.expire).toHaveBeenCalledWith("attest:nonce:n", 120);
   });
 
   it("putNonce rejects a ttl that is not a positive integer", async () => {
@@ -159,7 +159,7 @@ describe("RedisAttestStore", () => {
       createdAt: 5,
     });
     const args = fake.attestSaveKey.mock.calls[0] as string[];
-    expect(args[0]).toBe("attest:{attest}:key:k");
+    expect(args[0]).toBe("attest:key:k");
     expect(args[1]).toBe("3600");
   });
 
@@ -185,11 +185,11 @@ describe("RedisAttestStore", () => {
     expect(() => new RedisAttestStore(asRedis(fake), { keyTtlSec: 0 })).toThrow(TypeError);
   });
 
-  it("uses a custom prefix with the hash tag", async () => {
+  it("uses a custom prefix", async () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake), { prefix: "app:" });
     await store.deleteKey("k");
-    expect(fake.del).toHaveBeenCalledWith("app:{attest}:key:k");
+    expect(fake.del).toHaveBeenCalledWith("app:key:k");
   });
 
   it("getKey maps a hash to a record and returns null when missing", async () => {
@@ -216,8 +216,23 @@ describe("RedisAttestStore", () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake), { keyTtlSec: 10 });
     expect(await store.advanceCounter("k", 7)).toBe(true);
-    expect(fake.attestAdvance).toHaveBeenCalledWith("attest:{attest}:key:k", "7", "10");
+    expect(fake.attestAdvance).toHaveBeenCalledWith("attest:key:k", "7", "10");
     fake.attestAdvance.mockResolvedValueOnce(0);
     expect(await store.advanceCounter("k", 8)).toBe(false);
+  });
+
+  it("no key contains a hash tag", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake), { prefix: "app:" });
+    await store.deleteKey("k");
+    await store.advanceCounter("k", 1);
+    await store.consumeNonce("n", "assert");
+    const keys = [
+      fake.del.mock.calls[0]?.[0],
+      fake.attestAdvance.mock.calls[0]?.[0],
+      fake.attestConsume.mock.calls[0]?.[0],
+    ];
+    expect(keys).toEqual(["app:key:k", "app:key:k", "app:nonce:n"]);
+    for (const k of keys) expect(String(k)).not.toMatch(/[{}]/);
   });
 });

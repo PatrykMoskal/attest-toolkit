@@ -23,9 +23,9 @@ interface ScriptCommands {
 /**
  * Redis-backed AttestStore.
  *
- * Cluster: every key is `${prefix}{attest}:nonce:<n>` or `${prefix}{attest}:key:<id>`.
- * The `{attest}` hash tag puts all keys in one slot, so the scripts and
- * MULTI/EXEC stay valid on Redis Cluster (all keys of this store share one shard).
+ * Cluster: keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`. Each script
+ * and each MULTI/EXEC touches exactly one key, so they stay atomic and valid on
+ * Redis Cluster without a hash tag.
  *
  * Nonces live for 2 x ttl: the first ttl seconds are live, the next ttl seconds
  * are a tombstone that reports "expired" (or "reused").
@@ -56,11 +56,11 @@ export class RedisAttestStore implements AttestStore {
   }
 
   private nonceKey(nonce: string): string {
-    return `${this.prefix}{attest}:nonce:${nonce}`;
+    return `${this.prefix}nonce:${nonce}`;
   }
 
   private keyKey(keyId: string): string {
-    return `${this.prefix}{attest}:key:${keyId}`;
+    return `${this.prefix}key:${keyId}`;
   }
 
   async putNonce(nonce: string, ttlSec: number, purpose: NoncePurpose): Promise<void> {

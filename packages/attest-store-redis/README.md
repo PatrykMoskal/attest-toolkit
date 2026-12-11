@@ -30,7 +30,7 @@ const rateLimit = new RedisRateLimiter(redis);
 | `prefix` | both | `"attest:"`. Must end with `:`. |
 | `keyTtlSec` | store | none (key records do not expire) |
 
-Keys use the `{attest}` hash tag, so they stay in one Redis Cluster slot. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#multiple-instances-redis).
+Keys are `${prefix}nonce:<n>`, `${prefix}key:<id>` and `${prefix}rl:<key>`. Each script touches one key, so Redis Cluster works without a hash tag. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#multiple-instances-redis).
 
 ## Errors
 

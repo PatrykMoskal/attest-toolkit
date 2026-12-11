@@ -67,7 +67,7 @@ export function createAttestFetch(deps: AttestFetchDeps) {
         throw new AttestError("E_UNSUPPORTED", `attestFetch: ${method} cannot carry a body`);
       }
 
-      const sendOnce = async (): Promise<Response> => {
+      const sendOnce = async (): Promise<{ response: Response; keyUnknown: boolean }> => {
         const callerSignal = init.signal ?? undefined;
         if (callerSignal?.aborted) {
           throw abortError(callerSignal);
@@ -92,34 +92,46 @@ export function createAttestFetch(deps: AttestFetchDeps) {
         const { body: _ignored, ...rest } = init;
         const controller = new AbortController();
         const onCallerAbort = () => controller.abort(callerSignal && abortError(callerSignal));
-        callerSignal?.addEventListener("abort", onCallerAbort);
+        callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
         if (callerSignal?.aborted) {
           onCallerAbort();
         }
         const timeoutMs = deps.getTimeoutMs();
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let keepListener = false;
         try {
-          const request = fetch(href, {
-            ...rest,
-            headers: h,
-            signal: controller.signal,
-            ...(sendsBody && bytes.length > 0 ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
-          });
-          if (!(timeoutMs > 0)) {
-            return await request;
+          // Headers and, on a 401, the body are read inside the timed region.
+          const work = (async (): Promise<{ response: Response; keyUnknown: boolean }> => {
+            const response = await fetch(href, {
+              ...rest,
+              headers: h,
+              signal: controller.signal,
+              ...(sendsBody && bytes.length > 0 ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
+            });
+            return { response, keyUnknown: await isKeyUnknown(response) };
+          })();
+          let result: { response: Response; keyUnknown: boolean };
+          if (timeoutMs > 0) {
+            const timeout = new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                controller.abort();
+                reject(new AttestError("E_TIMEOUT", "attestFetch: request timed out"));
+              }, timeoutMs);
+            });
+            // The aborted work rejects too; that late rejection is not unhandled.
+            work.catch(() => undefined);
+            result = await Promise.race([work, timeout]);
+          } else {
+            result = await work;
           }
-          const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              controller.abort();
-              reject(new AttestError("E_TIMEOUT", "attestFetch: request timed out"));
-            }, timeoutMs);
-          });
-          // The aborted fetch rejects too; that late rejection is not unhandled.
-          request.catch(() => undefined);
-          return await Promise.race([request, timeout]);
+          // Keep the caller's abort wired to the response body, so it can still abort a read.
+          keepListener = !result.keyUnknown;
+          return result;
         } finally {
           clearTimeout(timer);
-          callerSignal?.removeEventListener("abort", onCallerAbort);
+          if (!keepListener) {
+            callerSignal?.removeEventListener("abort", onCallerAbort);
+          }
         }
       };
 
@@ -128,21 +140,21 @@ export function createAttestFetch(deps: AttestFetchDeps) {
         await deps.attest();
       };
 
-      let response: Response;
+      let result: { response: Response; keyUnknown: boolean };
       try {
-        response = await sendOnce();
+        result = await sendOnce();
       } catch (e) {
         if (e instanceof AttestError && e.code === "E_KEY_INVALID") {
           await recover();
-          return sendOnce();
+          return (await sendOnce()).response;
         }
         throw e;
       }
-      if (await isKeyUnknown(response)) {
+      if (result.keyUnknown) {
         await recover();
-        return sendOnce();
+        return (await sendOnce()).response;
       }
-      return response;
+      return result.response;
     });
   };
 }

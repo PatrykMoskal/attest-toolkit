@@ -44,8 +44,14 @@ function validateConfigure(opts: AttestClientConfigure): void {
   }
   validateBaseUrl(opts.baseUrl);
   const t = opts.requestTimeoutMs;
-  if (t !== undefined && !(typeof t === "number" && Number.isFinite(t) && t >= 0)) {
-    throw new AttestError("E_NOT_CONFIGURED", "configure: requestTimeoutMs must be >= 0");
+  if (
+    t !== undefined &&
+    !(typeof t === "number" && Number.isFinite(t) && t >= 0 && t <= 2147483647)
+  ) {
+    throw new AttestError(
+      "E_NOT_CONFIGURED",
+      "configure: requestTimeoutMs must be between 0 and 2147483647",
+    );
   }
 }
 

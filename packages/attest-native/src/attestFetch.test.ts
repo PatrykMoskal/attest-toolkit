@@ -12,7 +12,7 @@ const native = vi.hoisted(() => ({
 vi.mock("./NativeAttest", () => ({ getAttestModule: () => native }));
 
 import { bodyToBase64 } from "./base64";
-import { AttestClient } from "./index";
+import { AttestClient, AttestError } from "./index";
 
 const BASE = "https://api.example.com/v1";
 const vectors = JSON.parse(
@@ -385,14 +385,87 @@ describe("attestFetch timeout and abort", () => {
     const ac = new AbortController();
     fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
       return new Promise<Response>((_res, rej) => {
-        init.signal!.addEventListener("abort", () =>
-          rej(new DOMException("The operation was aborted.", "AbortError")),
-        );
+        init.signal!.addEventListener("abort", () => rej(init.signal!.reason));
       });
     });
     const p = AttestClient.attestFetch("/a", { signal: ac.signal });
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     ac.abort();
-    await expect(p).rejects.toMatchObject({ name: "AbortError" });
+    const err = await p.catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(AttestError);
+    expect(err).toBe(ac.signal.reason);
+    expect((err as Error).name).toBe("AbortError");
   });
+
+  it("a caller abort while reading the body rejects res.text()", async () => {
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      const stream = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode("partial"));
+          init.signal!.addEventListener("abort", () => c.error(init.signal!.reason));
+        },
+      });
+      return Promise.resolve(new Response(stream));
+    });
+    const res = await AttestClient.attestFetch("/a", { signal: ac.signal });
+    const text = res.text();
+    ac.abort();
+    await expect(text).rejects.toBeDefined();
+  });
+
+  it("a stalled 401 body times out with E_TIMEOUT and the next request proceeds", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      const stream = new ReadableStream({
+        start(c) {
+          init.signal!.addEventListener("abort", () => c.error(init.signal!.reason));
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 401 }));
+    });
+    const first = AttestClient.attestFetch("/a").catch((e: unknown) => e);
+    const second = AttestClient.attestFetch("/b");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await first).toMatchObject({ code: "E_TIMEOUT" });
+    expect(await second).toBeInstanceOf(Response);
+  });
+
+  it("timeout and caller abort together settle and the queue proceeds", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce(never);
+    const first = AttestClient.attestFetch("/a", { signal: ac.signal }).catch((e: unknown) => e);
+    const second = AttestClient.attestFetch("/b");
+    await vi.advanceTimersByTimeAsync(999);
+    ac.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await first).toBeDefined();
+    expect(await second).toBeInstanceOf(Response);
+  });
+
+  it("an abort of a queued request rejects it before signing (M12)", async () => {
+    let release!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
+    const a = AttestClient.attestFetch("/a");
+    const ac = new AbortController();
+    const b = AttestClient.attestFetch("/b", { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    ac.abort();
+    release(new Response("ok"));
+    await a;
+    expect(await b).toBe(ac.signal.reason);
+    expect(native.signRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 2147483648])(
+    "rejects requestTimeoutMs %s with E_NOT_CONFIGURED",
+    async (v) => {
+      await expect(
+        AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: v }),
+      ).rejects.toMatchObject({ code: "E_NOT_CONFIGURED" });
+    },
+  );
 });

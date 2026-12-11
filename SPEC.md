@@ -395,7 +395,7 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 
 ### 7.12 Exported API (I5)
 
-The exports below are the whole public surface of each package. `src/api-surface.test.ts` in each package asserts the runtime keys of the built entry and, for the server packages, the names in the final `export { … }` clause of `dist/index.d.ts` (types included). Every other helper is internal and may change in any release. A symbol is kept when SPEC names it (§7.1 to §7.11), when `docs/integration.md`, `docs/snippets/*` or `examples/*/src` use it, or when core exports it for a sibling `@attest-toolkit/*` package. Types follow their values: a type is kept when a kept signature names it. Each package also exports `./package.json` (M7).
+The exports below are the whole public surface of each package. `src/api-surface.test.ts` in each package asserts the runtime keys of the built entry and the type names it declares: for the server packages, the names in the final `export { … }` clause of `dist/index.d.ts`; for native, the exports of `lib/typescript/index.d.ts` read with the TypeScript compiler API. Every other helper is internal and may change in any release. A symbol is kept when SPEC names it (§7.1 to §7.11), when `docs/integration.md`, `docs/snippets/*` or `examples/*/src` use it, or when core exports it for a sibling `@attest-toolkit/*` package. Types follow their values: a type is kept when a kept signature names it. Each package also exports `./package.json` (M7).
 
 `@attest-toolkit/core`
 
@@ -431,7 +431,7 @@ The exports below are the whole public surface of each package. `src/api-surface
 
 `@attest-toolkit/store-redis`: `RedisAttestStore`, `RedisRateLimiter`; types `RedisAttestStoreOptions`, `RedisRateLimiterOptions`. The Lua scripts are internal.
 
-`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types per §7.1.
+`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure`, `SignRequestParams` (§7.1).
 
 ## 8. Environments
 

@@ -70,7 +70,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @attest-toolkit/core build
+      # api-surface tests import dist, so build both packages and their deps.
+      - run: pnpm turbo run build --filter=@attest-toolkit/store-memory --filter=@attest-toolkit/store-redis
       # Runs memory + Redis store contract (incl. H4 tombstone), *.int.test.ts and the limiter contract.
       - run: pnpm --filter @attest-toolkit/store-memory exec vitest run --coverage.enabled=false
       - run: pnpm --filter @attest-toolkit/store-redis exec vitest run --coverage.enabled=false

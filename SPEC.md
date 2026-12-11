@@ -392,15 +392,20 @@ After `allow`, when the request is `application/json` (any parameters) and no pa
 
 ### 7.12 Exported API (I5)
 
-The runtime exports below are the whole public surface of each package; `src/api-surface.test.ts` in each package fails when the built entry differs. Every other helper is internal and may change in any release. A symbol is kept when SPEC names it (§7.1 to §7.11), when `docs/integration.md`, `docs/snippets/*` or `examples/*/src` use it, or when core exports it for a sibling `@attest-toolkit/*` package. Types follow their values: a type is kept when a kept signature names it. Each package also exports `./package.json` (M7).
+The exports below are the whole public surface of each package. `src/api-surface.test.ts` in each package asserts the runtime keys of the built entry and, for the server packages, the names in the final `export { … }` clause of `dist/index.d.ts` (types included). Every other helper is internal and may change in any release. A symbol is kept when SPEC names it (§7.1 to §7.11), when `docs/integration.md`, `docs/snippets/*` or `examples/*/src` use it, or when core exports it for a sibling `@attest-toolkit/*` package. Types follow their values: a type is kept when a kept signature names it. Each package also exports `./package.json` (M7).
 
 `@attest-toolkit/core`
 
 | Export | Why public |
 |---|---|
-| `ATTEST_HEADERS`, `computeClientHash`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash and header names shared with the verifier packages (§7.2, §7.3) |
-| `verdictSchema`, `iosAttestBodySchema`, `attestServerConfigSchema`, `resolveServerConfig` | Schemas and config parser used by the middleware (§7.8) |
-| `require`, `resolvePolicy`, `evaluatePolicy`, `unverifiedVerdict`, `REASON_CLASS` | Policy (§7.7); used by the middleware and the Google verifier |
+| `computeClientHash`, `concatClientHashPayload`, `encodeClientHashBase64` | Request hash (§7.2); imported by the apple and google packages |
+| `ATTEST_HEADERS` | Header names (§7.3); imported by the middleware |
+| `verdictSchema` | Verdict shape (§7.5); imported by the middleware |
+| `attestServerConfigSchema`, `resolveServerConfig` | Config schema and parser (§7.8) |
+| `iosAttestBodySchema` | `POST /attest` body schema; imported by the middleware |
+| `require` | Policy builder (§7.7); used in `docs/integration.md` and `examples/bank-server` |
+| `resolvePolicy`, `evaluatePolicy`, `unverifiedVerdict` | Policy evaluation (§7.7); imported by the middleware |
+| `REASON_CLASS` | Hard, soft and unverified reasons (§7.5, §7.7); imported by the google package |
 | `assertProdGuardrails`, `isDevEnvironment` | Start-up checks (§8); used by the middleware and `examples/bank-server` |
 | `generateNonce`, `challengeExpiresAt` | Challenge helpers used by the middleware |
 | `AttestDependencyError` | §7.11 |

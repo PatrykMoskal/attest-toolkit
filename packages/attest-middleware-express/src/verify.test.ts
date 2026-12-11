@@ -189,13 +189,7 @@ describe("I9 - Android token shape", () => {
   }
 
   it("a malformed Android token never calls decodeToken", async () => {
-    const bad = [
-      "a.b.c",
-      `${seg}.${seg}.${seg}.${seg}.${seg}+`,
-      `${"a".repeat(16385 - 4)}....`,
-      "a".repeat(16385),
-    ];
-    expect(bad[2]).toHaveLength(16385);
+    const bad = ['{"a":1}', "a b\n", `${valid}+`, "a".repeat(16385)];
     for (const token of bad) {
       const { verdict, decodeToken } = await run(token);
       expect(verdict.reasons).toEqual(["SIGNATURE_INVALID"]);
@@ -203,8 +197,8 @@ describe("I9 - Android token shape", () => {
     }
   });
 
-  it("a five-segment base64url token reaches decodeToken", async () => {
-    const { decodeToken } = await run(valid);
-    expect(decodeToken).toHaveBeenCalledOnce();
+  it("a token of the allowed charset reaches decodeToken, up to 16384 characters", async () => {
+    expect((await run(valid)).decodeToken).toHaveBeenCalledOnce();
+    expect((await run("a".repeat(16384))).decodeToken).toHaveBeenCalledOnce();
   });
 });

@@ -60,7 +60,7 @@ A request with a `Content-Encoding` other than `identity` gets 415 `unsupported_
 
 ## Proxies and client IP
 
-Rate limits use the client IP. Behind a reverse proxy, every request shows the proxy IP unless you set `config.trustProxy`. If a request carries `X-Forwarded-For` while `trustProxy` is `false`, `onError` is called once with cause `trust_proxy_unset`. Size `rateLimits.verifyPerIpPerMinute` (optional, no default) for carrier-grade NAT: many mobile users can share one IP, so a low value rejects real users.
+Rate limits use the client IP. Behind a reverse proxy, every request shows the proxy IP unless you set `config.trustProxy`. If a request carries `X-Forwarded-For` while `trustProxy` is `false`, `onError` is called once with cause `trust_proxy_unset`. Size `rateLimits.verifyPerIpPerMinute` (optional, no default) for carrier-grade NAT: many mobile users can share one IP, so a low value rejects real users. Build deps once and reuse them, or pass `rateLimit`, so routes share the verify budget.
 
 <!-- snippet: docs/snippets/trust-proxy.ts -->
 ```ts

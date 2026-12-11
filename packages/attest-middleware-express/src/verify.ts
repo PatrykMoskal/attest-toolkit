@@ -33,8 +33,9 @@ const loadGoogle = lazyPeer(
   () => import("@attest-toolkit/google"),
 );
 
-const MAX_TOKEN_LENGTH = 16384;
-const JWE_COMPACT = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]*){4}$/;
+// Standard API tokens are documented only as signed and encrypted. Check charset and length now;
+// tighten the segment count after B6 records a real Standard token.
+const TOKEN_SHAPE = /^[A-Za-z0-9_.-]{1,16384}$/;
 
 export interface VerifyRequestInput {
   method: string;
@@ -171,9 +172,9 @@ export async function verifyAttestedRequest(
     if (!token) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
-    // I9: Google's decode quota is shared. A token that is not a JWE compact
-    // string is rejected without spending a decode call.
-    if (token.length > MAX_TOKEN_LENGTH || !JWE_COMPACT.test(token)) {
+    // I9: Google's decode quota is shared. A token with the wrong charset or
+    // length is rejected without spending a decode call.
+    if (!TOKEN_SHAPE.test(token)) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
     const result = await (

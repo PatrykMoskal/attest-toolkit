@@ -73,7 +73,12 @@ export function createProxyWarner(
 ): (req: Request, stage: AttestStage) => void {
   let reported = false;
   return (req, stage) => {
-    if (reported || trustProxy !== false || req.headers["x-forwarded-for"] === undefined) return;
+    if (
+      reported ||
+      (trustProxy !== false && trustProxy !== 0) ||
+      req.headers["x-forwarded-for"] === undefined
+    )
+      return;
     reported = true;
     safeInvoke(
       onError,

@@ -77,7 +77,7 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
   }
 
   const policy = require({ app: "genuine", device: ["strong", "standard"] })
-    .onUnverified("deny")
+    .onUnverified("step-up")
     .onFail("step-up")
     .build();
 

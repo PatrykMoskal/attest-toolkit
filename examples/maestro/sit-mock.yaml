@@ -1,6 +1,7 @@
-appId: com.example.bank
+appId: com.bankhost
 ---
 - launchApp
+- assertVisible: "Attest Bank (host demo)"
 - tapOn: "Setup attest"
 - tapOn: "Send transfer"
-- assertVisible: "Verdict debug panel"
+- assertVisible: "Response body"

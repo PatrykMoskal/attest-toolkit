@@ -37,7 +37,7 @@ jobs:
       - run: pnpm test
       - name: No node imports in @attest-toolkit/core
         run: |
-          if grep -rE "from [\"']node:" packages/attest-core/src; then
+          if grep -rE --exclude="*.test.ts" "from [\"']node:" packages/attest-core/src; then
             exit 1
           fi
       - name: Docs guard

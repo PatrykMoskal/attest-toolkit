@@ -40,7 +40,7 @@ const goodVerdict: Verdict = {
   reasons: [],
   raw: { secret: "platform payload" },
 };
-const lowIntegrity: Verdict = {
+const untrustedSoft: Verdict = {
   ...goodVerdict,
   trusted: false,
   device: "basic",
@@ -292,7 +292,7 @@ const rows: Row[] = [
     name: "protected deny",
     run: async () => {
       const b = build();
-      return { b, res: await protectedMock(b, lowIntegrity) };
+      return { b, res: await protectedMock(b, untrustedSoft) };
     },
     status: 403,
     error: "attest_denied",
@@ -380,7 +380,7 @@ describe("S12 — error envelope contract (K1)", () => {
 
   it("debug: true adds the verdict to deny bodies", async () => {
     const b = build({ config: { ...mockConfig, debug: true } });
-    const res = await protectedMock(b, lowIntegrity);
+    const res = await protectedMock(b, untrustedSoft);
     expect(res.status).toBe(403);
     expect(res.body.error).toBe("attest_denied");
     expect(res.body.verdict.reasons).toEqual(["DEVICE_INTEGRITY_LOW"]);
@@ -401,7 +401,10 @@ describe("S12 — error envelope contract (K1)", () => {
     };
     const lenient = require({ app: "genuine" }).onUnverified("deny").onFail("allow").build();
 
-    function androidApp(decodeToken: () => Promise<unknown>) {
+    function androidApp(
+      decodeToken: () => Promise<unknown>,
+      policy: Parameters<typeof attest>[1]["policy"] = lenient,
+    ) {
       const deps = {
         store: new MemoryAttestStore(),
         config: realAndroidConfig,
@@ -412,7 +415,7 @@ describe("S12 — error envelope contract (K1)", () => {
       });
       const app = express();
       app.use(createAttestRouter(deps));
-      app.post("/transfer", ...attest(deps, { policy: lenient }), handler);
+      app.post("/transfer", ...attest(deps, { policy }), handler);
       return { app, handler };
     }
 
@@ -442,6 +445,68 @@ describe("S12 — error envelope contract (K1)", () => {
         .send(body);
       expect(res.status).toBe(403);
       expect(res.body).toEqual({ error: "attest_denied", reasons: ["TOKEN_EXPIRED"] });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    // A token that is valid for this request, with the given integrity fields.
+    function validToken(over: { packageName?: string; deviceVerdicts?: string[] }) {
+      let nonce = "";
+      const decode = async () => ({
+        requestDetails: {
+          timestampMillis: String(Date.now()),
+          requestHash: encodeClientHashBase64(
+            await computeClientHash("POST", "/transfer", nonce, new TextEncoder().encode("{}")),
+          ),
+          requestPackageName: "com.example",
+        },
+        appIntegrity: {
+          appRecognitionVerdict: "PLAY_RECOGNIZED",
+          packageName: over.packageName ?? "com.example",
+        },
+        deviceIntegrity: over.deviceVerdicts
+          ? { deviceRecognitionVerdict: over.deviceVerdicts }
+          : {},
+      });
+      return { decode, setNonce: (n: string) => (nonce = n) };
+    }
+
+    it("an Android package mismatch is denied even with onFail('allow')", async () => {
+      const t = validToken({
+        packageName: "com.other",
+        deviceVerdicts: ["MEETS_DEVICE_INTEGRITY"],
+      });
+      const { app, handler } = androidApp(t.decode);
+      const nonce = (await request(app).get("/attest/challenge")).body.nonce as string;
+      t.setNonce(nonce);
+      const res = await request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "android")
+        .set("X-Attest-Nonce", nonce)
+        .set("X-Attest-Token", "tok")
+        .set("Content-Type", "text/plain")
+        .send("{}");
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ error: "attest_denied", reasons: ["APP_UNRECOGNIZED"] });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("an Android weak device steps up under onFail('step-up') with a device requirement", async () => {
+      const t = validToken({});
+      const policy = require({ device: ["strong", "standard"] })
+        .onUnverified("deny")
+        .onFail("step-up");
+      const { app, handler } = androidApp(t.decode, policy);
+      const nonce = (await request(app).get("/attest/challenge")).body.nonce as string;
+      t.setNonce(nonce);
+      const res = await request(app)
+        .post("/transfer")
+        .set("X-Attest-Platform", "android")
+        .set("X-Attest-Nonce", nonce)
+        .set("X-Attest-Token", "tok")
+        .set("Content-Type", "text/plain")
+        .send("{}");
+      expect(res.status).toBe(428);
+      expect(res.body.error).toBe("attest_step_up");
       expect(handler).not.toHaveBeenCalled();
     });
 

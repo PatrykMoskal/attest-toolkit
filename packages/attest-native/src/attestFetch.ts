@@ -11,6 +11,17 @@ export interface AttestFetchDeps {
   sign(req: { method: string; path: string; body: Uint8Array }): Promise<Record<string, string>>;
   resetKey(): Promise<void>;
   attest(): Promise<void>;
+  /** Per-attempt timeout in ms; 0 disables it. */
+  getTimeoutMs(): number;
+}
+
+function abortError(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) {
+    return signal.reason;
+  }
+  const e = new Error("The operation was aborted.");
+  e.name = "AbortError";
+  return e;
 }
 
 function bodyBytes(body: unknown): Uint8Array {
@@ -57,6 +68,10 @@ export function createAttestFetch(deps: AttestFetchDeps) {
       }
 
       const sendOnce = async (): Promise<Response> => {
+        const callerSignal = init.signal ?? undefined;
+        if (callerSignal?.aborted) {
+          throw abortError(callerSignal);
+        }
         let attestHeaders: Record<string, string>;
         try {
           attestHeaders = await deps.sign({ method, path, body: bytes });
@@ -75,11 +90,37 @@ export function createAttestFetch(deps: AttestFetchDeps) {
           );
         }
         const { body: _ignored, ...rest } = init;
-        return fetch(href, {
-          ...rest,
-          headers: h,
-          ...(sendsBody && bytes.length > 0 ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
-        });
+        const controller = new AbortController();
+        const onCallerAbort = () => controller.abort(callerSignal && abortError(callerSignal));
+        callerSignal?.addEventListener("abort", onCallerAbort);
+        if (callerSignal?.aborted) {
+          onCallerAbort();
+        }
+        const timeoutMs = deps.getTimeoutMs();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const request = fetch(href, {
+            ...rest,
+            headers: h,
+            signal: controller.signal,
+            ...(sendsBody && bytes.length > 0 ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
+          });
+          if (!(timeoutMs > 0)) {
+            return await request;
+          }
+          const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              controller.abort();
+              reject(new AttestError("E_TIMEOUT", "attestFetch: request timed out"));
+            }, timeoutMs);
+          });
+          // The aborted fetch rejects too; that late rejection is not unhandled.
+          request.catch(() => undefined);
+          return await Promise.race([request, timeout]);
+        } finally {
+          clearTimeout(timer);
+          callerSignal?.removeEventListener("abort", onCallerAbort);
+        }
       };
 
       const recover = async (): Promise<void> => {

@@ -42,7 +42,7 @@ Import the default export: `import AttestClient from "@attest-toolkit/native"`. 
 
 | Export | Purpose |
 |---|---|
-| `AttestClient.configure({ baseUrl, mode, androidCloudProjectNumber? })` | Set the server and mode. Call it first. |
+| `AttestClient.configure({ baseUrl, mode, androidCloudProjectNumber?, requestTimeoutMs? })` | Set the server and mode. Call it first. `requestTimeoutMs` is the `attestFetch` timeout for each network attempt: default `30000`, `0` disables it. |
 | `AttestClient.attestFetch(url, init?)` | Sign and send a request. Recovers from `KEY_UNKNOWN` once. |
 | `AttestClient.isSupported()` | `false` when the device cannot attest. |
 | `AttestClient.attest()` | Register the device key (iOS) or warm up the provider (Android). Idempotent. |
@@ -90,6 +90,7 @@ Every method rejects with an `AttestError`, except the network call inside `atte
 | `E_NOT_CONFIGURED` | `configure()` is missing or invalid. | Fix the config. |
 | `E_UNSUPPORTED` | The device cannot attest, or the request shape is invalid (for example a `GET` with a body). | Fix the request. If the device is unsupported, decide whether to send it unverified. |
 | `E_NONCE_TIMEOUT` | The challenge or registration timed out. | Retry. |
+| `E_TIMEOUT` | An `attestFetch` request got no response within `requestTimeoutMs` (default 30 s). | Retry, or raise `requestTimeoutMs`. |
 | `E_ATTEST_REJECTED` | The platform rejected the attestation. | Stop. Do not send the request. |
 | `E_KEY_INVALID` | The device key is no longer valid. | `attestFetch` already resets the key, attests again and retries once, so this error means that recovery failed: stop. If you use `signRequest`, call `resetKey()`, attest and retry yourself. |
 | `E_KEYCHAIN` | The key store failed. | Stop. |

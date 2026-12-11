@@ -14,6 +14,8 @@ export interface AttestClientConfigure {
   baseUrl: string;
   mode: AttestationMode;
   androidCloudProjectNumber?: string;
+  /** Per-attempt `attestFetch` timeout in ms. Default 30000; 0 disables it. JS only. */
+  requestTimeoutMs?: number;
 }
 
 export interface SignRequestParams {
@@ -23,6 +25,8 @@ export interface SignRequestParams {
 }
 
 let baseUrl: string | undefined;
+const DEFAULT_TIMEOUT_MS = 30_000;
+let requestTimeoutMs = DEFAULT_TIMEOUT_MS;
 let inFlightAttest: Promise<void> | undefined;
 
 async function call<T>(fn: () => Promise<T>): Promise<T> {
@@ -39,6 +43,10 @@ function validateConfigure(opts: AttestClientConfigure): void {
     throw new AttestError("E_NOT_CONFIGURED", 'configure: mode must be "real" or "mock"');
   }
   validateBaseUrl(opts.baseUrl);
+  const t = opts.requestTimeoutMs;
+  if (t !== undefined && !(typeof t === "number" && Number.isFinite(t) && t >= 0)) {
+    throw new AttestError("E_NOT_CONFIGURED", "configure: requestTimeoutMs must be >= 0");
+  }
 }
 
 function signRequest(req: SignRequestParams): Promise<Record<string, string>> {
@@ -73,13 +81,16 @@ const attestFetchImpl = createAttestFetch({
   sign: signRequest,
   resetKey,
   attest,
+  getTimeoutMs: () => requestTimeoutMs,
 });
 
 export const AttestClient = {
   async configure(opts: AttestClientConfigure): Promise<void> {
     validateConfigure(opts);
-    await call(() => getAttestModule().configure(opts));
+    const { requestTimeoutMs: timeoutMs, ...nativeOpts } = opts;
+    await call(() => getAttestModule().configure(nativeOpts));
     baseUrl = opts.baseUrl;
+    requestTimeoutMs = timeoutMs ?? DEFAULT_TIMEOUT_MS;
   },
   isSupported(): Promise<boolean> {
     return call(() => getAttestModule().isSupported());

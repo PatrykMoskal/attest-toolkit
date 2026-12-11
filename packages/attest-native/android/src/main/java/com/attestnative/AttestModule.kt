@@ -17,6 +17,7 @@ import com.google.android.play.core.integrity.StandardIntegrityException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -34,6 +35,11 @@ class AttestModule(reactContext: ReactApplicationContext) :
   @Volatile private var state: State? = null
 
   override fun getName(): String = NAME
+
+  override fun invalidate() {
+    scope.cancel()
+    super.invalidate()
+  }
 
   private fun reject(promise: Promise, e: Throwable) {
     val code = if (e is AttestException) e.code else "E_ATTEST_REJECTED"

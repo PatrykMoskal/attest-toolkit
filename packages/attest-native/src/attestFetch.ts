@@ -90,22 +90,30 @@ export function createAttestFetch(deps: AttestFetchDeps) {
           );
         }
         const { body: _ignored, ...rest } = init;
+        // Aborted on timeout. Without AbortSignal.any it also relays the caller's abort.
         const controller = new AbortController();
-        const onCallerAbort = () => controller.abort(callerSignal && abortError(callerSignal));
-        callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
-        if (callerSignal?.aborted) {
-          onCallerAbort();
+        let signal = controller.signal;
+        let onCallerAbort: (() => void) | undefined;
+        if (callerSignal) {
+          if (typeof AbortSignal.any === "function") {
+            signal = AbortSignal.any([callerSignal, controller.signal]);
+          } else {
+            onCallerAbort = () => controller.abort(abortError(callerSignal));
+            callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+            if (callerSignal.aborted) {
+              onCallerAbort();
+            }
+          }
         }
         const timeoutMs = deps.getTimeoutMs();
         let timer: ReturnType<typeof setTimeout> | undefined;
-        let keepListener = false;
         try {
           // Headers and, on a 401, the body are read inside the timed region.
           const work = (async (): Promise<{ response: Response; keyUnknown: boolean }> => {
             const response = await fetch(href, {
               ...rest,
               headers: h,
-              signal: controller.signal,
+              signal,
               ...(sendsBody && bytes.length > 0 ? { body: bytes as Uint8Array<ArrayBuffer> } : {}),
             });
             return { response, keyUnknown: await isKeyUnknown(response) };
@@ -124,12 +132,11 @@ export function createAttestFetch(deps: AttestFetchDeps) {
           } else {
             result = await work;
           }
-          // Keep the caller's abort wired to the response body, so it can still abort a read.
-          keepListener = !result.keyUnknown;
           return result;
         } finally {
           clearTimeout(timer);
-          if (!keepListener) {
+          // RN's fetch (XHR) resolves after the whole body arrives, so nothing is left to abort here.
+          if (onCallerAbort) {
             callerSignal?.removeEventListener("abort", onCallerAbort);
           }
         }

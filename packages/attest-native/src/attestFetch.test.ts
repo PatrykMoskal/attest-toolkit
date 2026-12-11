@@ -37,7 +37,11 @@ beforeEach(async () => {
   native.signRequest.mockResolvedValue({ "x-attest-test": "1" });
   await AttestClient.configure({ baseUrl: BASE, mode: "mock" });
 });
-afterEach(() => vi.unstubAllGlobals());
+const realAny: unknown = (AbortSignal as { any?: unknown }).any;
+afterEach(() => {
+  vi.unstubAllGlobals();
+  (AbortSignal as { any?: unknown }).any = realAny;
+});
 
 const signedPaths = () => native.signRequest.mock.calls.map((c) => (c[0] as { path: string }).path);
 
@@ -395,6 +399,31 @@ describe("attestFetch timeout and abort", () => {
     expect(err).not.toBeInstanceOf(AttestError);
     expect(err).toBe(ac.signal.reason);
     expect((err as Error).name).toBe("AbortError");
+  });
+
+  it("a shared caller signal does not accumulate abort listeners", async () => {
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    for (let i = 0; i < 5; i++) {
+      fetchMock.mockResolvedValueOnce(new Response("ok"));
+      await AttestClient.attestFetch("/a", { signal: ac.signal });
+    }
+    const count = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === "abort").length;
+    expect(count(add) - count(remove)).toBe(0);
+  });
+
+  it("without AbortSignal.any the fallback listener is removed too", async () => {
+    (AbortSignal as { any?: unknown }).any = undefined;
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    fetchMock.mockResolvedValueOnce(new Response("ok"));
+    await AttestClient.attestFetch("/a", { signal: ac.signal });
+    expect(add.mock.calls.filter((c) => c[0] === "abort").length).toBeGreaterThan(0);
+    expect(remove.mock.calls.filter((c) => c[0] === "abort").length).toBe(
+      add.mock.calls.filter((c) => c[0] === "abort").length,
+    );
   });
 
   it("a caller abort while reading the body rejects res.text()", async () => {

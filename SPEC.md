@@ -278,6 +278,8 @@ Reason classes (K5), exported as `REASON_CLASS: Record<ReasonCode, "hard" | "sof
 | soft | `APP_UNRECOGNIZED`, `DEVICE_INTEGRITY_LOW` | The proof is valid but describes a weaker app or device. The policy decides. |
 | unverified | `UNSUPPORTED_DEVICE` | No proof was possible. `onUnverified` decides. |
 
+iOS mapping: a key whose `rpIdHash` matched a configured app ID is `app: "genuine"` in every environment (development, TestFlight and production); the environment and validation category are enforced by `ENVIRONMENT_MISMATCH` (§7.8), not by `app`. A successful verification gives `trusted: true`, `device: "strong"`, `risk: "low"`.
+
 Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`. Freshness (A7): `requestDetails.timestampMillis` (a numeric string or number) older than `google.maxTokenAgeSec` (§7.8), or more than 10 s in the future, or missing or non-numeric, adds `TOKEN_EXPIRED` (hard) and gives `trusted: false`, `risk: "high"`. The check runs after the hash and package checks; reasons collect in that order. `GoogleVerifierConfig` is `{ packageName, cloudProjectNumber, maxTokenAgeSec? }`. An omitted `maxTokenAgeSec` means 60 (fail closed); a present value that is not a finite number greater than 0 makes `verifyAndroidToken` throw a `TypeError`.
 
 ### 7.6 Store interface — K9, K10, K11
@@ -323,7 +325,7 @@ app.post("/transfer", ...attest(deps, { policy }), handler);
 
 `policy` is a builder (`.build()` optional) or a plain `PolicyConfig` (K3). `requirements` takes `app` and `device` only; K4 removed the `trusted` requirement. An invalid policy throws when `attest()` is called. The middleware calls `next()` only when the result is `allow` (K2).
 
-Hard reasons (§7.5) always deny, overriding both `onUnverified` and `onFail`; `onFail` covers only soft (integrity-level) failures.
+Hard reasons (§7.5) always deny, overriding both `onUnverified` and `onFail`. Any other `trusted: false` verdict whose `device` is not `"unverified"` also denies, whatever `onFail` says: an invalid proof is never admitted or stepped up. `onUnverified` decides only `device: "unverified"` verdicts. `onFail` applies to a `trusted: true` verdict that misses a requirement (`requirements.app` or `requirements.device`), for example Android `UNRECOGNIZED_VERSION`.
 
 ### 7.8 Config — K12, K13
 

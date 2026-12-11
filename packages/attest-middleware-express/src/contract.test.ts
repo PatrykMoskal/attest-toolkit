@@ -47,6 +47,13 @@ const lowIntegrity: Verdict = {
   reasons: ["DEVICE_INTEGRITY_LOW"],
 };
 
+// Trusted proof, weaker app: only a requirement miss reaches onFail.
+const unrecognizedApp: Verdict = {
+  ...goodVerdict,
+  app: "unrecognized",
+  reasons: ["APP_UNRECOGNIZED"],
+};
+
 const attestBody = { keyId: "kid", attestation: "dGVzdA==", nonce: "n-1" };
 const denyPolicy = require({ app: "genuine" }).onUnverified("deny").onFail("deny");
 const stepUpPolicy = require({ app: "genuine" }).onUnverified("deny").onFail("step-up");
@@ -295,11 +302,11 @@ const rows: Row[] = [
     name: "protected step-up",
     run: async () => {
       const b = build({ policy: stepUpPolicy });
-      return { b, res: await protectedMock(b, lowIntegrity) };
+      return { b, res: await protectedMock(b, unrecognizedApp) };
     },
     status: 428,
     error: "attest_step_up",
-    reasons: ["DEVICE_INTEGRITY_LOW"],
+    reasons: ["APP_UNRECOGNIZED"],
   },
   {
     name: "protected KEY_UNKNOWN",

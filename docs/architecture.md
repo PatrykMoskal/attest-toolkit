@@ -245,6 +245,7 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 | `PORT` | `bank-server` | Listen port (default 3001) |
 | `ATTEST_MODE` | `bank-server` | `mock` \| `real` |
 | `APPLE_APP_ID` | `bank-server` | Apple app id list entry |
+| `APPLE_VALIDATION_CATEGORIES` | `bank-server` | Comma-separated allowed validation categories, for example `2,4` (default `4`, or `3,4` in development) |
 | `ANDROID_PACKAGE` | `bank-server` | Play package name |
 | `GCP_PROJECT_NUMBER` | `bank-server` | Google Cloud project for Integrity |
 | `BANK_API_URL` | `bank-host` (optional) | Override API base URL |

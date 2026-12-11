@@ -77,6 +77,17 @@ describe("createBankServer", () => {
     expect(res.body).not.toHaveProperty("verdict");
   });
 
+  it("APPLE_VALIDATION_CATEGORIES sets allowedValidationCategories", () => {
+    const base = { NODE_ENV: "production", APPLE_APP_ID: "TEAM123456.com.bankhost" };
+    expect(build({ ...base, APPLE_VALIDATION_CATEGORIES: "2, 4" }).config.apple).toMatchObject({
+      allowedValidationCategories: [2, 4],
+    });
+    expect(build(base).config.apple).toMatchObject({ allowedValidationCategories: [4] });
+    expect(() => build({ ...base, APPLE_VALIDATION_CATEGORIES: "x" })).toThrow(
+      /APPLE_VALIDATION_CATEGORIES/,
+    );
+  });
+
   it("mock success response has no verdict", async () => {
     const { app, mode } = build(mockEnv);
     expect(mode).toBe("mock");

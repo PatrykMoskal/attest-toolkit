@@ -296,6 +296,15 @@ describe("A5 — environment and validation category", () => {
     });
   });
 
+  it("a development-environment key with a matched app ID is app genuine", async () => {
+    const r = await verifyIosAssertion(
+      assertHooks(),
+      { ...prod, allowDevelopmentEnvironment: true },
+      { ...assertionInput, environment: "development" },
+    );
+    expect(r).toMatchObject({ ok: true, verdict: { trusted: true, app: "genuine" } });
+  });
+
   it("an assertion with an allowed stored category passes", async () => {
     const r = await verifyIosAssertion(assertHooks(), prod, {
       ...assertionInput,

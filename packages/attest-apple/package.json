@@ -1,6 +1,6 @@
 {
   "name": "@attest-toolkit/apple",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.0",
   "description": "Apple App Attest verification for attest-toolkit",
   "keywords": [
     "attestation",

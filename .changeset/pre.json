@@ -11,5 +11,7 @@
     "@attest-toolkit/store-memory": "0.1.0",
     "@attest-toolkit/store-redis": "0.1.0"
   },
-  "changesets": []
+  "changesets": [
+    "1-0-0"
+  ]
 }

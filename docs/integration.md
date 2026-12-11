@@ -120,7 +120,7 @@ app.use(
 );
 ```
 
-- Keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`. Each Lua script touches one key, so it is atomic on Redis Cluster without a hash tag. Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire. Upgrading from rc.0 needs a stop-the-world cutover: stop or drain every rc.0 instance before starting rc.1, because the two layouts cannot read each other's nonces (a mixed fleet gives 403 `NONCE_UNKNOWN`). Before starting rc.1, delete any untagged `<prefix>key:*` records left from before rc.0 (the rc.0 migration copied them and may have kept the originals), as well as the rc.0 hash-tagged keys.
+- Keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`. Each Lua script touches one key, so it is atomic on Redis Cluster without a hash tag. Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire. Upgrading from rc.0 needs a stop-the-world cutover, because the two layouts cannot read each other's nonces (a mixed fleet gives 403 `NONCE_UNKNOWN`). In order: (1) stop or drain every rc.0 instance; (2) delete the rc.0 hash-tagged keys and any untagged `<prefix>key:*` records left from before rc.0 (the rc.0 migration copied them and may have kept the originals); (3) start rc.1.
 - `RedisAttestStore(redis, { prefix?, keyTtlSec? })`. `prefix` must end with `:`.
 - `RedisRateLimiter(redis, { prefix? })`. Its keys are `${prefix}rl:<key>`, for example `${prefix}rl:verify:ip:<ip>`.
 - If Redis fails, the server answers 503 `attest_unavailable`. It never allows the request.

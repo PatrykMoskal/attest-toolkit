@@ -82,7 +82,7 @@ Preconditions that change the Send transfer row:
 | Setup attest | Log: "Configured ... and attested." The device key registers (`POST /attest` gives 204). | Log: "Configured ... and attested." The token provider warms up. |
 | Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | Play-installed build: 200, `{"status":"ok","amount":10}`, policy allow. Sideloaded debug build: 428, `attest_step_up`, policy step-up. |
 | Tamper body | 403, `attest_denied`, `["SIGNATURE_INVALID"]`. Policy: deny. App Attest signs the request hash, so a changed body fails the signature. | 403, `attest_denied`, `["HASH_MISMATCH"]`. Policy: deny. |
-| Replay request | First send: as Send transfer (200 on a Play-installed build, 428 on a sideloaded debug build). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
+| Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | First send: as Send transfer (200 on a Play-installed build, 428 on a sideloaded debug build). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
 | Send unverified | 428, `attest_step_up`. Policy: step-up. | 428, `attest_step_up`. Policy: step-up. |
 
 The `error` field is the same on both platforms; only the reason codes differ. A hard reason (a failed proof) always denies, even when `onFail` is `step-up`.

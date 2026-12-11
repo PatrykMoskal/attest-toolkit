@@ -89,6 +89,7 @@ export async function transfer(amount: number) {
 - [docs/hashing-spec.md](./docs/hashing-spec.md): the request hash.
 - [examples/bank-host](./examples/bank-host/README.md): demo app. Run `pnpm demo:setup` once, then `pnpm demo:server`.
 - [ROADMAP.md](./ROADMAP.md): release status.
+- [RELEASING.md](./RELEASING.md): how to cut a release (owner steps).
 
 ## License
 

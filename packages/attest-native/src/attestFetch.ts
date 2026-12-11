@@ -95,7 +95,12 @@ export function createAttestFetch(deps: AttestFetchDeps) {
         let signal = controller.signal;
         let onCallerAbort: (() => void) | undefined;
         if (callerSignal) {
-          if (typeof AbortSignal.any === "function") {
+          // RN's AbortSignal.any leaks listeners on its sources, and RN's fetch buffers the body anyway.
+          const useAny =
+            typeof AbortSignal.any === "function" &&
+            (globalThis as { navigator?: { product?: string } }).navigator?.product !==
+              "ReactNative";
+          if (useAny) {
             signal = AbortSignal.any([callerSignal, controller.signal]);
           } else {
             onCallerAbort = () => controller.abort(abortError(callerSignal));

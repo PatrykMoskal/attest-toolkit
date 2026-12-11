@@ -426,6 +426,50 @@ describe("attestFetch timeout and abort", () => {
     );
   });
 
+  it("on React Native a leaky AbortSignal.any is not used", async () => {
+    vi.stubGlobal("navigator", { product: "ReactNative" });
+    (AbortSignal as { any?: unknown }).any = (sources: AbortSignal[]) => {
+      for (const s of sources) s.addEventListener("abort", () => {});
+      return new AbortController().signal;
+    };
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    for (let i = 0; i < 3; i++) {
+      fetchMock.mockResolvedValueOnce(new Response("ok"));
+      await AttestClient.attestFetch("/a", { signal: ac.signal });
+    }
+    const n = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === "abort").length;
+    expect(n(add)).toBeGreaterThan(0);
+    expect(n(add) - n(remove)).toBe(0);
+  });
+
+  it("the fallback listener is removed after a timeout and after a caller abort", async () => {
+    (AbortSignal as { any?: unknown }).any = undefined;
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    const timedOut = AttestClient.attestFetch("/a", { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await timedOut).toMatchObject({ code: "E_TIMEOUT" });
+    fetchMock.mockImplementationOnce(
+      (_u: string, init: RequestInit) =>
+        new Promise<Response>((_res, rej) =>
+          init.signal!.addEventListener("abort", () => rej(init.signal!.reason)),
+        ),
+    );
+    const aborted = AttestClient.attestFetch("/b", { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    ac.abort();
+    await aborted;
+    const n = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === "abort").length;
+    expect(n(add)).toBeGreaterThan(0);
+    expect(n(add) - n(remove)).toBe(0);
+  });
+
   it("a caller abort while reading the body rejects res.text()", async () => {
     const ac = new AbortController();
     fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {

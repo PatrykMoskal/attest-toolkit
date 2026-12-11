@@ -21,6 +21,11 @@ export function describeAttestError(code: string): {
         action: 'retry',
         message: 'The challenge request timed out. Try again.',
       };
+    case 'E_TIMEOUT':
+      return {
+        action: 'retry',
+        message: 'The request timed out. Check your connection.',
+      };
     case 'E_ATTEST_REJECTED':
       return {
         action: 'stop',

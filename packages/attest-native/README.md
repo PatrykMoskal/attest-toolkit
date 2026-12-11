@@ -90,7 +90,7 @@ Every method rejects with an `AttestError`, except the network call inside `atte
 | `E_NOT_CONFIGURED` | `configure()` is missing or invalid. | Fix the config. |
 | `E_UNSUPPORTED` | The device cannot attest, or the request shape is invalid (for example a `GET` with a body). | Fix the request. If the device is unsupported, decide whether to send it unverified. |
 | `E_NONCE_TIMEOUT` | The challenge or registration timed out. | Retry. |
-| `E_TIMEOUT` | An `attestFetch` request got no response within `requestTimeoutMs` (default 30 s). | Retry, or raise `requestTimeoutMs`. |
+| `E_TIMEOUT` | An `attestFetch` request got no response within `requestTimeoutMs` (default 30 s). | Retry only idempotent requests; for others, check server state first (the server may have processed it). |
 | `E_ATTEST_REJECTED` | The platform rejected the attestation. | Stop. Do not send the request. |
 | `E_KEY_INVALID` | The device key is no longer valid. | `attestFetch` already resets the key, attests again and retries once, so this error means that recovery failed: stop. If you use `signRequest`, call `resetKey()`, attest and retry yourself. |
 | `E_KEYCHAIN` | The key store failed. | Stop. |

@@ -29,7 +29,7 @@ const rateLimit = new RedisRateLimiter(redis);
 | `prefix` | both | `"attest:"`. Must end with `:`. |
 | `keyTtlSec` | store | none (key records do not expire) |
 
-Keys are `${prefix}nonce:<n>`, `${prefix}key:<id>` and `${prefix}rl:<key>`. Each script touches one key, so Redis Cluster works without a hash tag. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#multiple-instances-redis). Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire.
+Keys are `${prefix}nonce:<n>`, `${prefix}key:<id>` and `${prefix}rl:<key>`. Each script touches one key, so Redis Cluster works without a hash tag. See [integration.md](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/integration.md#multiple-instances-redis). Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire. The rc.0 hash-tagged keys (`<prefix>` followed by the tag) have no TTL by default: `SCAN` for them and `UNLINK` them after upgrading, and expect a burst of re-attestation that counts against `registerPerIpPerMinute`.
 
 ## Errors
 

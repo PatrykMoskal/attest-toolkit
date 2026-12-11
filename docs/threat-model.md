@@ -20,6 +20,10 @@
 - Store App Attest **public keys and counters**; reject counter regression.
 - Never enable `mock` mode or development Apple/Play environments in production.
 
+## Unverified floor
+
+A client can always omit its proof, either with no `X-Attest-Platform` header or with `unverified`, and so receive `onUnverified`. The effective floor for an attacker is therefore `onUnverified`, not deny. On routes where proof is required, use `onUnverified("deny")`.
+
 ## Decode quota
 
 Each Android request that passes the token-shape check costs one Google `decodeIntegrityToken` call, and Google's default quota is limited per day. An attacker with nonces can spend it. Set `rateLimits.verifyPerIpPerMinute` to cap decode calls per client IP. Tokens with characters outside `A-Za-z0-9_.-`, or longer than 16384 characters, are rejected before any decode call.

@@ -328,6 +328,8 @@ app.post("/transfer", ...attest(deps, { policy }), handler);
 
 Hard reasons (§7.5) always deny, overriding both `onUnverified` and `onFail`. Any other `trusted: false` verdict whose `device` is not `"unverified"` also denies, whatever `onFail` says: an invalid proof is never admitted or stepped up. `onUnverified` decides only `device: "unverified"` verdicts. `onFail` applies to a `trusted: true` verdict that misses a requirement (`requirements.app` or `requirements.device`), for example Android `UNRECOGNIZED_VERSION`.
 
+A client can always omit its proof, either with no `X-Attest-Platform` header or with `unverified`, and so receive `onUnverified`. The effective floor for an attacker is therefore `onUnverified`, not deny. On routes where proof is required, use `onUnverified("deny")`.
+
 ### 7.8 Config — K12, K13
 
 One Zod schema, `attestServerConfigSchema`, is the single source. `resolveServerConfig(input)` parses it when `createAttestRouter`, `attest()` or `attestMiddleware()` is called; an invalid config throws `TypeError("attest: invalid config: …")`. Unknown keys are rejected.

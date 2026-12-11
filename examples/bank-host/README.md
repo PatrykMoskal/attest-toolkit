@@ -70,12 +70,17 @@ App Attest needs the "App Attest" capability. `ios/BankHost/BankHost.entitlement
 
 ## Milestone 5 run sheet (real mode, R3 policy)
 
-Run on a physical device with `ATTEST_MODE=real`. The server policy is `require({ app: "genuine", device: ["strong", "standard"] }).onUnverified("step-up").onFail("step-up")`. The Tamper, Replay and Send unverified buttons show only in dev builds (`__DEV__`). Each shows the HTTP status and body in the panels. Press the buttons in this order.
+Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_APP_ID` (iOS) and `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER` and `GOOGLE_APPLICATION_CREDENTIALS_JSON` (Android); see `examples/bank-server/.env.example`.
+
+Preconditions that change the Send transfer row:
+
+- **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise Send transfer gives 403 `ENVIRONMENT_MISMATCH`.
+- **Android:** a sideloaded (adb) debug build gets an app verdict that is not genuine. Under R3 that is `onFail`, so Send transfer gives 428. For 200 you need a Play-installed build (internal app sharing or internal testing) or Play Console test responses. The server policy is `require({ app: "genuine", device: ["strong", "standard"] }).onUnverified("step-up").onFail("step-up")`. The Tamper, Replay and Send unverified buttons show only in dev builds (`__DEV__`). Each shows the HTTP status and body in the panels. Press the buttons in this order.
 
 | Button | iOS | Android |
 |---|---|---|
 | Setup attest | Log: "Configured ... and attested." The device key registers (`POST /attest` gives 204). | Log: "Configured ... and attested." The token provider warms up. |
-| Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | 200, `{"status":"ok","amount":10}`. Policy: allow. |
+| Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | Play-installed build: 200, `{"status":"ok","amount":10}`, policy allow. Sideloaded debug build: 428, `attest_step_up`, policy step-up. |
 | Tamper body | 403, `attest_denied`, `["SIGNATURE_INVALID"]`. Policy: deny. App Attest signs the request hash, so a changed body fails the signature. | 403, `attest_denied`, `["HASH_MISMATCH"]`. Policy: deny. |
 | Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
 | Send unverified | 428, `attest_step_up`. Policy: step-up. | 428, `attest_step_up`. Policy: step-up. |

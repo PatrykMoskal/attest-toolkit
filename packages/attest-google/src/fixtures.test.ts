@@ -78,7 +78,7 @@ describe.skipIf(!fixture)("E5 — recorded Android device fixture", () => {
   it("rejects a payload with timestamp outside the freshness window", async () => {
     const at = Date.parse(fx.recordedAt);
     const stale = structuredClone(fx.payload);
-    stale.requestDetails.timestampMillis = String(at - 61_000);
+    stale.requestDetails!.timestampMillis = String(at - 61_000);
     const r = await run(fx, stale, at);
     expect(r.ok).toBe(false);
     expect(r.verdict.reasons).toContain("TOKEN_EXPIRED");

@@ -1,5 +1,26 @@
 # @attest-toolkit/apple
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- abd32ee: Two behaviour changes to the verdict contract.
+
+  - iOS: a key whose app ID matched your configuration now returns `app: "genuine"` in every environment. Before, development and TestFlight keys returned `app: "unknown"`, so `require({ app: "genuine" })` rejected them even with `allowDevelopmentEnvironment: true`.
+  - Policy: `evaluatePolicy` now returns `"deny"` for every `trusted: false` verdict that is not `device: "unverified"`, whatever `onFail` says. Before, `onFail("allow")` or `onFail("step-up")` could admit an untrusted verdict. `onFail` now applies only to a trusted verdict that misses a `requirements.app` or `requirements.device` rule. `onUnverified` still decides unverified devices.
+
+- 5f344be: Freeze the public export surface (SPEC 7.12). Each package now has an API snapshot test, and every server package exports `./package.json`. The following were internal and are no longer exported (not part of the frozen API):
+
+  - middleware-express: `wrapAsync`, `applyPolicy`, `verifyAttestedRequest`, `rejectionFor`, `sendAttestError`, `createAttestErrorHandler`, types `AttestErrorBody`, `AttestErrorCode`.
+  - store-redis: `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT`.
+  - core: `computeClientHashHex`, `policyActionSchema`, `policyConfigSchema`, `challengeResponseSchema`, `validateProdGuardrails`, `PolicyBuilder` (now type-only; use `require()`), types `AttestPlatform`, `AttestServerMode`, `ProdGuardrailResult`.
+
+- Updated dependencies [abd32ee]
+- Updated dependencies [5f344be]
+- Updated dependencies [badea3d]
+- Updated dependencies [a964ce0]
+  - @attest-toolkit/core@1.0.0-rc.1
+
 ## 1.0.0-rc.0
 
 ### Major Changes

@@ -1,5 +1,28 @@
 # @attest-toolkit/core
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- abd32ee: Two behaviour changes to the verdict contract.
+
+  - iOS: a key whose app ID matched your configuration now returns `app: "genuine"` in every environment. Before, development and TestFlight keys returned `app: "unknown"`, so `require({ app: "genuine" })` rejected them even with `allowDevelopmentEnvironment: true`.
+  - Policy: `evaluatePolicy` now returns `"deny"` for every `trusted: false` verdict that is not `device: "unverified"`, whatever `onFail` says. Before, `onFail("allow")` or `onFail("step-up")` could admit an untrusted verdict. `onFail` now applies only to a trusted verdict that misses a `requirements.app` or `requirements.device` rule. `onUnverified` still decides unverified devices.
+
+- 5f344be: Freeze the public export surface (SPEC 7.12). Each package now has an API snapshot test, and every server package exports `./package.json`. The following were internal and are no longer exported (not part of the frozen API):
+
+  - middleware-express: `wrapAsync`, `applyPolicy`, `verifyAttestedRequest`, `rejectionFor`, `sendAttestError`, `createAttestErrorHandler`, types `AttestErrorBody`, `AttestErrorCode`.
+  - store-redis: `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT`.
+  - core: `computeClientHashHex`, `policyActionSchema`, `policyConfigSchema`, `challengeResponseSchema`, `validateProdGuardrails`, `PolicyBuilder` (now type-only; use `require()`), types `AttestPlatform`, `AttestServerMode`, `ProdGuardrailResult`.
+
+- badea3d: Correction to the rc.0 notes: `requirements.trusted` is not ignored; a policy that sets it is rejected at startup (config validation).
+- a964ce0: Android hardening.
+
+  - Android tokens with characters outside `A-Za-z0-9_.-` or longer than 16384 characters now give `SIGNATURE_INVALID` without calling Google's decode API.
+  - New optional `rateLimits.verifyPerIpPerMinute` limits verifier calls on protected routes per client IP (429 `rate_limited`). It has no default. Size it for CGNAT.
+  - `createGoogleApiDecodeHooks` exposes `packageName`. Setup throws when it differs from `config.google.packageName`. `google.cloudProjectNumber` is informational only.
+  - `onError` is called once with cause `trust_proxy_unset` when `X-Forwarded-For` is present but `trustProxy` is `false`.
+
 ## 1.0.0-rc.0
 
 ### Major Changes

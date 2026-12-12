@@ -1,5 +1,29 @@
 # @attest-toolkit/store-redis
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- 3cc03d6: Redis keys no longer use the `{attest}` hash tag: `${prefix}nonce:<n>`, `${prefix}key:<id>`, `${prefix}rl:<key>`. This layout replaces the rc.0 layout (`${prefix}{attest}:...`) and its migration steps; ignore the rc.0 changelog migration notes. Existing rc.0 keys are not migrated, so devices re-attest; in-flight nonces expire. Expect a burst of re-attestation, which counts against `registerPerIpPerMinute`.
+
+  Upgrading from rc.0 needs a stop-the-world cutover, because the two layouts cannot read each other's nonces (a mixed fleet gives 403 `NONCE_UNKNOWN`). In this order:
+
+  1. Stop or drain every rc.0 instance.
+  2. Delete the rc.0 hash-tagged keys (`SCAN MATCH '<prefix>{attest}:*'` plus `UNLINK`; they have no TTL by default) and any untagged `<prefix>key:*` records left from before rc.0 (the rc.0 migration copied them and may have kept the originals).
+  3. Start rc.1. Requests in flight during the cutover get 403 `NONCE_UNKNOWN`; clients must resend them.
+
+- 5f344be: Freeze the public export surface (SPEC 7.12). Each package now has an API snapshot test, and every server package exports `./package.json`. The following were internal and are no longer exported (not part of the frozen API):
+
+  - middleware-express: `wrapAsync`, `applyPolicy`, `verifyAttestedRequest`, `rejectionFor`, `sendAttestError`, `createAttestErrorHandler`, types `AttestErrorBody`, `AttestErrorCode`.
+  - store-redis: `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT`.
+  - core: `computeClientHashHex`, `policyActionSchema`, `policyConfigSchema`, `challengeResponseSchema`, `validateProdGuardrails`, `PolicyBuilder` (now type-only; use `require()`), types `AttestPlatform`, `AttestServerMode`, `ProdGuardrailResult`.
+
+- Updated dependencies [abd32ee]
+- Updated dependencies [5f344be]
+- Updated dependencies [badea3d]
+- Updated dependencies [a964ce0]
+  - @attest-toolkit/core@1.0.0-rc.1
+
 ## 1.0.0-rc.0
 
 ### Major Changes

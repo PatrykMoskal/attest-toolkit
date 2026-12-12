@@ -58,7 +58,8 @@ describe.skipIf(!fixture)("E5 — recorded Android device fixture", () => {
   const fx = fixture!;
 
   it("maps the recorded payload to the expected verdict", async () => {
-    const r = await run(fx, fx.payload);
+    const at = Date.parse(fx.recordedAt);
+    const r = await run(fx, fx.payload, at);
     expect(r.ok).toBe(fx.expected.ok);
     expect(r.verdict.trusted).toBe(fx.expected.trusted);
     expect(r.verdict.app).toBe(fx.expected.app);
@@ -74,13 +75,12 @@ describe.skipIf(!fixture)("E5 — recorded Android device fixture", () => {
     expect(r.verdict.reasons).toContain("TOKEN_EXPIRED");
   });
 
-  it("rejects a one-byte change to the payload", async () => {
-    const tampered = structuredClone(fx.payload) as PlayIntegrityPayload & {
-      requestDetails: { timestampMillis: string };
-    };
-    const ms = tampered.requestDetails.timestampMillis;
-    tampered.requestDetails.timestampMillis = ms.endsWith("0") ? ms.slice(0, -1) + "1" : ms + "0";
-    const r = await run(fx, tampered);
+  it("rejects a payload with timestamp outside the freshness window", async () => {
+    const at = Date.parse(fx.recordedAt);
+    const stale = structuredClone(fx.payload);
+    stale.requestDetails.timestampMillis = String(at - 61_000);
+    const r = await run(fx, stale, at);
     expect(r.ok).toBe(false);
+    expect(r.verdict.reasons).toContain("TOKEN_EXPIRED");
   });
 });

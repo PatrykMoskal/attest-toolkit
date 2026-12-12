@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` (git-ignored). The keys:
 
 ## Bundle ID and App Attest
 
-The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost`. To use your own ID, edit the build setting, or run:
+The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost` by default; see "Physical device builds" to change it. To use your own ID, edit the build setting, or run:
 
 ```bash
 xcodebuild -workspace ios/BankHost.xcworkspace -scheme BankHost BANK_HOST_BUNDLE_ID=<your.bundle.id> ...
@@ -82,10 +82,10 @@ The phone and the server must be on the same LAN. Find the LAN IP of the compute
 
 **Android, Play build:** a Play-installed build is the only way to get a genuine app verdict.
 
-1. Put the upload key in `~/.gradle/gradle.properties`: `BANKHOST_UPLOAD_STORE_FILE`, `BANKHOST_UPLOAD_STORE_PASSWORD`, `BANKHOST_UPLOAD_KEY_ALIAS` and `BANKHOST_UPLOAD_KEY_PASSWORD`. Without all four, release builds use the debug key, and Play rejects them.
+1. Put the upload key in `~/.gradle/gradle.properties`: `BANKHOST_UPLOAD_STORE_FILE`, `BANKHOST_UPLOAD_STORE_PASSWORD`, `BANKHOST_UPLOAD_KEY_ALIAS` and `BANKHOST_UPLOAD_KEY_PASSWORD`. Give the store file as an absolute path; a relative path resolves against `android/app`. Without all four values, release builds use the debug key, and Play rejects them.
 2. If you do not own `com.bankhost` on Play, pass `-PbankHostApplicationId=<package>`. The server `ANDROID_PACKAGE` must be the same value.
 3. Release builds block cleartext HTTP. Put the server behind an HTTPS tunnel, set `BANK_API_URL` to the tunnel URL, and start the server with `TRUST_PROXY=1`.
-4. Build with `cd android && ./gradlew :app:bundleRelease`, and upload the bundle to an internal testing track.
+4. Build with `cd android && ./gradlew :app:bundleRelease -PbankHostVersionCode=<n>`, and upload the bundle to an internal testing track. Each upload needs a higher `<n>` than the last one.
 
 ## Milestone 5 run sheet (real mode, R3 policy)
 

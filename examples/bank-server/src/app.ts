@@ -68,6 +68,11 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     if (!dev) throw new Error("ATTEST_RECORD_DIR is development-only");
     if (deps.appleHooks) deps.appleHooks = recordAppleHooks(deps.appleHooks, recordDir);
     if (deps.googleHooks) deps.googleHooks = recordGoogleHooks(deps.googleHooks, recordDir);
+    if (!deps.appleHooks && !deps.googleHooks) {
+      console.error(
+        "ATTEST_RECORD_DIR: no real-mode verifier is configured, so nothing is recorded",
+      );
+    }
   }
 
   let redis: Redis | undefined;

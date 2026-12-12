@@ -48,9 +48,10 @@ const unwrap = <T>(outcome: Failed | { value: T }): T | Failed =>
 const describeError = (err: unknown) =>
   err instanceof Error ? `${err.name}: ${err.message}` : "unknown";
 
-async function write(dir: string, at: Date, rec: DeviceRecord): Promise<void> {
-  const file = join(dir, `${rec.kind}-${at.getTime()}-${seq++}.json`);
+async function write(dir: string, at: Date, build: () => DeviceRecord): Promise<void> {
   try {
+    const rec = build();
+    const file = join(dir, `${rec.kind}-${at.getTime()}-${seq++}.json`);
     await writeFile(file, `${JSON.stringify(rec, null, 2)}\n`, { flag: "wx" });
   } catch {
     // Recording never changes a response. Never log the path.
@@ -70,10 +71,10 @@ async function recorded<T>(
   try {
     result = await call();
   } catch (err) {
-    await write(dir, at, toRecord(at.toISOString(), { error: describeError(err) }));
+    await write(dir, at, () => toRecord(at.toISOString(), { error: describeError(err) }));
     throw err;
   }
-  await write(dir, at, toRecord(at.toISOString(), { value: result }));
+  await write(dir, at, () => toRecord(at.toISOString(), { value: result }));
   return result;
 }
 

@@ -52,7 +52,7 @@ export async function runWireCheck(deps: {
   attestFetch: WireFetch;
   baseUrl: string;
 }): Promise<WireCheckResult> {
-  const prefix = deps.baseUrl.replace(/^https?:\/\/[^/]+/, '');
+  const prefix = deps.baseUrl.replace(/^https?:\/\/[^/]+/i, '');
   const failures: string[] = [];
   for (const c of CASES) {
     try {

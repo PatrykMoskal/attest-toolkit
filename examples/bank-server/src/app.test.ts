@@ -104,6 +104,14 @@ describe("createBankServer", () => {
     });
   });
 
+  it("ATTEST_RECORD_DIR in mock mode says nothing will be recorded", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    build({ ...mockEnv, ATTEST_RECORD_DIR: "/tmp/unused" });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/nothing is recorded/));
+    for (const arg of log.mock.calls.flat()) expect(String(arg)).not.toContain("/tmp/unused");
+    log.mockRestore();
+  });
+
   it("/debug/wire is 404 in production", async () => {
     const { app } = build({ NODE_ENV: "production", APPLE_APP_ID: "TEAM123456.com.bankhost" });
     const res = await request(app).post("/debug/wire/text").send("x");

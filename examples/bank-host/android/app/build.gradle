@@ -79,7 +79,7 @@ def hasUploadKey = [
     "BANKHOST_UPLOAD_STORE_PASSWORD",
     "BANKHOST_UPLOAD_KEY_ALIAS",
     "BANKHOST_UPLOAD_KEY_PASSWORD",
-].every { project.hasProperty(it) }
+].every { findProperty(it)?.toString()?.trim() }
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -92,7 +92,8 @@ android {
         applicationId(findProperty("bankHostApplicationId") ?: "com.bankhost")
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        // Play needs a higher versionCode for each upload: pass -PbankHostVersionCode=<n>.
+        versionCode((findProperty("bankHostVersionCode") ?: "1").toString().toInteger())
         versionName "1.0"
     }
     signingConfigs {

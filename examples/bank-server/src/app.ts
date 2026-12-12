@@ -93,6 +93,18 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
   const app = express();
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
   app.use(createAttestRouter(deps));
+  if (dev) {
+    // D2: development-only echo of what arrived, for the bank-host wire-parity check.
+    // A regex path, so it works on Express 4 and 5.
+    app.post(/^\/debug\/wire\//, express.raw({ type: () => true, limit: "64kb" }), (req, res) => {
+      const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      res.json({
+        path: req.originalUrl,
+        bodyB64: bytes.toString("base64"),
+        contentType: req.get("content-type") ?? null,
+      });
+    });
+  }
   app.post("/transfer", ...attest(deps, { policy }), (req, res) => {
     res.json({ status: "ok", amount: (req.body as { amount?: number } | undefined)?.amount });
   });

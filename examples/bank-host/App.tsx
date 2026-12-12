@@ -12,6 +12,7 @@ import {
 import {describeAttestError} from './src/attestErrors';
 import {appConfig} from './src/config';
 import {createDemoRequests, type DemoResult} from './src/demoRequests';
+import {runWireCheck} from './src/wireCheck';
 
 export default function App() {
   const [amount, setAmount] = useState('10');
@@ -73,6 +74,17 @@ export default function App() {
     [],
   );
 
+  // D2: proves RN fetch sends the exact path and bytes that were signed. Dev builds only.
+  const wireCheck = useCallback(async () => {
+    const {ok, failures} = await runWireCheck({
+      attestFetch: (input, init) => AttestClient.attestFetch(input, init),
+      baseUrl: appConfig.apiUrl,
+    });
+    addLog(
+      ok ? 'Wire check OK (2/2)' : `Wire check FAILED: ${failures.join('; ')}`,
+    );
+  }, []);
+
   // Built per press so the demo always uses the current config; dev builds only.
   const demoRequests = () =>
     createDemoRequests({
@@ -98,6 +110,7 @@ export default function App() {
       </View>
       {__DEV__ && (
         <View style={styles.row}>
+          <Button title="Wire check" onPress={wireCheck} />
           <Button
             title="Tamper body"
             onPress={() => demo('Tamper', () => demoRequests().tamper())}

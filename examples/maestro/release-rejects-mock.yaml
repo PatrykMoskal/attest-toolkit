@@ -1,0 +1,5 @@
+appId: com.bankhost
+---
+- launchApp
+- tapOn: "Setup attest"
+- assertVisible: "(?s).*Setup failed.*E_UNSUPPORTED.*"

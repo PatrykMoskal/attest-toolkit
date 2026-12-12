@@ -74,6 +74,15 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'org.webkit:android-jsc:+'
 
+def prop = { String name -> findProperty(name)?.toString()?.trim() ?: null }
+
+def hasUploadKey = [
+    "BANKHOST_UPLOAD_STORE_FILE",
+    "BANKHOST_UPLOAD_STORE_PASSWORD",
+    "BANKHOST_UPLOAD_KEY_ALIAS",
+    "BANKHOST_UPLOAD_KEY_PASSWORD",
+].every { prop(it) }
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -81,10 +90,16 @@ android {
 
     namespace "com.bankhost"
     defaultConfig {
-        applicationId "com.bankhost"
+        // Play needs a package name you own: pass -PbankHostApplicationId=<package>. The server ANDROID_PACKAGE must match.
+        applicationId(prop("bankHostApplicationId") ?: "com.bankhost")
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        // Play needs a higher versionCode for each upload: pass -PbankHostVersionCode=<n>.
+        def vc = prop("bankHostVersionCode") ?: "1"
+        if (!vc.isInteger() || vc.toInteger() < 1) {
+            throw new GradleException("bankHostVersionCode must be a positive integer")
+        }
+        versionCode vc.toInteger()
         versionName "1.0"
     }
     signingConfigs {
@@ -94,15 +109,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // D3: the Play upload key, from ~/.gradle/gradle.properties. Without all four, release uses the debug key.
+        if (hasUploadKey) {
+            release {
+                storeFile file(prop("BANKHOST_UPLOAD_STORE_FILE"))
+                storePassword prop("BANKHOST_UPLOAD_STORE_PASSWORD")
+                keyAlias prop("BANKHOST_UPLOAD_KEY_ALIAS")
+                keyPassword prop("BANKHOST_UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Play rejects debug-signed uploads: set the BANKHOST_UPLOAD_* properties for a Play build.
+            signingConfig hasUploadKey ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

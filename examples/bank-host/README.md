@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` (git-ignored). The keys:
 
 ## Bundle ID and App Attest
 
-The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost`. To use your own ID, edit the build setting, or run:
+The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost` by default; see "Physical device builds" to change it. To use your own ID, edit the build setting, or run:
 
 ```bash
 xcodebuild -workspace ios/BankHost.xcworkspace -scheme BankHost BANK_HOST_BUNDLE_ID=<your.bundle.id> ...
@@ -68,9 +68,35 @@ App Attest needs the "App Attest" capability. `ios/BankHost/BankHost.entitlement
 
 `src/attestErrors.ts` maps every `AttestError` code to one action: retry, reset the key and retry, send unverified, fix config, or stop. `App.tsx` shows the use.
 
+## Physical device builds
+
+The phone and the server must be on the same LAN. Find the LAN IP of the computer that runs bank-server, and set `BANK_API_URL=http://<LAN IP>:3001` in `.env`.
+
+**iOS:**
+
+1. Register the App ID with the App Attest capability, and select your signing team for target BankHost in Xcode. From the command line, pass `DEVELOPMENT_TEAM=<team id>` and, for your own ID, `BANK_HOST_BUNDLE_ID=<bundle id>`.
+2. Run the Debug build on the phone.
+3. On first launch, allow the Local Network prompt. If you deny it, every request fails.
+
+**Android, debug build:** install it with `adb` (`pnpm run demo:android` with the phone connected). This build gets an app verdict that is not genuine (see the run sheet).
+
+**Android, Play build:** a Play-installed build is the only way to get a genuine app verdict.
+
+1. Put the upload key in `~/.gradle/gradle.properties`: `BANKHOST_UPLOAD_STORE_FILE`, `BANKHOST_UPLOAD_STORE_PASSWORD`, `BANKHOST_UPLOAD_KEY_ALIAS` and `BANKHOST_UPLOAD_KEY_PASSWORD`. Give the store file as an absolute path; a relative path resolves against `android/app`. Without all four values, release builds use the debug key, and Play rejects them.
+2. If you do not own `com.bankhost` on Play, pass `-PbankHostApplicationId=<package>`. The server `ANDROID_PACKAGE` must be the same value.
+3. Release builds block cleartext HTTP. Put the server behind an HTTPS tunnel, set `BANK_API_URL` to the tunnel URL, and start the server with `TRUST_PROXY=1`.
+4. Build with `cd android && ./gradlew :app:bundleRelease -PbankHostVersionCode=<n>`, and upload the bundle to an internal testing track. Each upload needs a higher `<n>` than the last one.
+
 ## Milestone 5 run sheet (real mode, R3 policy)
 
 Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_APP_ID` (iOS) and `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER` and `GOOGLE_APPLICATION_CREDENTIALS_JSON` (Android); see `examples/bank-server/.env.example`.
+
+**Preflight**
+
+1. Copy `docs/device-runs/TEMPLATE.md` to `docs/device-runs/<date>-<device>.md`.
+2. Create the record directory: `mkdir -p <dir> && chmod 700 <dir>` (bank-server does not create it).
+3. Start bank-server with `NODE_ENV=development`, `ATTEST_MODE=real` and `ATTEST_RECORD_DIR=<dir>`. The Wire check route and recording exist only in development.
+4. Open `http://<LAN IP>:3001/health` in the device browser. Expect `{"ok":true}`.
 
 Preconditions that change the Send transfer row:
 
@@ -80,9 +106,18 @@ Preconditions that change the Send transfer row:
 | Button | iOS | Android |
 |---|---|---|
 | Setup attest | Log: "Configured ... and attested." The device key registers (`POST /attest` gives 204). | Log: "Configured ... and attested." The token provider warms up. |
+| Wire check | Log: `Wire check OK (2/2)`. HTTP 404 on both cases means the server is not in development mode. Any other failure: stop (later rows would fail with `HASH_MISMATCH` or `SIGNATURE_INVALID`). | Same. Run on the sideloaded debug build, not the Play build. |
 | Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | Play-installed build: 200, `{"status":"ok","amount":10}`, policy allow. Sideloaded debug build: 428, `attest_step_up`, policy step-up. |
 | Tamper body | 403, `attest_denied`, `["SIGNATURE_INVALID"]`. Policy: deny. App Attest signs the request hash, so a changed body fails the signature. | 403, `attest_denied`, `["HASH_MISMATCH"]`. Policy: deny. |
 | Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | First send: as Send transfer (200 on a Play-installed build, 428 on a sideloaded debug build). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
 | Send unverified | 428, `attest_step_up`. Policy: step-up. | 428, `attest_step_up`. Policy: step-up. |
+| Server forgets the key | Restart bank-server with the memory store, then press Send transfer. The app log shows `Transfer HTTP 200` and the body panel shows pretty-printed JSON with status ok and amount 10. With `ATTEST_RECORD_DIR` set, recovery writes a new `ios-attestation-*.json` and then an `ios-assertion-*.json`. A transfer that skips re-attest (an ordinary Send transfer while the key is still registered) writes only an `ios-assertion-*.json`. | not applicable |
+| Reinstall | Delete the app, reinstall, press Setup attest. Log: "Configured ... and attested." Send transfer shows `Transfer HTTP 200`. | not applicable |
 
 The `error` field is the same on both platforms; only the reason codes differ. A hard reason (a failed proof) always denies, even when `onFail` is `step-up`.
+
+**Play build:** if Send transfer gives 403 `HASH_MISMATCH` on the Play build only, check that the tunnel keeps the request path unchanged and that the server runs with `TRUST_PROXY=1`. The Wire check is not in release builds.
+
+**Redis variant:** repeat Setup attest, Send transfer and Replay with `REDIS_URL` set. Expect the same results as with the memory store.
+
+**Fixtures:** move recorded files to `test-vectors/devices/` only after the personal-data review in the run record. Android fixtures pin verdict mapping and token freshness only, not the request-hash binding.

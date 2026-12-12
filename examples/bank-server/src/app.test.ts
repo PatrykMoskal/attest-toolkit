@@ -1,3 +1,6 @@
+import { mkdtemp, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Redis } from "ioredis";
 import net from "node:net";
 import request from "supertest";
@@ -85,6 +88,34 @@ describe("createBankServer", () => {
     expect(res.status).toBe(428);
     expect(Object.keys(res.body).sort()).toEqual(["error", "reasons"]);
     expect(res.body).not.toHaveProperty("verdict");
+  });
+
+  it("development /debug/wire echoes the exact path and bytes", async () => {
+    const { app } = build(mockEnv);
+    const res = await request(app)
+      .post("/debug/wire/caf%C3%A9%20x?to=a%2Fb&n=1")
+      .set("Content-Type", "application/octet-stream")
+      .send(Buffer.from([0x00, 0x7f, 0x80, 0xc3, 0xa9, 0xff]));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      path: "/debug/wire/caf%C3%A9%20x?to=a%2Fb&n=1",
+      bodyB64: "AH+Aw6n/",
+      contentType: "application/octet-stream",
+    });
+  });
+
+  it("ATTEST_RECORD_DIR in mock mode says nothing will be recorded", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    build({ ...mockEnv, ATTEST_RECORD_DIR: "/tmp/unused" });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/nothing is recorded/));
+    for (const arg of log.mock.calls.flat()) expect(String(arg)).not.toContain("/tmp/unused");
+    log.mockRestore();
+  });
+
+  it("/debug/wire is 404 in production", async () => {
+    const { app } = build({ NODE_ENV: "production", APPLE_APP_ID: "TEAM123456.com.bankhost" });
+    const res = await request(app).post("/debug/wire/text").send("x");
+    expect(res.status).toBe(404);
   });
 
   it("APPLE_VALIDATION_CATEGORIES sets allowedValidationCategories", () => {
@@ -256,6 +287,28 @@ describe("R3 demo policy (real mode, fake Android hooks)", () => {
     const second = await send(app, nonce, tok, body);
     expect(second.status).toBe(403);
     expect(second.body).toEqual({ error: "attest_denied", reasons: ["NONCE_REUSED"] });
+  });
+
+  it("ATTEST_RECORD_DIR in production refuses to start without echoing the path", () => {
+    const run = () =>
+      createBankServer({ ...env, NODE_ENV: "production", ATTEST_RECORD_DIR: "/secret/dir" });
+    expect(run).toThrow("ATTEST_RECORD_DIR is development-only");
+    expect(run).not.toThrow(/secret/);
+  });
+
+  it("ATTEST_RECORD_DIR in development records a protected Android request", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bank-rec-"));
+    const server = createBankServer({ ...env, NODE_ENV: "development", ATTEST_RECORD_DIR: dir });
+    open.push(server);
+    const nonce = (await request(server.app).get("/attest/challenge")).body.nonce as string;
+    const res = await send(server.app, nonce, await token(nonce, body), body);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok", amount: 10 });
+    await vi.waitFor(async () => {
+      expect((await readdir(dir)).length).toBe(1);
+    });
+    const files = await readdir(dir);
+    expect(files[0]).toMatch(/^android-token-/);
   });
 
   it("an unverified request gives 428 step-up", async () => {

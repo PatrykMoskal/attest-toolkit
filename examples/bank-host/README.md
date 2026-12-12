@@ -91,6 +91,12 @@ The phone and the server must be on the same LAN. Find the LAN IP of the compute
 
 Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_APP_ID` (iOS) and `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER` and `GOOGLE_APPLICATION_CREDENTIALS_JSON` (Android); see `examples/bank-server/.env.example`.
 
+**Preflight**
+
+1. Copy `docs/device-runs/TEMPLATE.md` to `docs/device-runs/<date>-<device>.md`.
+2. Start bank-server with `NODE_ENV=development`, `ATTEST_MODE=real` and `ATTEST_RECORD_DIR=<dir>`. The Wire check route and recording exist only in development.
+3. Open `http://<LAN IP>:3001/health` in the device browser. Expect `{"ok":true}`.
+
 Preconditions that change the Send transfer row:
 
 - **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise Send transfer gives 403 `ENVIRONMENT_MISMATCH`.
@@ -99,9 +105,18 @@ Preconditions that change the Send transfer row:
 | Button | iOS | Android |
 |---|---|---|
 | Setup attest | Log: "Configured ... and attested." The device key registers (`POST /attest` gives 204). | Log: "Configured ... and attested." The token provider warms up. |
+| Wire check | Log: `Wire check OK (2/2)`. HTTP 404 on both cases means the server is not in development mode. Any other failure: stop (later rows would fail with `HASH_MISMATCH` or `SIGNATURE_INVALID`). | Same. Run on the sideloaded debug build, not the Play build. |
 | Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | Play-installed build: 200, `{"status":"ok","amount":10}`, policy allow. Sideloaded debug build: 428, `attest_step_up`, policy step-up. |
 | Tamper body | 403, `attest_denied`, `["SIGNATURE_INVALID"]`. Policy: deny. App Attest signs the request hash, so a changed body fails the signature. | 403, `attest_denied`, `["HASH_MISMATCH"]`. Policy: deny. |
 | Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | First send: as Send transfer (200 on a Play-installed build, 428 on a sideloaded debug build). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
 | Send unverified | 428, `attest_step_up`. Policy: step-up. | 428, `attest_step_up`. Policy: step-up. |
+| Server forgets the key | Restart bank-server with the memory store, then press Send transfer. Expect 200. Server log: one 401 `attest_key_unknown`, then `POST /attest` 204, then 200. | not applicable |
+| Reinstall | Delete the app, reinstall, press Setup attest. New `POST /attest` 204, then Send transfer 200. | not applicable |
 
 The `error` field is the same on both platforms; only the reason codes differ. A hard reason (a failed proof) always denies, even when `onFail` is `step-up`.
+
+**Play build:** if Send transfer gives 403 `HASH_MISMATCH` on the Play build only, check that the tunnel keeps the request path unchanged and that the server runs with `TRUST_PROXY=1`. The Wire check is not in release builds.
+
+**Redis variant:** repeat Setup attest, Send transfer and Replay with `REDIS_URL` set. Expect the same results as with the memory store.
+
+**Fixtures:** move recorded files to `test-vectors/devices/` only after the personal-data review in the run record. Android fixtures pin verdict mapping and token freshness only, not the request-hash binding.

@@ -40,8 +40,9 @@ These are estimates. No device run has been recorded, so none of the device rows
 
 Device work, in order:
 
+0. **Device prep:** done. See `docs/superpowers/plans/2026-12-12-1.0-device-prep.md`, its Part 2 (`docs/superpowers/plans/2026-12-12-1.0-device-prep-part2.md`), and `docs/device-runs/`.
 1. **B6 fixtures:** record real iOS and Android fixtures for the verifier tests.
-2. **Milestone 5:** run the bank-host run sheet (`examples/bank-host/README.md`) on a physical iPhone and an Android phone.
+2. **Milestone 5:** run the bank-host run sheet (`examples/bank-host/README.md`) on a physical iPhone and an Android phone, including the Wire check, `KEY_UNKNOWN` and reinstall rows.
 3. **A8 real token:** verify one real Play Integrity token end to end.
 4. **`KEY_UNKNOWN` end to end:** reinstall on a device and confirm the automatic re-attest.
 

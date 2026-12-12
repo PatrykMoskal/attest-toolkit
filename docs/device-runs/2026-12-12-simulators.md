@@ -3,7 +3,7 @@
 ## Metadata
 
 - **Date:** 2026-12-12
-- **Commit SHA:** 59c5ab0
+- **Commit SHA:** 971f60e
 - **Package version:** workspace
 - **Device model and OS:** iPhone 17 Pro simulator (iOS 26.2, UDID A5AD8699-5A1B-4E4A-9610-A0153DB365C4); bankhost-play AVD (Android 15, emulator-5554)
 - **Build type:** Debug for sit-mock; Release for release-rejects-mock

@@ -68,6 +68,25 @@ App Attest needs the "App Attest" capability. `ios/BankHost/BankHost.entitlement
 
 `src/attestErrors.ts` maps every `AttestError` code to one action: retry, reset the key and retry, send unverified, fix config, or stop. `App.tsx` shows the use.
 
+## Physical device builds
+
+The phone and the server must be on the same LAN. Find the LAN IP of the computer that runs bank-server, and set `BANK_API_URL=http://<LAN IP>:3001` in `.env`.
+
+**iOS:**
+
+1. Register the App ID with the App Attest capability, and select your signing team for target BankHost in Xcode. From the command line, pass `DEVELOPMENT_TEAM=<team id>` and, for your own ID, `BANK_HOST_BUNDLE_ID=<bundle id>`.
+2. Run the Debug build on the phone.
+3. On first launch, allow the Local Network prompt. If you deny it, every request fails.
+
+**Android, debug build:** install it with `adb` (`pnpm run demo:android` with the phone connected). This build gets an app verdict that is not genuine (see the run sheet).
+
+**Android, Play build:** a Play-installed build is the only way to get a genuine app verdict.
+
+1. Put the upload key in `~/.gradle/gradle.properties`: `BANKHOST_UPLOAD_STORE_FILE`, `BANKHOST_UPLOAD_STORE_PASSWORD`, `BANKHOST_UPLOAD_KEY_ALIAS` and `BANKHOST_UPLOAD_KEY_PASSWORD`. Without all four, release builds use the debug key, and Play rejects them.
+2. If you do not own `com.bankhost` on Play, pass `-PbankHostApplicationId=<package>`. The server `ANDROID_PACKAGE` must be the same value.
+3. Release builds block cleartext HTTP. Put the server behind an HTTPS tunnel, set `BANK_API_URL` to the tunnel URL, and start the server with `TRUST_PROXY=1`.
+4. Build with `cd android && ./gradlew :app:bundleRelease`, and upload the bundle to an internal testing track.
+
 ## Milestone 5 run sheet (real mode, R3 policy)
 
 Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_APP_ID` (iOS) and `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER` and `GOOGLE_APPLICATION_CREDENTIALS_JSON` (Android); see `examples/bank-server/.env.example`.

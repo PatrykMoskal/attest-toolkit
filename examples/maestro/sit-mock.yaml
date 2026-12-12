@@ -4,5 +4,7 @@ appId: com.bankhost
 - assertVisible: "Attest Bank (host demo)"
 - tapOn: "Setup attest"
 - assertVisible: "(?s).*and attested\\..*"
+- tapOn: "Wire check"
+- assertVisible: "(?s).*Wire check OK \\(2/2\\).*"
 - tapOn: "Send transfer"
 - assertVisible: "(?s).*Transfer HTTP 200.*"

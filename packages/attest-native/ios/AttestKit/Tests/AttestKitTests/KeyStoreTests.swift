@@ -53,6 +53,33 @@ final class KeyStoreTests: XCTestCase {
     XCTAssertTrue(kc.items.isEmpty)
   }
 
+  func testLockedKeychainWithoutMarkerThrowsAndKeepsItem() throws {
+    let kc = FakeKeychain()
+    let store = KeychainKeyStore(keychain: kc, defaults: defaults)
+    try store.save("key-1")
+    defaults.removeObject(forKey: "attest-native.installed")
+    kc.forcedStatus = errSecInteractionNotAllowed
+    XCTAssertThrowsError(try store.load()) {
+      guard case AttestKitError.keychain(let s) = $0 else { return XCTFail("\($0)") }
+      XCTAssertEqual(s, errSecInteractionNotAllowed)
+      XCTAssertEqual(($0 as? AttestKitError)?.code, "E_KEYCHAIN")
+    }
+    XCTAssertEqual(kc.items.count, 1)
+  }
+
+  func testLockedKeychainWithMarkerThrows() throws {
+    let kc = FakeKeychain()
+    let store = KeychainKeyStore(keychain: kc, defaults: defaults)
+    try store.save("key-1")
+    kc.forcedStatus = errSecInteractionNotAllowed
+    XCTAssertThrowsError(try store.load()) {
+      guard case AttestKitError.keychain(let s) = $0 else { return XCTFail("\($0)") }
+      XCTAssertEqual(s, errSecInteractionNotAllowed)
+      XCTAssertEqual(($0 as? AttestKitError)?.code, "E_KEYCHAIN")
+    }
+    XCTAssertEqual(kc.items.count, 1)
+  }
+
   func testUnexpectedStatusThrowsKeychainError() {
     let kc = FakeKeychain()
     kc.forcedStatus = errSecInteractionNotAllowed

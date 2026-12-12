@@ -6,6 +6,7 @@ coverage
 .turbo
 .superpowers
 .worktrees
+.claude
 .gradle
 **/ios/Pods
 **/ios/build

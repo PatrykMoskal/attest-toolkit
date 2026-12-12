@@ -304,8 +304,10 @@ describe("R3 demo policy (real mode, fake Android hooks)", () => {
     const res = await send(server.app, nonce, await token(nonce, body), body);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: "ok", amount: 10 });
+    await vi.waitFor(async () => {
+      expect((await readdir(dir)).length).toBe(1);
+    });
     const files = await readdir(dir);
-    expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^android-token-/);
   });
 

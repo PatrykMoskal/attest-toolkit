@@ -9,6 +9,12 @@ import { recordAppleHooks, recordGoogleHooks, type DeviceRecord } from "./record
 
 const now = () => new Date("2026-12-12T10:00:00.000Z");
 
+async function waitForRecordFiles(dir: string, count: number): Promise<void> {
+  await vi.waitFor(async () => {
+    expect((await readdir(dir)).length).toBe(count);
+  });
+}
+
 async function records(dir: string): Promise<Array<{ file: string; rec: DeviceRecord }>> {
   const files = (await readdir(dir)).sort();
   return Promise.all(
@@ -53,6 +59,7 @@ describe("recordAppleHooks / recordGoogleHooks", () => {
     const result = await recordAppleHooks(inner, dir, now).verifyAttestation(attestationInput);
     expect(result).toEqual(innerResult);
 
+    await waitForRecordFiles(dir, 1);
     const [only, ...rest] = await records(dir);
     expect(rest).toHaveLength(0);
     expect(only?.file).toMatch(/^ios-attestation-\d+-\d+\.json$/);
@@ -90,6 +97,7 @@ describe("recordAppleHooks / recordGoogleHooks", () => {
       teamIdentifier: "TEAM123456",
     });
     expect(result).toEqual({ signCount: 7 });
+    await waitForRecordFiles(dir, 1);
     const [only] = await records(dir);
     const rec = only?.rec as Extract<DeviceRecord, { kind: "ios-assertion" }>;
     expect(rec.kind).toBe("ios-assertion");
@@ -111,6 +119,7 @@ describe("recordAppleHooks / recordGoogleHooks", () => {
     expect(wrapped.packageName).toBe("com.bankhost");
     await expect(wrapped.decodeToken("SECRET-TOKEN-abc")).resolves.toEqual(payload);
 
+    await waitForRecordFiles(dir, 1);
     const files = await readdir(dir);
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^android-token-\d+-\d+\.json$/);
@@ -144,7 +153,7 @@ describe("recordAppleHooks / recordGoogleHooks", () => {
       attestationInput,
     );
     expect(result.publicKey).toBe("PK");
-    expect(log).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(1));
     for (const arg of log.mock.calls.flat()) expect(String(arg)).not.toContain(dir);
   });
 });

@@ -32,6 +32,14 @@ describe('runWireCheck', () => {
     ).resolves.toEqual({ok: true, failures: []});
   });
 
+  it('percent-encodes a non-ASCII baseUrl path prefix', async () => {
+    const result = await runWireCheck({
+      attestFetch: fakeFetch(),
+      baseUrl: 'http://api/café',
+    });
+    expect(result).toEqual({ok: true, failures: []});
+  });
+
   it('keeps a baseUrl path prefix in the expected path', async () => {
     const seen: string[] = [];
     const result = await runWireCheck({

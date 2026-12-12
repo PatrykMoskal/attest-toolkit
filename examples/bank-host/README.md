@@ -94,8 +94,9 @@ Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_A
 **Preflight**
 
 1. Copy `docs/device-runs/TEMPLATE.md` to `docs/device-runs/<date>-<device>.md`.
-2. Start bank-server with `NODE_ENV=development`, `ATTEST_MODE=real` and `ATTEST_RECORD_DIR=<dir>`. The Wire check route and recording exist only in development.
-3. Open `http://<LAN IP>:3001/health` in the device browser. Expect `{"ok":true}`.
+2. Create the record directory: `mkdir -p <dir> && chmod 700 <dir>` (bank-server does not create it).
+3. Start bank-server with `NODE_ENV=development`, `ATTEST_MODE=real` and `ATTEST_RECORD_DIR=<dir>`. The Wire check route and recording exist only in development.
+4. Open `http://<LAN IP>:3001/health` in the device browser. Expect `{"ok":true}`.
 
 Preconditions that change the Send transfer row:
 

@@ -1,3 +1,5 @@
+import {parseHttpUrl} from '../../../packages/attest-native/src/url';
+
 export type WireFetch = (
   input: string,
   init: {
@@ -52,7 +54,8 @@ export async function runWireCheck(deps: {
   attestFetch: WireFetch;
   baseUrl: string;
 }): Promise<WireCheckResult> {
-  const prefix = deps.baseUrl.replace(/^https?:\/\/[^/]+/i, '');
+  const basePath = parseHttpUrl(deps.baseUrl).path;
+  const prefix = basePath === '/' ? '' : basePath;
   const failures: string[] = [];
   for (const c of CASES) {
     try {

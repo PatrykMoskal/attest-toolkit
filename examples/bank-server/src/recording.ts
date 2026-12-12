@@ -52,7 +52,7 @@ async function write(dir: string, at: Date, build: () => DeviceRecord): Promise<
   try {
     const rec = build();
     const file = join(dir, `${rec.kind}-${at.getTime()}-${seq++}.json`);
-    await writeFile(file, `${JSON.stringify(rec, null, 2)}\n`, { flag: "wx" });
+    await writeFile(file, `${JSON.stringify(rec, null, 2)}\n`, { flag: "wx", mode: 0o600 });
   } catch {
     // Recording never changes a response. Never log the path.
     console.error("attest record write failed");
@@ -74,7 +74,8 @@ async function recorded<T>(
     await write(dir, at, () => toRecord(at.toISOString(), { error: describeError(err) }));
     throw err;
   }
-  await write(dir, at, () => toRecord(at.toISOString(), { value: result }));
+  // Do not await: recording must not delay verifier freshness checks (e.g. Android TOKEN_EXPIRED).
+  void write(dir, at, () => toRecord(at.toISOString(), { value: result }));
   return result;
 }
 

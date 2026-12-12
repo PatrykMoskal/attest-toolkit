@@ -5,7 +5,8 @@ import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runRateLimiterContract } from "../../../test-support/rate-limiter-contract.js";
-import { createAttestRouter } from "./middleware.js";
+import { require } from "@attest-toolkit/core";
+import { attest, createAttestRouter } from "./middleware.js";
 import { InMemoryRateLimiter, rateLimitIpKey } from "./rate-limit.js";
 
 beforeEach(() => vi.stubEnv("ATTEST_ALLOW_MOCK", "1"));
@@ -291,5 +292,102 @@ describe("rate limiting in the router", () => {
       10,
       3600,
     );
+  });
+});
+
+describe("I9 - verify rate limit and M16 proxy warning", () => {
+  const google = { packageName: "com.example", cloudProjectNumber: "1" };
+  const tok = Array(5).fill("abc").join(".");
+
+  function buildAndroid(
+    config: Record<string, unknown>,
+    onError?: (e: unknown, c: unknown) => void,
+  ) {
+    const store = new MemoryAttestStore();
+    const decodeToken = vi.fn().mockRejectedValue(new Error("x"));
+    const deps = {
+      store,
+      config: { mode: "real", google, ...config } as AttestServerConfig,
+      googleHooks: { decodeToken },
+      ...(onError ? { onError } : {}),
+    };
+    const app = express();
+    app.use(createAttestRouter(deps));
+    app.post("/t", ...attest(deps, { policy: require({}).onUnverified("deny") }), (_q, r) =>
+      r.json({}),
+    );
+    return { app, decodeToken, store };
+  }
+  let lastNonce = "";
+  const call = async (app: express.Express) => {
+    const c = await request(app).get("/attest/challenge");
+    lastNonce = c.body.nonce as string;
+    return request(app)
+      .post("/t")
+      .set("X-Attest-Platform", "android")
+      .set("X-Attest-Nonce", c.body.nonce)
+      .set("X-Attest-Token", tok)
+      .set("Content-Type", "text/plain")
+      .send("{}");
+  };
+
+  it("protected-route verifier calls are limited per IP when verifyPerIpPerMinute is set", async () => {
+    const { app, decodeToken, store } = buildAndroid({ rateLimits: { verifyPerIpPerMinute: 1 } });
+    expect((await call(app)).status).toBe(403);
+    expect(decodeToken).toHaveBeenCalledTimes(1);
+    const res = await call(app);
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "rate_limited", reasons: [] });
+    expect(decodeToken).toHaveBeenCalledTimes(1);
+    // The limit runs before the nonce is consumed: the 429 request's nonce is still usable.
+    expect(await store.consumeNonce(lastNonce, "assert")).toBe("ok");
+  });
+
+  it("is not limited when verifyPerIpPerMinute is unset", async () => {
+    const hit = vi.fn().mockResolvedValue(true);
+    const store = new MemoryAttestStore();
+    const deps = {
+      store,
+      config: { mode: "real", google } as AttestServerConfig,
+      googleHooks: { decodeToken: vi.fn().mockRejectedValue(new Error("x")) },
+      rateLimit: { hit },
+    };
+    const app = express();
+    app.use(createAttestRouter(deps));
+    app.post("/t", ...attest(deps, { policy: require({}).onUnverified("deny") }), (_q, r) =>
+      r.json({}),
+    );
+    for (let i = 0; i < 3; i++) expect((await call(app)).status).toBe(403);
+    const keys = hit.mock.calls.map((c) => c[0] as string);
+    expect(keys.some((k) => k.startsWith("challenge:"))).toBe(true);
+    expect(keys.some((k) => k.startsWith("verify:"))).toBe(false);
+  });
+
+  it("reports once via onError when X-Forwarded-For is present but trustProxy is false", async () => {
+    const onError = vi.fn();
+    const { app } = buildAndroid({}, onError);
+    await request(app).get("/attest/challenge").set("X-Forwarded-For", "1.1.1.1");
+    await request(app).get("/attest/challenge").set("X-Forwarded-For", "2.2.2.2");
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[1]).toMatchObject({ cause: "trust_proxy_unset" });
+  });
+
+  it("also reports when trustProxy is 0", async () => {
+    const onError = vi.fn();
+    await request(buildAndroid({ trustProxy: 0 }, onError).app)
+      .get("/attest/challenge")
+      .set("X-Forwarded-For", "1.1.1.1");
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report when trustProxy is set or the header is absent", async () => {
+    const a = vi.fn();
+    await request(buildAndroid({ trustProxy: true }, a).app)
+      .get("/attest/challenge")
+      .set("X-Forwarded-For", "1.1.1.1");
+    const b = vi.fn();
+    await request(buildAndroid({}, b).app).get("/attest/challenge");
+    expect(a).not.toHaveBeenCalled();
+    expect(b).not.toHaveBeenCalled();
   });
 });

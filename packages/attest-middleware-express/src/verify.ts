@@ -33,6 +33,10 @@ const loadGoogle = lazyPeer(
   () => import("@attest-toolkit/google"),
 );
 
+// Standard API tokens are documented only as signed and encrypted. Check charset and length now;
+// tighten the segment count after B6 records a real Standard token.
+const TOKEN_SHAPE = /^[A-Za-z0-9_.-]{1,16384}$/;
+
 export interface VerifyRequestInput {
   method: string;
   path: string;
@@ -166,6 +170,11 @@ export async function verifyAttestedRequest(
   if (platform === "android" && deps.google) {
     const token = header(input.headers, ATTEST_HEADERS.token);
     if (!token) {
+      return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
+    }
+    // I9: Google's decode quota is shared. A token with the wrong charset or
+    // length is rejected without spending a decode call.
+    if (!TOKEN_SHAPE.test(token)) {
       return { verdict: failVerdict("android", "SIGNATURE_INVALID") };
     }
     const result = await (

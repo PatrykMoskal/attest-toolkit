@@ -192,3 +192,27 @@ describe("A7 - google.maxTokenAgeSec reaches the verifier config", () => {
     expect(setup.google?.config.maxTokenAgeSec).toBe(30);
   });
 });
+
+describe("M1 - package name consistency", () => {
+  const google = { packageName: "com.b", cloudProjectNumber: "1" };
+  it("resolveAttestSetup throws when googleHooks.packageName differs from config.google.packageName", () => {
+    expect(() =>
+      resolveAttestSetup(
+        deps(
+          { mode: "real", google },
+          { googleHooks: { decodeToken: vi.fn(), packageName: "com.other" } },
+        ),
+      ),
+    ).toThrow(/packageName/);
+  });
+  it("accepts a matching packageName", () => {
+    expect(() =>
+      resolveAttestSetup(
+        deps(
+          { mode: "real", google },
+          { googleHooks: { decodeToken: vi.fn(), packageName: "com.b" } },
+        ),
+      ),
+    ).not.toThrow();
+  });
+});

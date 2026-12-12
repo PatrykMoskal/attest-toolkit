@@ -60,7 +60,9 @@ A request with a `Content-Encoding` other than `identity` gets 415 `unsupported_
 
 ## Proxies and client IP
 
-Rate limits use the client IP. Behind a reverse proxy, every request shows the proxy IP unless you set `config.trustProxy`.
+A proxy must not rewrite the request path or query string. The client signs `PATH` as sent, so a rewrite (for example stripping a `/api` prefix) changes the signed request, so it gets 403: `HASH_MISMATCH` on Android, `SIGNATURE_INVALID` on iOS. Use a proxy that forwards the path unchanged, or mount the routes at the public path.
+
+Rate limits use the client IP. Behind a reverse proxy, every request shows the proxy IP unless you set `config.trustProxy`. If a request carries `X-Forwarded-For` while `trustProxy` is `false`, `onError` is called once with cause `trust_proxy_unset`. Size `rateLimits.verifyPerIpPerMinute` (optional, no default) for carrier-grade NAT: many mobile users can share one IP, so a low value rejects real users. Build deps once and reuse them, or pass `rateLimit`, so routes share the verify budget.
 
 <!-- snippet: docs/snippets/trust-proxy.ts -->
 ```ts
@@ -118,9 +120,9 @@ app.use(
 );
 ```
 
-- Keys use the hash tag `{attest}`: `${prefix}{attest}:nonce:<n>` and `${prefix}{attest}:key:<id>`. All keys stay in one Redis Cluster slot, so the Lua scripts run atomically.
+- Keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`. Each Lua script touches one key, so it is atomic on Redis Cluster without a hash tag. Keys from rc.0 are not migrated: devices re-attest and in-flight nonces expire. Upgrading from rc.0 needs a stop-the-world cutover, because the two layouts cannot read each other's nonces (a mixed fleet gives 403 `NONCE_UNKNOWN`). In order: (1) stop or drain every rc.0 instance; (2) delete the rc.0 hash-tagged keys and any untagged `<prefix>key:*` records left from before rc.0 (the rc.0 migration copied them and may have kept the originals); (3) start rc.1.
 - `RedisAttestStore(redis, { prefix?, keyTtlSec? })`. `prefix` must end with `:`.
-- `RedisRateLimiter(redis, { prefix? })`. The limiter has the same hash tag.
+- `RedisRateLimiter(redis, { prefix? })`. Its keys are `${prefix}rl:<key>`, for example `${prefix}rl:verify:ip:<ip>`.
 - If Redis fails, the server answers 503 `attest_unavailable`. It never allows the request.
 
 ## Custom Google decoder

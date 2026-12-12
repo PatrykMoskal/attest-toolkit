@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import {describeAttestError} from './src/attestErrors';
 import {appConfig} from './src/config';
+import {createDemoRequests, type DemoResult} from './src/demoRequests';
 
 export default function App() {
   const [amount, setAmount] = useState('10');
@@ -59,6 +60,27 @@ export default function App() {
     }
   }, [send]);
 
+  const demo = useCallback(
+    async (name: string, run: () => Promise<DemoResult>) => {
+      try {
+        const {status, body: text} = await run();
+        setBody(text);
+        addLog(`${name} HTTP ${status}`);
+      } catch (e) {
+        addLog(`${name} failed: ${String(e)}`);
+      }
+    },
+    [],
+  );
+
+  // Built per press so the demo always uses the current config; dev builds only.
+  const demoRequests = () =>
+    createDemoRequests({
+      signRequest: req => AttestClient.signRequest(req),
+      fetch,
+      baseUrl: appConfig.apiUrl,
+    });
+
   return (
     <SafeAreaView style={styles.root}>
       <Text style={styles.title}>Attest Bank (host demo)</Text>
@@ -74,6 +96,24 @@ export default function App() {
         <Button title="Setup attest" onPress={setup} />
         <Button title="Send transfer" onPress={transfer} />
       </View>
+      {__DEV__ && (
+        <View style={styles.row}>
+          <Button
+            title="Tamper body"
+            onPress={() => demo('Tamper', () => demoRequests().tamper())}
+          />
+          <Button
+            title="Replay request"
+            onPress={() => demo('Replay', () => demoRequests().replay())}
+          />
+          <Button
+            title="Send unverified"
+            onPress={() =>
+              demo('Unverified', () => demoRequests().unverified())
+            }
+          />
+        </View>
+      )}
       <Text style={styles.section}>Response body</Text>
       <ScrollView style={styles.panel}>
         <Text style={styles.mono}>{body || 'No response yet'}</Text>

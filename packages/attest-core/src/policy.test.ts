@@ -64,10 +64,10 @@ describe("evaluatePolicy", () => {
     expect(evaluatePolicy(verdict, policy)).toBe("deny");
   });
 
-  it("fails when not trusted", () => {
+  it("denies when not trusted, whatever onFail says", () => {
     const policy = require({ app: "genuine" }).onFail("step-up").build();
     const verdict: Verdict = { ...trustedVerdict, trusted: false };
-    expect(evaluatePolicy(verdict, policy)).toBe("step-up");
+    expect(evaluatePolicy(verdict, policy)).toBe("deny");
   });
 
   it.each([
@@ -99,7 +99,34 @@ describe("evaluatePolicy", () => {
     expect(evaluatePolicy(verdict, policy)).toBe("deny");
   });
 
-  it("still steps up DEVICE_INTEGRITY_LOW when onFail is step-up", () => {
+  it("an untrusted verdict with only soft reasons is denied even under onFail(allow)", () => {
+    const policy = require({}).onFail("allow").build();
+    const verdict: Verdict = {
+      ...trustedVerdict,
+      trusted: false,
+      device: "standard",
+      reasons: ["APP_UNRECOGNIZED"],
+    };
+    expect(evaluatePolicy(verdict, policy)).toBe("deny");
+  });
+
+  it("an unverified verdict still follows onUnverified", () => {
+    expect(
+      evaluatePolicy(
+        unverifiedVerdict(),
+        require({}).onUnverified("step-up").onFail("deny").build(),
+      ),
+    ).toBe("step-up");
+  });
+
+  it("steps up a trusted verdict that misses a requirement when onFail is step-up", () => {
+    const policy = require({ device: ["strong"] })
+      .onFail("step-up")
+      .build();
+    expect(evaluatePolicy({ ...trustedVerdict, device: "basic" }, policy)).toBe("step-up");
+  });
+
+  it("denies DEVICE_INTEGRITY_LOW when untrusted, even when onFail is step-up", () => {
     const policy = require({}).onUnverified("deny").onFail("step-up").build();
     const verdict: Verdict = {
       ...trustedVerdict,
@@ -107,10 +134,10 @@ describe("evaluatePolicy", () => {
       device: "none",
       reasons: ["DEVICE_INTEGRITY_LOW"],
     };
-    expect(evaluatePolicy(verdict, policy)).toBe("step-up");
+    expect(evaluatePolicy(verdict, policy)).toBe("deny");
   });
 
-  it("still steps up APP_UNRECOGNIZED when onFail is step-up", () => {
+  it("denies APP_UNRECOGNIZED when untrusted, even when onFail is step-up", () => {
     const policy = require({}).onUnverified("deny").onFail("step-up").build();
     const verdict: Verdict = {
       ...trustedVerdict,
@@ -118,7 +145,7 @@ describe("evaluatePolicy", () => {
       app: "unrecognized",
       reasons: ["APP_UNRECOGNIZED"],
     };
-    expect(evaluatePolicy(verdict, policy)).toBe("step-up");
+    expect(evaluatePolicy(verdict, policy)).toBe("deny");
   });
 
   it("still allows unverified when onUnverified is allow", () => {

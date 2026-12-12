@@ -108,8 +108,9 @@ export function evaluatePolicy(verdict: Verdict, config: PolicyConfig): PolicyAc
     return config.onUnverified;
   }
 
+  // An untrusted verdict carries no valid proof: onFail never admits it.
   if (!verdict.trusted) {
-    return config.onFail;
+    return "deny";
   }
 
   const { requirements } = config;

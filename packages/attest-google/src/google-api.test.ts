@@ -27,6 +27,16 @@ function httpError(status: number, shape: "response" | "status" | "code" = "resp
 
 afterEach(() => vi.useRealTimers());
 
+describe("M1 hooks expose packageName", () => {
+  it("returns the configured packageName on the hooks", () => {
+    const hooks = createGoogleApiDecodeHooks({
+      packageName: "com.example.bank",
+      client: clientWith(() => Promise.resolve({ data: {} })),
+    });
+    expect(hooks.packageName).toBe("com.example.bank");
+  });
+});
+
 describe("A8 createGoogleApiDecodeHooks", () => {
   it.each([0, -1, NaN, Infinity, 1.5, 2147483648])(
     "timeoutMs %s throws TypeError at creation",

@@ -1,7 +1,6 @@
 import {
   AttestDependencyError,
   computeClientHash,
-  computeClientHashHex,
   encodeClientHashBase64,
   evaluatePolicy,
   require,
@@ -13,6 +12,16 @@ import {
   verifyAndroidToken,
   type PlayIntegrityPayload,
 } from "./verifier.js";
+
+async function computeClientHashHex(
+  method: string,
+  path: string,
+  nonce: string,
+  body: Uint8Array,
+): Promise<string> {
+  const hash = await computeClientHash(method, path, nonce, body);
+  return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 describe("A6 — Android mapping (K4, K5)", () => {
   const cfg = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };

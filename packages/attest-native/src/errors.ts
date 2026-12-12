@@ -2,6 +2,7 @@ export type AttestErrorCode =
   | "E_NOT_CONFIGURED"
   | "E_UNSUPPORTED"
   | "E_NONCE_TIMEOUT"
+  | "E_TIMEOUT"
   | "E_ATTEST_REJECTED"
   | "E_KEY_INVALID"
   | "E_KEYCHAIN"
@@ -12,6 +13,7 @@ const FIXED_CODES: ReadonlySet<string> = new Set([
   "E_NOT_CONFIGURED",
   "E_UNSUPPORTED",
   "E_NONCE_TIMEOUT",
+  "E_TIMEOUT",
   "E_ATTEST_REJECTED",
   "E_KEY_INVALID",
   "E_KEYCHAIN",

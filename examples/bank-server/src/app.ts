@@ -7,6 +7,15 @@ import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis"
 import express from "express";
 import { Redis } from "ioredis";
 
+function validationCategories(value: string | undefined): number[] | undefined {
+  if (!value) return undefined;
+  const list = value.split(",").map((part) => part.trim());
+  if (!list.every((part) => /^\d+$/.test(part))) {
+    throw new Error("APPLE_VALIDATION_CATEGORIES must be comma-separated integers");
+  }
+  return list.map(Number);
+}
+
 export function createBankServer(env: Readonly<Record<string, string | undefined>>) {
   const mode = env.ATTEST_MODE === "mock" ? "mock" : "real";
   const dev = isDevEnvironment(env.NODE_ENV);
@@ -33,7 +42,9 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
       appIds: [appleId],
       allowDevelopmentEnvironment: dev,
       // Dev-signed builds report validation category 3; never allow 3 in production.
-      allowedValidationCategories: dev ? [3, 4] : [4],
+      // APPLE_VALIDATION_CATEGORIES (for example "2,4" for TestFlight) overrides the default.
+      allowedValidationCategories:
+        validationCategories(env.APPLE_VALIDATION_CATEGORIES) ?? (dev ? [3, 4] : [4]),
     };
     if (mode === "real") deps.appleHooks = createNodeAppAttestHooks();
   }
@@ -66,7 +77,7 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
   }
 
   const policy = require({ app: "genuine", device: ["strong", "standard"] })
-    .onUnverified("deny")
+    .onUnverified("step-up")
     .onFail("step-up")
     .build();
 
@@ -81,6 +92,7 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
   return {
     app,
     mode,
+    config,
     async close() {
       if (redis?.status === "ready") await redis.quit().catch(() => redis.disconnect());
       else redis?.disconnect();

@@ -1,3 +1,4 @@
+// Public API, frozen by SPEC 7.12 and src/api-surface.test.ts.
 export {
   createAttestRouter,
   attest,
@@ -5,21 +6,17 @@ export {
   type AttestOptions,
   type CreateAttestRouterOptions,
 } from "./middleware.js";
-export {
-  createAttestErrorHandler,
-  wrapAsync,
-  type AttestErrorCause,
-  type AttestErrorContext,
-  type AttestStage,
-  type OnAttestError,
+export type {
+  AttestErrorCause,
+  AttestErrorContext,
+  AttestStage,
+  OnAttestError,
 } from "./async-errors.js";
-export {
-  rejectionFor,
-  sendAttestError,
-  type AttestErrorBody,
-  type AttestErrorCode,
-} from "./responses.js";
-export { verifyAttestedRequest, applyPolicy } from "./verify.js";
 export { attestRawBodyVerify, rawBodyCapture } from "./body.js";
-export type { AttestRequest, AttestVerdictEvent, RateLimiter } from "./types.js";
+export type {
+  AttestMiddlewareDeps,
+  AttestRequest,
+  AttestVerdictEvent,
+  RateLimiter,
+} from "./types.js";
 export { InMemoryRateLimiter, type InMemoryRateLimiterOptions } from "./rate-limit.js";

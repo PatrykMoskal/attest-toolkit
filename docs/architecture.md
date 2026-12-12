@@ -58,7 +58,7 @@ attest-toolkit/
 | `packages/attest-apple` | Attestation/assertion verification orchestration using injectable `AppleVerifyHooks` |
 | `packages/attest-google` | Play Integrity payload mapping and request-hash binding checks |
 | `packages/attest-store-*` | Nonce consumption and App Attest counter CAS |
-| `packages/attest-middleware-express` | `GET /attest/challenge`, `POST /attest`, `attest()` middleware, `verifyAttestedRequest` |
+| `packages/attest-middleware-express` | `GET /attest/challenge`, `POST /attest`, `attest()` middleware |
 | `examples/bank-server` | Minimal integrator: memory store, mock mode, `/transfer` protected route |
 | `examples/bank-host` | Metro RN app calling `AttestClient` against `bank-server` |
 | `docs/adr` | Recorded tradeoffs (ports/adapters, raw-body hash, KEY_UNKNOWN, mock vs real, etc.) |
@@ -114,7 +114,7 @@ Vertical slice follows **ports and adapters** (`docs/adr/0001-ports-and-adapters
 | Demo API | `pnpm run demo:server` → `examples/bank-server/src/index.ts` | Listens on `PORT` (default 3001) |
 | Demo Metro | `pnpm --filter bank-host start` | Bundles RN app with linked `@attest-toolkit/native` |
 | Library (core) | `packages/attest-core/src/index.ts` | Published surface via `dist/index.js` |
-| Library (middleware) | `packages/attest-middleware-express/src/index.ts` | `createAttestRouter`, `attest`, `verifyAttestedRequest` |
+| Library (middleware) | `packages/attest-middleware-express/src/index.ts` | `createAttestRouter`, `attest`, `attestMiddleware` |
 | RN public API | `packages/attest-native/src/index.tsx` | Default export `AttestClient` |
 
 ## Key user flows
@@ -135,7 +135,7 @@ sequenceDiagram
   Srv-->>NC: nonce
   NC-->>App: X-Attest-* headers (mock verdict in mock mode)
   App->>Srv: POST /transfer + headers + same body bytes
-  Srv->>Srv: consumeNonce, verifyAttestedRequest
+  Srv->>Srv: consumeNonce, verify proof
   Srv->>Core: evaluatePolicy
   Srv-->>App: 200 + verdict or 403/428
 ```
@@ -159,7 +159,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  participant Client as iOS app (intended)
+  participant Client as iOS app
   participant Srv as createAttestRouter
   participant Store as AttestStore
   participant Apple as @attest-toolkit/apple hooks
@@ -179,7 +179,7 @@ sequenceDiagram
 | Verification | `packages/attest-apple/src/verifier.ts` `verifyIosAttestation` |
 | Persist key | `packages/attest-store-memory/src/memory-store.ts` (or Redis equivalent) |
 
-**Note:** `packages/attest-native/ios/AttestModule.swift` `attest()` currently calls `generateKey` and saves to Keychain only; it does **not** call `POST /attest` in this repository (see Open questions).
+**Note:** The iOS client registers the key through `POST {base}/attest`: `AttestModule.swift` `attest()` calls the attestor, which expects 204. No device run is recorded yet (see Open questions).
 
 ### Flow: iOS signed request (real mode)
 
@@ -245,6 +245,7 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 | `PORT` | `bank-server` | Listen port (default 3001) |
 | `ATTEST_MODE` | `bank-server` | `mock` \| `real` |
 | `APPLE_APP_ID` | `bank-server` | Apple app id list entry |
+| `APPLE_VALIDATION_CATEGORIES` | `bank-server` | Comma-separated allowed validation categories, for example `2,4` (default `4`, or `3,4` in development) |
 | `ANDROID_PACKAGE` | `bank-server` | Play package name |
 | `GCP_PROJECT_NUMBER` | `bank-server` | Google Cloud project for Integrity |
 | `BANK_API_URL` | `bank-host` (optional) | Override API base URL |
@@ -307,8 +308,5 @@ This toolkit is **not** end-user authentication. It attests **app + device** int
 ## Open questions
 
 - **TurboModule migration:** When will Codegen specs and New Architecture modules replace bridge modules in `@attest-toolkit/native`?
-- **iOS client registration:** Who should implement `attestKey` + `POST /attest` — native module only, or JS helper? Current `attest()` stops after `generateKey`.
-- **Android Play Integrity:** `AttestModule.kt` uses a placeholder token; `play:integrity` is on the classpath but not invoked — track against SPEC milestones.
-- **KEY_UNKNOWN auto-recovery:** `packages/attest-native/src/http.ts` references `GET/HEAD /attest/health-key-unknown`, which is **not** defined in `@attest-toolkit/middleware-express`; recovery is not wired into `AttestClient.signRequest`.
-- **Production Apple/Google hooks:** `bank-server` wires `appleHooks` (`createNodeAppAttestHooks()`) in real mode only; it also wires the Android decoder, `createGoogleApiDecodeHooks` (`@attest-toolkit/google`), when `GOOGLE_APPLICATION_CREDENTIALS_JSON` is set.
-- **Swift hashing CI:** `.github/workflows/ci.yml` references a Swift test package path that may not exist under `packages/attest-native/ios/` (only `AttestHashing.swift` in tree).
+- **Device verification:** The real-device paths (iOS registration and assertion, the Android Play Integrity token, `KEY_UNKNOWN` recovery end to end) have unit coverage with synthetic hooks; recorded device fixtures (B6) are pending. See [ROADMAP.md](../ROADMAP.md).
+- **Swift hashing CI:** The `ios` CI job runs `swift test` on `packages/attest-native/ios/AttestKit`, but the shared hashing vectors have not been run on a physical device.

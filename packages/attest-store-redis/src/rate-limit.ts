@@ -15,8 +15,8 @@ interface ScriptCommands {
  * when the key has no TTL, so the window starts at the first hit and later hits
  * never extend it. It uses no EXPIRE option, so it does not need Redis 7.
  *
- * Cluster: keys are `${prefix}{attest}:rl:<key>`, the same `{attest}` hash tag
- * as `RedisAttestStore`.
+ * Cluster: keys are `${prefix}rl:<key>`. The script touches one key, so it is
+ * Cluster-safe without a hash tag.
  */
 export class RedisRateLimiter {
   private readonly prefix: string;
@@ -41,7 +41,7 @@ export class RedisRateLimiter {
       throw new TypeError("windowSec must be a positive integer");
     }
     const result = await this.scripts.attestRateHit(
-      `${this.prefix}{attest}:rl:${key}`,
+      `${this.prefix}rl:${key}`,
       String(limit),
       String(windowSec),
     );

@@ -47,6 +47,15 @@ export function resolveAttestSetup(deps: AttestMiddlewareDeps): AttestSetup {
   if (deps.googleHooks && !config.google) {
     throw new TypeError("attest: googleHooks needs config.google");
   }
+  if (
+    deps.googleHooks?.packageName !== undefined &&
+    config.google &&
+    deps.googleHooks.packageName !== config.google.packageName
+  ) {
+    throw new TypeError(
+      "attest: googleHooks.packageName differs from config.google.packageName; use one package name",
+    );
+  }
   const setup: AttestSetup = { config };
   if (deps.appleHooks && config.apple) {
     setup.apple = {

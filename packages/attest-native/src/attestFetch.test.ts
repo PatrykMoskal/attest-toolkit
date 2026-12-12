@@ -12,7 +12,7 @@ const native = vi.hoisted(() => ({
 vi.mock("./NativeAttest", () => ({ getAttestModule: () => native }));
 
 import { bodyToBase64 } from "./base64";
-import { AttestClient } from "./index";
+import { AttestClient, AttestError } from "./index";
 
 const BASE = "https://api.example.com/v1";
 const vectors = JSON.parse(
@@ -37,7 +37,11 @@ beforeEach(async () => {
   native.signRequest.mockResolvedValue({ "x-attest-test": "1" });
   await AttestClient.configure({ baseUrl: BASE, mode: "mock" });
 });
-afterEach(() => vi.unstubAllGlobals());
+const realAny: unknown = (AbortSignal as { any?: unknown }).any;
+afterEach(() => {
+  vi.unstubAllGlobals();
+  (AbortSignal as { any?: unknown }).any = realAny;
+});
 
 const signedPaths = () => native.signRequest.mock.calls.map((c) => (c[0] as { path: string }).path);
 
@@ -308,4 +312,233 @@ describe("React Native URL polyfill", () => {
       globalThis.URL = Real;
     }
   });
+});
+
+describe("attestFetch timeout and abort", () => {
+  const never = () => new Promise<Response>(() => {});
+  afterEach(() => vi.useRealTimers());
+
+  it("a fetch that never resolves rejects with E_TIMEOUT at requestTimeoutMs and the next queued attestFetch proceeds", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    fetchMock.mockImplementationOnce(never);
+    const first = AttestClient.attestFetch("/a").catch((e: unknown) => e);
+    const second = AttestClient.attestFetch("/b");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await first).toMatchObject({ name: "AttestError", code: "E_TIMEOUT" });
+    expect(await second).toBeInstanceOf(Response);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("defaults to 30000 ms", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock" });
+    fetchMock.mockImplementationOnce(never);
+    const p = AttestClient.attestFetch("/a").catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toMatchObject({ code: "E_TIMEOUT" });
+  });
+
+  it("each KEY_UNKNOWN recovery attempt gets its own timeout", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    fetchMock.mockImplementationOnce(() => {
+      return new Promise<Response>((res) => setTimeout(() => res(unknownKey()), 600));
+    });
+    fetchMock.mockImplementationOnce(() => {
+      return new Promise<Response>((res) => setTimeout(() => res(new Response("ok")), 600));
+    });
+    const p = AttestClient.attestFetch("/a");
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(await (await p).text()).toBe("ok");
+  });
+
+  it("requestTimeoutMs 0 disables the timeout", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 0 });
+    let resolve!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (resolve = r)));
+    let settled = false;
+    const p = AttestClient.attestFetch("/a").finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(settled).toBe(false);
+    resolve(new Response("late"));
+    expect(await (await p).text()).toBe("late");
+  });
+
+  it("does not send requestTimeoutMs to the native module", async () => {
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 5 });
+    expect(native.configure).toHaveBeenLastCalledWith({ baseUrl: BASE, mode: "mock" });
+  });
+
+  it("an already-aborted signal rejects without signing", async () => {
+    const ac = new AbortController();
+    ac.abort();
+    await expect(AttestClient.attestFetch("/a", { signal: ac.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(native.signRequest).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("a caller abort during fetch rejects with AbortError", async () => {
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      return new Promise<Response>((_res, rej) => {
+        init.signal!.addEventListener("abort", () => rej(init.signal!.reason));
+      });
+    });
+    const p = AttestClient.attestFetch("/a", { signal: ac.signal });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    ac.abort();
+    const err = await p.catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(AttestError);
+    expect(err).toBe(ac.signal.reason);
+    expect((err as Error).name).toBe("AbortError");
+  });
+
+  it("a shared caller signal does not accumulate abort listeners", async () => {
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    for (let i = 0; i < 5; i++) {
+      fetchMock.mockResolvedValueOnce(new Response("ok"));
+      await AttestClient.attestFetch("/a", { signal: ac.signal });
+    }
+    const count = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === "abort").length;
+    expect(count(add) - count(remove)).toBe(0);
+  });
+
+  it("without AbortSignal.any the fallback listener is removed too", async () => {
+    (AbortSignal as { any?: unknown }).any = undefined;
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    fetchMock.mockResolvedValueOnce(new Response("ok"));
+    await AttestClient.attestFetch("/a", { signal: ac.signal });
+    expect(add.mock.calls.filter((c) => c[0] === "abort").length).toBeGreaterThan(0);
+    expect(remove.mock.calls.filter((c) => c[0] === "abort").length).toBe(
+      add.mock.calls.filter((c) => c[0] === "abort").length,
+    );
+  });
+
+  it("on React Native a leaky AbortSignal.any is not used", async () => {
+    vi.stubGlobal("navigator", { product: "ReactNative" });
+    (AbortSignal as { any?: unknown }).any = (sources: AbortSignal[]) => {
+      for (const s of sources) s.addEventListener("abort", () => {});
+      return new AbortController().signal;
+    };
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    for (let i = 0; i < 3; i++) {
+      fetchMock.mockResolvedValueOnce(new Response("ok"));
+      await AttestClient.attestFetch("/a", { signal: ac.signal });
+    }
+    const n = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === "abort").length;
+    expect(n(add)).toBeGreaterThan(0);
+    expect(n(add) - n(remove)).toBe(0);
+  });
+
+  it("the fallback listener is removed after a timeout and after a caller abort", async () => {
+    (AbortSignal as { any?: unknown }).any = undefined;
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    const ac = new AbortController();
+    const add = vi.spyOn(ac.signal, "addEventListener");
+    const remove = vi.spyOn(ac.signal, "removeEventListener");
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    const timedOut = AttestClient.attestFetch("/a", { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await timedOut).toMatchObject({ code: "E_TIMEOUT" });
+    fetchMock.mockImplementationOnce(
+      (_u: string, init: RequestInit) =>
+        new Promise<Response>((_res, rej) =>
+          init.signal!.addEventListener("abort", () => rej(init.signal!.reason)),
+        ),
+    );
+    const aborted = AttestClient.attestFetch("/b", { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    ac.abort();
+    await aborted;
+    const n = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === "abort").length;
+    expect(n(add)).toBeGreaterThan(0);
+    expect(n(add) - n(remove)).toBe(0);
+  });
+
+  it("a caller abort while reading the body rejects res.text()", async () => {
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      const stream = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode("partial"));
+          init.signal!.addEventListener("abort", () => c.error(init.signal!.reason));
+        },
+      });
+      return Promise.resolve(new Response(stream));
+    });
+    const res = await AttestClient.attestFetch("/a", { signal: ac.signal });
+    const text = res.text();
+    ac.abort();
+    await expect(text).rejects.toBeDefined();
+  });
+
+  it("a stalled 401 body times out with E_TIMEOUT and the next request proceeds", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    fetchMock.mockImplementationOnce((_u: string, init: RequestInit) => {
+      const stream = new ReadableStream({
+        start(c) {
+          init.signal!.addEventListener("abort", () => c.error(init.signal!.reason));
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 401 }));
+    });
+    const first = AttestClient.attestFetch("/a").catch((e: unknown) => e);
+    const second = AttestClient.attestFetch("/b");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await first).toMatchObject({ code: "E_TIMEOUT" });
+    expect(await second).toBeInstanceOf(Response);
+  });
+
+  it("timeout and caller abort together settle and the queue proceeds", async () => {
+    vi.useFakeTimers();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: 1000 });
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce(never);
+    const first = AttestClient.attestFetch("/a", { signal: ac.signal }).catch((e: unknown) => e);
+    const second = AttestClient.attestFetch("/b");
+    await vi.advanceTimersByTimeAsync(999);
+    ac.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await first).toBeDefined();
+    expect(await second).toBeInstanceOf(Response);
+  });
+
+  it("an abort of a queued request rejects it before signing (M12)", async () => {
+    let release!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
+    const a = AttestClient.attestFetch("/a");
+    const ac = new AbortController();
+    const b = AttestClient.attestFetch("/b", { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    ac.abort();
+    release(new Response("ok"));
+    await a;
+    expect(await b).toBe(ac.signal.reason);
+    expect(native.signRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 2147483648])(
+    "rejects requestTimeoutMs %s with E_NOT_CONFIGURED",
+    async (v) => {
+      await expect(
+        AttestClient.configure({ baseUrl: BASE, mode: "mock", requestTimeoutMs: v }),
+      ).rejects.toMatchObject({ code: "E_NOT_CONFIGURED" });
+    },
+  );
 });

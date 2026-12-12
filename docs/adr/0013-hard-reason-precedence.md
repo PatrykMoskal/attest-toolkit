@@ -27,7 +27,8 @@ turn a failed proof into a step-up. Source: K5, S6.
 ## Consequences
 
 - A new `ReasonCode` needs a class, or the build fails.
-- A host cannot soften a hard reason. Soft reasons are the only ones that
-  `onFail` can change.
+- A host cannot soften a hard reason. `onFail` acts only on trusted verdicts
+  that miss a requirement; untrusted verdicts other than `device: "unverified"` deny whatever their
+  reasons (hard reasons deny first); unverified ones get `onUnverified` (O-I3).
 - Adding a code, or moving a code between classes, changes `Verdict`
   behavior. It needs a major release.

@@ -212,11 +212,10 @@ export async function verifyIosAssertion(
 }
 
 function baseVerdict(environment: string, keyId: string, extraReasons: ReasonCode[]): Verdict {
-  const app = environment === "production" ? "genuine" : ("unknown" as const);
   return {
     trusted: false,
     platform: "ios",
-    app,
+    app: "genuine",
     device: "strong",
     risk: "high",
     reasons: extraReasons,

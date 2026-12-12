@@ -192,6 +192,7 @@ export function createGoogleApiDecodeHooksWithImporter(
   };
 
   return {
+    packageName: opts.packageName,
     async decodeToken(token) {
       const client = await getClient();
       const controller = new AbortController();

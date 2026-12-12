@@ -2,7 +2,17 @@ import { Redis } from "ioredis";
 import net from "node:net";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { computeClientHash, encodeClientHashBase64 } from "@attest-toolkit/core";
 import { createBankServer } from "./app.js";
+
+// Fake Play Integrity decode: the "token" is the base64url JSON payload (the server checks the token charset).
+vi.mock("@attest-toolkit/google", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@attest-toolkit/google")>()),
+  createGoogleApiDecodeHooks: () => ({
+    decodeToken: async (token: string) =>
+      JSON.parse(Buffer.from(token, "base64url").toString()) as object,
+  }),
+}));
 
 type Env = Record<string, string | undefined>;
 
@@ -69,12 +79,23 @@ describe("createBankServer", () => {
     expect((await challenge("203.0.113.2")).status).toBe(200);
   });
 
-  it("Apple-only real config starts; an android request is unverified and denied", async () => {
+  it("Apple-only real config starts; an android request is unverified and steps up", async () => {
     const { app } = build({ NODE_ENV: "production", APPLE_APP_ID: "TEAM123456.com.bankhost" });
     const res = await request(app).post("/transfer").set("X-Attest-Platform", "android").send({});
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(428);
     expect(Object.keys(res.body).sort()).toEqual(["error", "reasons"]);
     expect(res.body).not.toHaveProperty("verdict");
+  });
+
+  it("APPLE_VALIDATION_CATEGORIES sets allowedValidationCategories", () => {
+    const base = { NODE_ENV: "production", APPLE_APP_ID: "TEAM123456.com.bankhost" };
+    expect(build({ ...base, APPLE_VALIDATION_CATEGORIES: "2, 4" }).config.apple).toMatchObject({
+      allowedValidationCategories: [2, 4],
+    });
+    expect(build(base).config.apple).toMatchObject({ allowedValidationCategories: [4] });
+    expect(() => build({ ...base, APPLE_VALIDATION_CATEGORIES: "x" })).toThrow(
+      /APPLE_VALIDATION_CATEGORIES/,
+    );
   });
 
   it("mock success response has no verdict", async () => {
@@ -162,5 +183,90 @@ describe("createBankServer", () => {
     } finally {
       disconnect.mockRestore();
     }
+  });
+});
+
+describe("R3 demo policy (real mode, fake Android hooks)", () => {
+  const env = {
+    NODE_ENV: "production",
+    ANDROID_PACKAGE: "com.bankhost",
+    GCP_PROJECT_NUMBER: "123",
+    GOOGLE_APPLICATION_CREDENTIALS_JSON: "{}",
+  };
+  const body = '{"amount":10}';
+  const open: Array<{ close(): Promise<void> }> = [];
+  afterEach(async () => {
+    await Promise.all(open.splice(0).map((s) => s.close()));
+  });
+
+  async function setup() {
+    const server = createBankServer(env);
+    open.push(server);
+    const nonce = (await request(server.app).get("/attest/challenge")).body.nonce as string;
+    return { app: server.app, nonce };
+  }
+
+  // What the device signs: a token bound to the hash of the body it signed.
+  async function token(nonce: string, signedBody: string) {
+    const hash = await computeClientHash(
+      "POST",
+      "/transfer",
+      nonce,
+      new TextEncoder().encode(signedBody),
+    );
+    const payload = {
+      requestDetails: {
+        timestampMillis: String(Date.now()),
+        requestHash: encodeClientHashBase64(hash),
+        requestPackageName: "com.bankhost",
+      },
+      appIntegrity: { appRecognitionVerdict: "PLAY_RECOGNIZED", packageName: "com.bankhost" },
+      deviceIntegrity: { deviceRecognitionVerdict: ["MEETS_DEVICE_INTEGRITY"] },
+    };
+    return Buffer.from(JSON.stringify(payload)).toString("base64url");
+  }
+
+  const send = (app: Parameters<typeof request>[0], nonce: string, tok: string, sent: string) =>
+    request(app)
+      .post("/transfer")
+      .set("Content-Type", "application/json")
+      .set("X-Attest-Platform", "android")
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Token", tok)
+      .send(sent);
+
+  it("a genuine request gives 200", async () => {
+    const { app, nonce } = await setup();
+    const res = await send(app, nonce, await token(nonce, body), body);
+    expect(res.body).toEqual({ status: "ok", amount: 10 });
+    expect(res.status).toBe(200);
+  });
+
+  it("a tampered body gives 403 HASH_MISMATCH", async () => {
+    const { app, nonce } = await setup();
+    const res = await send(app, nonce, await token(nonce, body), '{"amount":99999}');
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["HASH_MISMATCH"] });
+  });
+
+  it("a replay gives 200 then 403 NONCE_REUSED", async () => {
+    const { app, nonce } = await setup();
+    const tok = await token(nonce, body);
+    expect((await send(app, nonce, tok, body)).status).toBe(200);
+    const second = await send(app, nonce, tok, body);
+    expect(second.status).toBe(403);
+    expect(second.body).toEqual({ error: "attest_denied", reasons: ["NONCE_REUSED"] });
+  });
+
+  it("an unverified request gives 428 step-up", async () => {
+    const { app, nonce } = await setup();
+    const res = await request(app)
+      .post("/transfer")
+      .set("Content-Type", "application/json")
+      .set("X-Attest-Platform", "unverified")
+      .set("X-Attest-Nonce", nonce)
+      .send(body);
+    expect(res.status).toBe(428);
+    expect(res.body.error).toBe("attest_step_up");
   });
 });

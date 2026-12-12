@@ -23,5 +23,5 @@ for plain React Native is the common base. Source: SPEC.md section 9 (D11).
 - An Expo app needs a development build and a prebuild. Expo Go does not
   work.
 - An Expo config plugin is future work. See
-  [future-roadmap.md](../future-roadmap.md).
+  [future-roadmap.md](../archive/future-roadmap.md).
 - Expo users can use the official module instead of this package.

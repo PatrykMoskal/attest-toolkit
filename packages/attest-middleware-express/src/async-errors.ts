@@ -4,7 +4,11 @@ import { sendAttestError } from "./responses.js";
 export type AttestStage = "challenge" | "register" | "verify" | "body";
 
 export type AttestErrorCause =
-  "dependency_failed" | "verifier_not_configured" | "proof_rejected" | "body_stream_error";
+  | "dependency_failed"
+  | "verifier_not_configured"
+  | "proof_rejected"
+  | "body_stream_error"
+  | "trust_proxy_unset";
 
 /** O1: where the failure happened and what kind it was. Never sent to clients. */
 export type AttestErrorContext = { stage: AttestStage; cause: AttestErrorCause };

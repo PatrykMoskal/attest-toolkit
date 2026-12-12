@@ -18,9 +18,7 @@ npm install @attest-toolkit/apple @attest-toolkit/google   # the platforms you s
 | `attestMiddleware(deps, { policy })` | Verification only. You must capture the body yourself. |
 | `attestRawBodyVerify` | `verify` option for a global `express.json()`. |
 | `rawBodyCapture(options)` | Body capture handler (used by `attest()`). |
-| `createAttestErrorHandler({ onError? })`, `wrapAsync` | Error handling helpers. |
 | `InMemoryRateLimiter` | Default rate limiter. One process only. |
-| `verifyAttestedRequest`, `applyPolicy`, `rejectionFor`, `sendAttestError` | Lower-level helpers. |
 
 ```ts
 app.use(createAttestRouter(deps));

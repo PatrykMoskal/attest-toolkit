@@ -21,10 +21,15 @@ become a step-up. Source: SPEC.md section 9 (D7), K2, K3, S6.
   1. A hard reason always gives `deny`. `onUnverified` and `onFail` do not
      change this (S6).
   2. An unverified device gives `onUnverified`.
-  3. `trusted: false`, or an unmet `requirements.app` or `requirements.device`,
-     gives `onFail`.
-  4. Otherwise the result is `allow`.
-- `onFail` applies only to integrity-level (soft) failures.
+  3. A `trusted: false` verdict that is not unverified gives `deny`.
+  4. A trusted verdict with an unmet `requirements.app` or
+     `requirements.device` gives `onFail`.
+  5. Otherwise the result is `allow`.
+- `onFail` applies only to a trusted verdict that misses `requirements.app` or
+  `requirements.device`.
+
+Amendment, 2026-12-11 (O-I3): step 3 is new. Before, `trusted: false` gave
+`onFail`, so `onFail("allow")` could admit an untrusted verdict.
 - The middleware calls `next()` only for `allow`. Any other result is 403 or
   428 (K2).
 

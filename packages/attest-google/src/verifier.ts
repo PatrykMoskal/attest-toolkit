@@ -30,6 +30,8 @@ export interface PlayIntegrityPayload {
 }
 
 export interface GoogleDecodeHooks {
+  /** M1: the package name the hooks decode for. `resolveAttestSetup` checks it against `config.google.packageName`. */
+  packageName?: string;
   decodeToken: (token: string) => Promise<PlayIntegrityPayload>;
 }
 

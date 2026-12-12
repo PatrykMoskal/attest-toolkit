@@ -268,4 +268,19 @@ describe("A5 — environment and validation category", () => {
     expect(res.body).toEqual({ error: "attest_denied", reasons: ["ENVIRONMENT_MISMATCH"] });
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it("a development key under a development config passes require({ app: genuine }) with 200", async () => {
+    const h = hooks();
+    h.verifyAssertion.mockResolvedValue({ signCount: 1 });
+    const { app, store, handler } = build({ mode: "real", apple }, h);
+    await store.saveKey("kid", {
+      publicKey: "pk",
+      counter: 0,
+      environment: "development",
+      createdAt: 0,
+    });
+    const res = await assertWith(app);
+    expect(res.status).toBe(200);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 });

@@ -34,7 +34,7 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 | Android client | ~82 |
 | Examples | ~85 |
 
-These are estimates. No device run has been recorded, so none of the device rows is verified.
+These are estimates. No physical device run has been recorded, so none of the device rows is verified. The simulator gate is in `docs/device-runs/2026-12-12-simulators.md`.
 
 ### Open GA items
 

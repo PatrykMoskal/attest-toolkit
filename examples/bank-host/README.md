@@ -110,7 +110,7 @@ Preconditions that change the Send transfer row:
 | Tamper body | 403, `attest_denied`, `["SIGNATURE_INVALID"]`. Policy: deny. App Attest signs the request hash, so a changed body fails the signature. | 403, `attest_denied`, `["HASH_MISMATCH"]`. Policy: deny. |
 | Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | First send: as Send transfer (200 on a Play-installed build, 428 on a sideloaded debug build). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
 | Send unverified | 428, `attest_step_up`. Policy: step-up. | 428, `attest_step_up`. Policy: step-up. |
-| Server forgets the key | Restart bank-server with the memory store, then press Send transfer. Expect 200. Server log: one 401 `attest_key_unknown`, then `POST /attest` 204, then 200. | not applicable |
+| Server forgets the key | Restart bank-server with the memory store, then press Send transfer. The app log shows `Transfer HTTP 200` and the body panel shows `{"status":"ok","amount":10}`. With `ATTEST_RECORD_DIR` set, recovery writes a new `ios-attestation-*.json` and then an `ios-assertion-*.json`. A transfer that skips re-attest writes only an `ios-assertion-*.json`. | not applicable |
 | Reinstall | Delete the app, reinstall, press Setup attest. New `POST /attest` 204, then Send transfer 200. | not applicable |
 
 The `error` field is the same on both platforms; only the reason codes differ. A hard reason (a failed proof) always denies, even when `onFail` is `step-up`.

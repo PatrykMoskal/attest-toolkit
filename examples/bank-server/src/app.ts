@@ -6,6 +6,7 @@ import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import express from "express";
 import { Redis } from "ioredis";
+import { recordAppleHooks, recordGoogleHooks } from "./recording.js";
 
 function validationCategories(value: string | undefined): number[] | undefined {
   if (!value) return undefined;
@@ -59,6 +60,14 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     }
     config.google = { packageName, cloudProjectNumber: project };
     deps.googleHooks = createGoogleApiDecodeHooks({ credentials, packageName });
+  }
+
+  // B6: development-only verifier recording. Never echo the path.
+  const recordDir = env.ATTEST_RECORD_DIR;
+  if (recordDir) {
+    if (!dev) throw new Error("ATTEST_RECORD_DIR is development-only");
+    if (deps.appleHooks) deps.appleHooks = recordAppleHooks(deps.appleHooks, recordDir);
+    if (deps.googleHooks) deps.googleHooks = recordGoogleHooks(deps.googleHooks, recordDir);
   }
 
   let redis: Redis | undefined;

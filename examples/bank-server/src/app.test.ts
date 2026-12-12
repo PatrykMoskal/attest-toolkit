@@ -1,3 +1,6 @@
+import { mkdtemp, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Redis } from "ioredis";
 import net from "node:net";
 import request from "supertest";
@@ -256,6 +259,26 @@ describe("R3 demo policy (real mode, fake Android hooks)", () => {
     const second = await send(app, nonce, tok, body);
     expect(second.status).toBe(403);
     expect(second.body).toEqual({ error: "attest_denied", reasons: ["NONCE_REUSED"] });
+  });
+
+  it("ATTEST_RECORD_DIR in production refuses to start without echoing the path", () => {
+    const run = () =>
+      createBankServer({ ...env, NODE_ENV: "production", ATTEST_RECORD_DIR: "/secret/dir" });
+    expect(run).toThrow("ATTEST_RECORD_DIR is development-only");
+    expect(run).not.toThrow(/secret/);
+  });
+
+  it("ATTEST_RECORD_DIR in development records a protected Android request", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bank-rec-"));
+    const server = createBankServer({ ...env, NODE_ENV: "development", ATTEST_RECORD_DIR: dir });
+    open.push(server);
+    const nonce = (await request(server.app).get("/attest/challenge")).body.nonce as string;
+    const res = await send(server.app, nonce, await token(nonce, body), body);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok", amount: 10 });
+    const files = await readdir(dir);
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^android-token-/);
   });
 
   it("an unverified request gives 428 step-up", async () => {

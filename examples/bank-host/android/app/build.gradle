@@ -74,12 +74,14 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'org.webkit:android-jsc:+'
 
+def prop = { String name -> findProperty(name)?.toString()?.trim() ?: null }
+
 def hasUploadKey = [
     "BANKHOST_UPLOAD_STORE_FILE",
     "BANKHOST_UPLOAD_STORE_PASSWORD",
     "BANKHOST_UPLOAD_KEY_ALIAS",
     "BANKHOST_UPLOAD_KEY_PASSWORD",
-].every { findProperty(it)?.toString()?.trim() }
+].every { prop(it) }
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -89,11 +91,15 @@ android {
     namespace "com.bankhost"
     defaultConfig {
         // Play needs a package name you own: pass -PbankHostApplicationId=<package>. The server ANDROID_PACKAGE must match.
-        applicationId(findProperty("bankHostApplicationId") ?: "com.bankhost")
+        applicationId(prop("bankHostApplicationId") ?: "com.bankhost")
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Play needs a higher versionCode for each upload: pass -PbankHostVersionCode=<n>.
-        versionCode((findProperty("bankHostVersionCode") ?: "1").toString().toInteger())
+        def vc = prop("bankHostVersionCode") ?: "1"
+        if (!vc.isInteger() || vc.toInteger() < 1) {
+            throw new GradleException("bankHostVersionCode must be a positive integer")
+        }
+        versionCode vc.toInteger()
         versionName "1.0"
     }
     signingConfigs {
@@ -106,10 +112,10 @@ android {
         // D3: the Play upload key, from ~/.gradle/gradle.properties. Without all four, release uses the debug key.
         if (hasUploadKey) {
             release {
-                storeFile file(findProperty("BANKHOST_UPLOAD_STORE_FILE"))
-                storePassword findProperty("BANKHOST_UPLOAD_STORE_PASSWORD")
-                keyAlias findProperty("BANKHOST_UPLOAD_KEY_ALIAS")
-                keyPassword findProperty("BANKHOST_UPLOAD_KEY_PASSWORD")
+                storeFile file(prop("BANKHOST_UPLOAD_STORE_FILE"))
+                storePassword prop("BANKHOST_UPLOAD_STORE_PASSWORD")
+                keyAlias prop("BANKHOST_UPLOAD_KEY_ALIAS")
+                keyPassword prop("BANKHOST_UPLOAD_KEY_PASSWORD")
             }
         }
     }

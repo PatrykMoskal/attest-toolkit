@@ -54,8 +54,14 @@ export async function runWireCheck(deps: {
   attestFetch: WireFetch;
   baseUrl: string;
 }): Promise<WireCheckResult> {
-  const basePath = parseHttpUrl(deps.baseUrl).path;
-  const prefix = basePath === '/' ? '' : basePath;
+  let prefix = '';
+  try {
+    const basePath = parseHttpUrl(deps.baseUrl).path;
+    prefix = basePath === '/' ? '' : basePath;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return {ok: false, failures: [`baseUrl: ${message}`]};
+  }
   const failures: string[] = [];
   for (const c of CASES) {
     try {

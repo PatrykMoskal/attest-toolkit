@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AppleVerifyHooks } from "@attest-toolkit/apple";
@@ -63,6 +63,7 @@ describe("recordAppleHooks / recordGoogleHooks", () => {
     const [only, ...rest] = await records(dir);
     expect(rest).toHaveLength(0);
     expect(only?.file).toMatch(/^ios-attestation-\d+-\d+\.json$/);
+    expect((await stat(join(dir, only!.file))).mode & 0o777).toBe(0o600);
     const rec = only?.rec as Extract<DeviceRecord, { kind: "ios-attestation" }>;
     expect(rec.kind).toBe("ios-attestation");
     expect(rec.recordedAt).toBe("2026-12-12T10:00:00.000Z");

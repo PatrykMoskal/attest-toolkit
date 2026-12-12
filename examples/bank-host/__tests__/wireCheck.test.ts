@@ -80,6 +80,16 @@ describe('runWireCheck', () => {
     expect(result).toEqual({ok: false, failures: ['binary: path']});
   });
 
+  it('reports an invalid baseUrl without throwing', async () => {
+    const result = await runWireCheck({
+      attestFetch: fakeFetch(),
+      baseUrl: 'not-a-valid-url',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]).toMatch(/^baseUrl:/);
+  });
+
   it('reports a non-200 and a thrown fetch without throwing', async () => {
     const http = await runWireCheck({
       attestFetch: fakeFetch(e => (e.path.endsWith('/text') ? 403 : e)),

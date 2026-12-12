@@ -44,7 +44,7 @@ Device work, in order:
 1. **B6 fixtures:** record real iOS and Android fixtures for the verifier tests.
 2. **Milestone 5:** run the bank-host run sheet (`examples/bank-host/README.md`) on a physical iPhone and an Android phone, including the Wire check, `KEY_UNKNOWN` and reinstall rows.
 3. **A8 real token:** verify one real Play Integrity token end to end.
-4. **`KEY_UNKNOWN` end to end:** reinstall on a device and confirm the automatic re-attest.
+4. **`KEY_UNKNOWN` (server forgot key):** run the **Server forgets the key** row in `examples/bank-host/README.md` (restart bank-server with the memory store, then Send transfer). Reinstall is a separate row in that run sheet.
 
 After the device work:
 

@@ -32,7 +32,11 @@ export default function App() {
         `Configured (${appConfig.apiUrl}, ${appConfig.mode}) and attested.`,
       );
     } catch (e) {
-      addLog(`Setup failed: ${String(e)}`);
+      if (e instanceof AttestError) {
+        addLog(`Setup failed [${e.code}]: ${e.message}`);
+      } else {
+        addLog(`Setup failed: ${String(e)}`);
+      }
     }
   }, []);
 

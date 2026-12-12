@@ -1,6 +1,6 @@
 {
   "name": "@attest-toolkit/middleware-express",
-  "version": "1.0.0-rc.0",
+  "version": "1.0.0-rc.1",
   "description": "Express middleware that verifies App Attest and Play Integrity requests",
   "keywords": [
     "attestation",

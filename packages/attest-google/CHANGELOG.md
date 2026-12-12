@@ -1,5 +1,28 @@
 # @attest-toolkit/google
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- 5f344be: Freeze the public export surface (SPEC 7.12). Each package now has an API snapshot test, and every server package exports `./package.json`. The following were internal and are no longer exported (not part of the frozen API):
+
+  - middleware-express: `wrapAsync`, `applyPolicy`, `verifyAttestedRequest`, `rejectionFor`, `sendAttestError`, `createAttestErrorHandler`, types `AttestErrorBody`, `AttestErrorCode`.
+  - store-redis: `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT`.
+  - core: `computeClientHashHex`, `policyActionSchema`, `policyConfigSchema`, `challengeResponseSchema`, `validateProdGuardrails`, `PolicyBuilder` (now type-only; use `require()`), types `AttestPlatform`, `AttestServerMode`, `ProdGuardrailResult`.
+
+- a964ce0: Android hardening.
+
+  - Android tokens with characters outside `A-Za-z0-9_.-` or longer than 16384 characters now give `SIGNATURE_INVALID` without calling Google's decode API.
+  - New optional `rateLimits.verifyPerIpPerMinute` limits verifier calls on protected routes per client IP (429 `rate_limited`). It has no default. Size it for CGNAT.
+  - `createGoogleApiDecodeHooks` exposes `packageName`. Setup throws when it differs from `config.google.packageName`. `google.cloudProjectNumber` is informational only.
+  - `onError` is called once with cause `trust_proxy_unset` when `X-Forwarded-For` is present but `trustProxy` is `false`.
+
+- Updated dependencies [abd32ee]
+- Updated dependencies [5f344be]
+- Updated dependencies [badea3d]
+- Updated dependencies [a964ce0]
+  - @attest-toolkit/core@1.0.0-rc.1
+
 ## 1.0.0-rc.0
 
 ### Major Changes

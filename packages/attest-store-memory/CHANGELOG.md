@@ -1,5 +1,21 @@
 # @attest-toolkit/store-memory
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- 5f344be: Freeze the public export surface (SPEC 7.12). Each package now has an API snapshot test, and every server package exports `./package.json`. The following were internal and are no longer exported (not part of the frozen API):
+
+  - middleware-express: `wrapAsync`, `applyPolicy`, `verifyAttestedRequest`, `rejectionFor`, `sendAttestError`, `createAttestErrorHandler`, types `AttestErrorBody`, `AttestErrorCode`.
+  - store-redis: `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT`.
+  - core: `computeClientHashHex`, `policyActionSchema`, `policyConfigSchema`, `challengeResponseSchema`, `validateProdGuardrails`, `PolicyBuilder` (now type-only; use `require()`), types `AttestPlatform`, `AttestServerMode`, `ProdGuardrailResult`.
+
+- Updated dependencies [abd32ee]
+- Updated dependencies [5f344be]
+- Updated dependencies [badea3d]
+- Updated dependencies [a964ce0]
+  - @attest-toolkit/core@1.0.0-rc.1
+
 ## 1.0.0-rc.0
 
 ### Major Changes

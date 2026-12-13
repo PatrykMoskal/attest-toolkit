@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { parseEnvFile, preflightAndroidDevice } from "./preflight-android-device.mjs";
 
@@ -55,4 +57,34 @@ test("preflightAndroidDevice passes with minimal valid fixture env object + temp
   const result = await preflightAndroidDevice({ env: minimalValidEnv(dir) });
   assert.equal(result.ok, true);
   assert.deepEqual(result.errors, []);
+});
+
+test("CLI never prints GOOGLE_APPLICATION_CREDENTIALS_JSON body", () => {
+  const secret = '{"type":"service_account","client_email":"x@y.iam.gserviceaccount.com"}';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "attest-preflight-cli-"));
+  const envPath = path.join(dir, ".env");
+  fs.writeFileSync(
+    envPath,
+    [
+      "ATTEST_MODE=mock",
+      "NODE_ENV=development",
+      "ANDROID_PACKAGE=com.bankhost",
+      "GCP_PROJECT_NUMBER=1",
+      `GOOGLE_APPLICATION_CREDENTIALS_JSON=${secret}`,
+      `ATTEST_RECORD_DIR=${dir}`,
+      "TRUST_PROXY=1",
+      "",
+    ].join("\n"),
+  );
+  const script = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "preflight-android-device.mjs",
+  );
+  const { stdout, stderr, status } = spawnSync(process.execPath, [script, "--env", envPath], {
+    encoding: "utf8",
+  });
+  assert.equal(status, 1);
+  const out = `${stdout}${stderr}`;
+  assert.ok(!out.includes(secret));
+  assert.ok(!out.includes("gserviceaccount.com"));
 });

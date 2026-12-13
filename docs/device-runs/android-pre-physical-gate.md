@@ -60,8 +60,7 @@ pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && n
 **D1 — Real-mode server start** (do **not** use `pnpm run demo:server`; that is mock-only):
 
 ```bash
-cd examples/bank-server
-node --env-file=.env --import tsx src/index.ts
+pnpm run preflight:android-device && pnpm run demo:server:real
 ```
 
 Logs should show real attestation mode, not the mock banner. Stop the server after the check.

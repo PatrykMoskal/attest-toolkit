@@ -3,18 +3,27 @@
 Committed JSON here comes from **physical device** sessions after personal-data review in `docs/device-runs/*`.
 
 - **Android (D1):** decoded Play Integrity payload only — no encrypted token.
-- **Android (D5):** fixtures pin verdict mapping and **token freshness**, not request-hash binding.
+- **Android (D5):** fixtures pin verdict mapping and **token freshness**, not request-hash binding. Tests align `requestDetails.requestHash` from the fixture `verify` block at runtime; they do not replay the wire nonce or assert hash binding to the original request.
 
 ## `android-token.json`
 
-Produced after a Play **Send transfer 200** row. Schema:
+Produced after a Play **Send transfer 200** row. Promotion steps:
+
+1. Copy `payload` verbatim from the recorder file under `ATTEST_RECORD_DIR`.
+2. Set `verify.bodyB64` to base64 of the UTF-8 transfer JSON the app sent on that 200.
+3. Set `verify.nonce` to a **fixture label** (e.g. `device-fixture-1`), not the wire nonce.
+4. Compute `payloadDigest` = `sha256(JSON.stringify(payload))` (hex) and store it on the fixture.
+5. Fill `expected` from the Send transfer 200 verdict (`ok`, `trusted`, `app`, `device`, `reasons`).
+
+Schema:
 
 | Field | Meaning |
 |-------|---------|
 | `recordedAt` | ISO timestamp from the recorder |
 | `packageName` / `cloudProjectNumber` | Server config at record time |
-| `verify` | `method`, `path`, `nonce`, `bodyB64` for `verifyAndroidToken` |
-| `payload` | `PlayIntegrityPayload` from `ATTEST_RECORD_DIR` |
+| `payloadDigest` | SHA-256 hex of `JSON.stringify(payload)` at promotion (detects accidental payload edits) |
+| `verify` | `method`, `path`, `nonce` (label), `bodyB64` for `verifyAndroidToken` |
+| `payload` | `PlayIntegrityPayload` from `ATTEST_RECORD_DIR` (verbatim) |
 | `expected` | `ok`, `trusted`, `app`, `device`, `reasons` |
 
 Tests: `packages/attest-google/src/fixtures.test.ts`.

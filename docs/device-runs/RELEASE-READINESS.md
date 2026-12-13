@@ -1,0 +1,21 @@
+# 1.0.0 release readiness (checklist)
+
+Do **not** run these until device evidence and C8 review are satisfied. Details: [RELEASING.md](../../RELEASING.md), [ROADMAP.md](../../ROADMAP.md).
+
+## Before GA
+
+- [ ] Android milestone 5 run recorded (`docs/device-runs/*-android-*.md`).
+- [ ] `test-vectors/devices/android-token.json` committed; `pnpm --filter @attest-toolkit/google test` includes fixture tests (not skipped).
+- [ ] iOS milestone 5 and iOS B6 (deferred plan: `docs/superpowers/plans/2026-12-13-1.0-ios-device-runs.md`).
+- [ ] Definition of 1.0 items **5–7** covered by run records (still requires iPhone for item 5).
+- [ ] No open **Critical** or **Important** findings (`docs/superpowers/plans/2026-12-11-ga-review-findings.md`, spec_1.0 C8).
+
+## Versioning (optional before device runs)
+
+- [ ] **W5:** Merge open **Version Packages (rc)** PR when run records should cite `1.0.0-rc.1` on npm.
+
+## Publish 1.0.0 (roadmap steps 5–7)
+
+- [ ] Trusted publishers configured for all seven packages on npm.
+- [ ] Delete repository secret `NPM_TOKEN` after trusted publishers work.
+- [ ] `pnpm changeset pre exit`, merge Version PR, verify install from npm.

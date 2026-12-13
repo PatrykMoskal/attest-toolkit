@@ -15,6 +15,8 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 
 `1.0.0-rc.0` is published to npm with provenance. The repo is in changesets `rc` pre mode. `main` builds, type-checks and tests green in CI.
 
+**Android-first progress:** owner checklist and fixture test harness are on `feature/1.0-android-device-runs`. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
+
 ### Scores (review 2026-12-11)
 
 **At or above 90:** hashing, challenge and nonce, memory store, middleware, unverified clients, observability, CI.
@@ -34,17 +36,17 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 | Android client | ~82 |
 | Examples | ~85 |
 
-These are estimates. No physical device run has been recorded, so none of the device rows is verified. The simulator gate is in `docs/device-runs/2026-12-12-simulators.md`.
+These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until a later plan (`docs/superpowers/plans/2026-12-13-1.0-ios-device-runs.md`). The simulator gate is in `docs/device-runs/2026-12-12-simulators.md`.
 
 ### Open GA items
 
 Device work, in order:
 
 0. **Device prep:** done. See `docs/superpowers/plans/2026-12-12-1.0-device-prep.md`, its Part 2 (`docs/superpowers/plans/2026-12-12-1.0-device-prep-part2.md`), and `docs/device-runs/`.
-1. **B6 fixtures:** record real iOS and Android fixtures for the verifier tests.
-2. **Milestone 5:** run the bank-host run sheet (`examples/bank-host/README.md`) on a physical iPhone and an Android phone, including the Wire check, `KEY_UNKNOWN` and reinstall rows.
-3. **A8 real token:** verify one real Play Integrity token end to end.
-4. **`KEY_UNKNOWN` (server forgot key):** run the **Server forgets the key** row in `examples/bank-host/README.md` (restart bank-server with the memory store, then Send transfer). Reinstall is a separate row in that run sheet.
+1. **B6 fixtures:** **Android** — record on phone, promote `test-vectors/devices/android-token.json`, unskip `fixtures.test.ts` in `@attest-toolkit/google`. **iOS** — deferred (iOS plan).
+2. **Milestone 5:** **Android** — physical run sheet in `examples/bank-host/README.md` (Play build + debug wire check); **iPhone** — deferred.
+3. **A8 real token:** satisfied when Android milestone 5 **Send transfer 200** on a Play build is recorded.
+4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; track under the deferred iOS plan. Android: n/a.
 
 After the device work:
 

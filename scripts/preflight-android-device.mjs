@@ -84,7 +84,9 @@ export async function preflightAndroidDevice(options = {}) {
         }
       }
     } catch (err) {
-      errors.push(`Health check failed: ${healthUrl} (${err instanceof Error ? err.message : String(err)})`);
+      errors.push(
+        `Health check failed: ${healthUrl} (${err instanceof Error ? err.message : String(err)})`,
+      );
     }
   }
 

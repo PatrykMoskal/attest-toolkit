@@ -24,7 +24,9 @@ In `~/.gradle/gradle.properties`:
 - [ ] Physical Android phone with Play Store; same LAN as the dev machine.
 - [ ] HTTPS tunnel to bank-server (e.g. ngrok or cloudflared) for the **Play-installed** build.
 - [ ] **Wire check** uses the **sideloaded debug** APK and a LAN **http** `BANK_API_URL` (see `examples/bank-host/README.md`, D4).
-- [ ] **Send transfer 200** uses the **Play-installed** build and **https** `BANK_API_URL`.
+- [ ] **Send transfer 200** uses the **Play-installed** build and **https** `BANK_API_URL` — set tunnel URL in `examples/bank-host/.env` **before** `bundleRelease` and Metro `--reset-cache`.
+- [ ] Two builds, two URLs: **debug** + LAN http → Wire check; **Play** + HTTPS tunnel → Setup attest + Send 200 only.
+- [ ] **Tamper**, **Replay**, **Send unverified** → **debug** APK + LAN http only (`__DEV__` buttons; not on Play release).
 
 ## Server environment (`examples/bank-server/.env`)
 

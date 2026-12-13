@@ -1,5 +1,7 @@
 # Android device run — owner checklist (W2–W4)
 
+Complete Tracks A–B in [`android-pre-physical-gate.md`](./android-pre-physical-gate.md), then run repo preflight (Task 2 of pre-physical plan).
+
 Complete before the physical milestone 5 session in [`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`](../superpowers/plans/2026-12-13-1.0-android-device-runs.md).
 
 ## W2 — Google Cloud and Play Console

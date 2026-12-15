@@ -12,4 +12,8 @@ pnpm run preflight:android-device
 pnpm run demo:server:real
 ```
 
-`demo:server:real` loads `.env` via `node --env-file`; it does not set `ATTEST_ALLOW_MOCK`.
+`demo:server:real` builds the workspace packages when they are missing, then loads `.env` via `node --env-file`. It does not set `ATTEST_ALLOW_MOCK`.
+
+- `ATTEST_RECORD_DIR` must be an absolute path to an existing directory.
+- Shell variables override `.env`. Do not export server keys in your shell; preflight rejects them.
+- The startup line shows the effective state, for example `attest mode=real, trust proxy=1, recording=on`.

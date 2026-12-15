@@ -27,8 +27,9 @@ Mirror [`android-owner-checklist.md`](./android-owner-checklist.md) W2 and W3.
 
 ## Track B (local config)
 
-- [ ] `examples/bank-server/.env` from `.env.example`: `ATTEST_MODE=real`, `NODE_ENV=development`, `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER`, `GOOGLE_APPLICATION_CREDENTIALS_JSON`, `TRUST_PROXY=1`, `ATTEST_RECORD_DIR` (`mkdir -p <dir> && chmod 700 <dir>`).
-- [ ] `examples/bank-host/.env`: LAN http URL for debug wire check; **HTTPS tunnel URL** for Play build before `bundleRelease` (see `examples/bank-host/README.md`).
+- [ ] `examples/bank-server/.env` from `.env.example`: `ATTEST_MODE=real`, `NODE_ENV=development`, `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER`, `GOOGLE_APPLICATION_CREDENTIALS_JSON`, `TRUST_PROXY=1`, `ATTEST_RECORD_DIR` as an **absolute** path (`mkdir -p <dir> && chmod 700 <dir>`).
+- [ ] Do not export any server key in your shell. The server `.env` must be the only source: shell variables override it, and preflight rejects them.
+- [ ] `examples/bank-host/.env`: `ATTEST_MODE=real`, `ANDROID_CLOUD_PROJECT_NUMBER` equal to the server `GCP_PROJECT_NUMBER`, and `BANK_API_URL`: LAN http URL for the debug Wire check; **HTTPS tunnel URL** for the Play build before `bundleRelease` (see `examples/bank-host/README.md`).
 - [ ] JDK 17 and Android SDK:
 
 ```bash
@@ -63,15 +64,9 @@ pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && n
 pnpm run preflight:android-device && pnpm run demo:server:real
 ```
 
-Logs should show real attestation mode, not the mock banner. Stop the server after the check.
+The startup line must read `attest mode=real, trust proxy=1, recording=on`. **Keep this server running** for D2–D4, and run them in a second terminal or on the phone.
 
-**D2 — LAN health:**
-
-```bash
-curl -s http://127.0.0.1:3001/health
-```
-
-Expect `{"ok":true}`.
+**D2 — LAN health from the phone:** open `http://<computer LAN IP>:3001/health` in the phone browser. Expect `{"ok":true}`. A request to `127.0.0.1` on the computer does not prove the phone can reach the server.
 
 **D3 — Release bundle** (after Track B `JAVA_HOME` / `ANDROID_HOME`):
 
@@ -80,19 +75,18 @@ cd examples/bank-host/android
 ./gradlew :app:bundleRelease -PbankHostVersionCode=<n>
 ```
 
-**D4 — Tunnel health with proxy trust** (`TRUST_PROXY=1` in server `.env`):
-
-```bash
-curl -s https://<tunnel-host>/health
-```
+**D4 — Tunnel health from the phone:** start the tunnel to port 3001, then open `https://<tunnel-host>/health` in the phone browser. Expect `{"ok":true}`. The D1 startup line of this same server must show `trust proxy=1`. Stop the server only after D4.
 
 **D5 — Optional mock on phone/emulator** (not for milestone 5): root `pnpm run demo:server` with `ATTEST_MODE=mock`.
 
 Repo preflight (after Task 2 on branch):
 
 ```bash
+# Before the debug Wire check (BANK_API_URL is the LAN http URL):
 pnpm run preflight:android-device
-# optional: pnpm run preflight:android-device -- --health http://127.0.0.1:3001/health
+# After you set BANK_API_URL to the tunnel URL, before bundleRelease:
+pnpm run preflight:android-device -- --play
+# optional, with the server running: add --health https://<tunnel-host>/health
 ```
 
 ---
@@ -111,7 +105,8 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 
 ### No-Go (do not start the physical session)
 
-- [ ] `pnpm run preflight:android-device` fails or was never run with your real `.env`.
+- [ ] `pnpm run preflight:android-device` (or `-- --play` before the Play bundle) fails or was never run with your real `.env` files.
+- [ ] The startup line of the server behind the tunnel does not show `trust proxy=1` and `recording=on`.
 - [ ] You would start the server with `pnpm run demo:server` for milestone 5 (mock-only).
 - [ ] `NODE_ENV` is not `development` while you need `ATTEST_RECORD_DIR` or `/debug/wire`.
 - [ ] Play has not accepted an AAB upload, or upload keystore Gradle properties are missing.
@@ -120,7 +115,7 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 ### Go (ready for Task 2 physical session)
 
 - [ ] Tracks A–B checkboxes above and in [`android-owner-checklist.md`](./android-owner-checklist.md) are complete.
-- [ ] `pnpm run preflight:android-device` exits 0.
+- [ ] `pnpm run preflight:android-device` exits 0, and `pnpm run preflight:android-device -- --play` exits 0 after the tunnel URL is set.
 - [ ] Repo gate (Track C) is green on the commit you will run against.
 - [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-13-simulators.md`](./2026-12-13-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
 - [ ] Dry runs D1–D4 succeeded (real server, `/health`, `bundleRelease`, tunnel `/health`).

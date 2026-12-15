@@ -1,4 +1,4 @@
-import { createBankServer } from "./app.js";
+import { createBankServer, startupLine } from "./app.js";
 
 const port = Number(process.env.PORT ?? 3001);
 
@@ -11,7 +11,7 @@ try {
 }
 
 const server = bank.app.listen(port, () => {
-  console.log(`bank-server listening on :${port} (attest mode=${bank.mode})`);
+  console.log(startupLine(port, bank));
 });
 
 server.on("error", (err: NodeJS.ErrnoException) => {

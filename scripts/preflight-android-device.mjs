@@ -1,6 +1,13 @@
-import { accessSync, constants, readFileSync } from "node:fs";
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+
+// Output policy: key names and fixed text only. Never print a value, a path from the
+// arguments or the environment, a URL, or text from a caught exception.
+
 const DEFAULT_ENV_PATH = "examples/bank-server/.env";
+const DEFAULT_HEALTH_TIMEOUT_MS = 5000;
 
 const REQUIRED_KEYS = [
   "ANDROID_PACKAGE",
@@ -9,44 +16,43 @@ const REQUIRED_KEYS = [
   "ATTEST_RECORD_DIR",
 ];
 
-/** Parse KEY=value lines; ignores blanks and # comments. Does not expand quotes. */
-export function parseEnvFile(text) {
-  const env = {};
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const value = trimmed.slice(eq + 1).trim();
-    env[key] = value;
+/** Server keys a shell variable would silently override under `node --env-file`. */
+const OVERRIDE_KEYS = [
+  "ATTEST_MODE",
+  "ATTEST_ALLOW_MOCK",
+  "NODE_ENV",
+  "TRUST_PROXY",
+  ...REQUIRED_KEYS,
+];
+
+const POSITIVE_INT = /^[1-9]\d*$/;
+
+/** Reads an env file with the same rules as `node --env-file`; undefined when unreadable. */
+function readEnvFile(file) {
+  try {
+    return parseEnv(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
   }
-  return env;
 }
 
-function pushIfMissing(errors, key, value) {
-  if (value === undefined || value === "") {
-    errors.push(`Missing or empty: ${key}`);
+function isJsonObject(text) {
+  try {
+    const value = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
   }
 }
 
-/**
- * @param {{ envPath?: string; env?: Record<string, string>; fetch?: typeof fetch; healthUrl?: string }} options
- */
-export async function preflightAndroidDevice(options = {}) {
-  const errors = [];
-  let env = options.env;
-  const envPath = options.envPath ?? DEFAULT_ENV_PATH;
-
-  if (!env) {
-    try {
-      env = parseEnvFile(readFileSync(envPath, "utf8"));
-    } catch {
-      errors.push(`Cannot read env file: ${envPath}`);
-      env = {};
+function checkServerEnv(env, processEnv, errors) {
+  for (const key of OVERRIDE_KEYS) {
+    if (processEnv[key] !== undefined) {
+      errors.push(
+        `Shell variable ${key} overrides the server .env file; unset it before demo:server:real`,
+      );
     }
   }
-
   if (env.ATTEST_MODE !== "real") {
     errors.push("ATTEST_MODE must be real (not mock)");
   }
@@ -56,38 +62,83 @@ export async function preflightAndroidDevice(options = {}) {
   if (env.TRUST_PROXY !== "1") {
     errors.push("TRUST_PROXY must be 1 when the app hits the server through a tunnel");
   }
-
   for (const key of REQUIRED_KEYS) {
-    pushIfMissing(errors, key, env[key]);
+    if (env[key] === undefined || env[key] === "") {
+      errors.push(`Missing or empty: ${key}`);
+    }
   }
-
+  if (env.GCP_PROJECT_NUMBER && !POSITIVE_INT.test(env.GCP_PROJECT_NUMBER)) {
+    errors.push("GCP_PROJECT_NUMBER must be a positive integer");
+  }
+  const credentials = env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+  if (credentials && !isJsonObject(credentials)) {
+    errors.push("GOOGLE_APPLICATION_CREDENTIALS_JSON is not a valid JSON object (value not shown)");
+  }
   const recordDir = env.ATTEST_RECORD_DIR;
   if (recordDir) {
-    try {
-      accessSync(recordDir, constants.W_OK);
-    } catch {
-      errors.push(`ATTEST_RECORD_DIR is not writable: ${recordDir}`);
+    if (!path.isAbsolute(recordDir)) {
+      errors.push("ATTEST_RECORD_DIR must be an absolute path");
+    } else {
+      try {
+        if (!statSync(recordDir).isDirectory()) throw new Error("not a directory");
+        accessSync(recordDir, constants.W_OK);
+      } catch {
+        errors.push("ATTEST_RECORD_DIR is not a writable directory");
+      }
     }
   }
+}
 
-  const healthUrl = options.healthUrl;
-  const fetchFn = options.fetch ?? globalThis.fetch;
-  if (healthUrl && errors.length === 0) {
-    try {
-      const res = await fetchFn(healthUrl);
-      if (!res.ok) {
-        errors.push(`Health check HTTP ${res.status}: ${healthUrl}`);
-      } else {
-        const body = await res.json();
-        if (body?.ok !== true) {
-          errors.push(`Health check JSON missing ok:true: ${healthUrl}`);
-        }
-      }
-    } catch (err) {
-      errors.push(
-        `Health check failed: ${healthUrl} (${err instanceof Error ? err.message : String(err)})`,
-      );
+async function checkHealth(fetchFn, healthUrl, timeoutMs) {
+  const signal = AbortSignal.timeout(timeoutMs);
+  // Race the signal too, so a fetch that ignores it still ends.
+  const aborted = new Promise((_, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true });
+  });
+  aborted.catch(() => {}); // the timer may fire after the race settled
+  try {
+    const res = await Promise.race([fetchFn(healthUrl, { signal }), aborted]);
+    if (!res.ok) return `Health check failed: HTTP ${res.status}`;
+    const body = await Promise.race([res.json(), aborted]);
+    if (body?.ok !== true) return 'Health check failed: response is not {"ok":true}';
+    return undefined;
+  } catch {
+    return "Health check failed: no response (network error or timeout)";
+  }
+}
+
+/**
+ * @param {{
+ *   envPath?: string;
+ *   env?: Record<string, string>;
+ *   processEnv?: Record<string, string | undefined>;
+ *   healthUrl?: string;
+ *   healthTimeoutMs?: number;
+ *   fetch?: typeof fetch;
+ * }} options
+ * @returns {Promise<{ ok: boolean; errors: string[] }>}
+ */
+export async function preflightAndroidDevice(options = {}) {
+  const errors = [];
+  const processEnv = options.processEnv ?? process.env;
+
+  let env = options.env;
+  if (!env) {
+    env = readEnvFile(options.envPath ?? DEFAULT_ENV_PATH);
+    if (!env) {
+      errors.push("Cannot read the server env file");
+      env = {};
     }
+  }
+  checkServerEnv(env, processEnv, errors);
+
+  if (options.healthUrl && errors.length === 0) {
+    const failure = await checkHealth(
+      options.fetch ?? globalThis.fetch,
+      options.healthUrl,
+      options.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
+    );
+    if (failure) errors.push(failure);
   }
 
   return { ok: errors.length === 0, errors };

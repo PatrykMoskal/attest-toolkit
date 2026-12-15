@@ -5,19 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { parseEnvFile, preflightAndroidDevice } from "./preflight-android-device.mjs";
+import { preflightAndroidDevice } from "./preflight-android-device.mjs";
 
-test("parseEnvFile ignores comments and blank lines", () => {
-  const parsed = parseEnvFile(`
-# comment
-ATTEST_MODE=real
+const SCRIPT = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "preflight-android-device.mjs",
+);
 
-NODE_ENV=development
-`);
-  assert.equal(parsed.ATTEST_MODE, "real");
-  assert.equal(parsed.NODE_ENV, "development");
-  assert.equal(parsed.comment, undefined);
-});
+const tmpDir = (prefix = "attest-preflight-") => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
 const minimalValidEnv = (recordDir) => ({
   ATTEST_MODE: "real",
@@ -29,39 +24,158 @@ const minimalValidEnv = (recordDir) => ({
   TRUST_PROXY: "1",
 });
 
+const validLines = (recordDir) => [
+  "ATTEST_MODE=real",
+  "NODE_ENV=development",
+  "ANDROID_PACKAGE=com.bankhost",
+  "GCP_PROJECT_NUMBER=123456789",
+  `GOOGLE_APPLICATION_CREDENTIALS_JSON={"type":"service_account"}`,
+  `ATTEST_RECORD_DIR=${recordDir}`,
+  "TRUST_PROXY=1",
+];
+
+/** Writes lines to a temp .env file and returns its path. */
+function writeEnv(lines, eol = "\n") {
+  const file = path.join(tmpDir("attest-preflight-env-"), ".env");
+  fs.writeFileSync(file, lines.join(eol) + eol);
+  return file;
+}
+
 test("preflightAndroidDevice fails when ATTEST_MODE=mock", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "attest-preflight-"));
-  const env = { ...minimalValidEnv(dir), ATTEST_MODE: "mock" };
-  const result = await preflightAndroidDevice({ env });
+  const env = { ...minimalValidEnv(tmpDir()), ATTEST_MODE: "mock" };
+  const result = await preflightAndroidDevice({ env, processEnv: {} });
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((e) => e.includes("ATTEST_MODE")));
 });
 
 test("preflightAndroidDevice fails when NODE_ENV=production", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "attest-preflight-"));
-  const env = { ...minimalValidEnv(dir), NODE_ENV: "production" };
-  const result = await preflightAndroidDevice({ env });
+  const env = { ...minimalValidEnv(tmpDir()), NODE_ENV: "production" };
+  const result = await preflightAndroidDevice({ env, processEnv: {} });
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((e) => e.includes("NODE_ENV")));
 });
 
 test("preflightAndroidDevice fails when record dir missing", async () => {
-  const env = minimalValidEnv(path.join(os.tmpdir(), "nonexistent-attest-record-dir"));
-  const result = await preflightAndroidDevice({ env });
+  const env = minimalValidEnv(path.join(tmpDir(), "missing"));
+  const result = await preflightAndroidDevice({ env, processEnv: {} });
   assert.equal(result.ok, false);
-  assert.ok(result.errors.some((e) => e.includes("ATTEST_RECORD_DIR")));
+  assert.ok(result.errors.includes("ATTEST_RECORD_DIR is not a writable directory"));
 });
 
 test("preflightAndroidDevice passes with minimal valid fixture env object + temp writable dir", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "attest-preflight-"));
-  const result = await preflightAndroidDevice({ env: minimalValidEnv(dir) });
-  assert.equal(result.ok, true);
+  const result = await preflightAndroidDevice({ env: minimalValidEnv(tmpDir()), processEnv: {} });
   assert.deepEqual(result.errors, []);
+  assert.equal(result.ok, true);
+});
+
+test("quoted values and inline comments parse like node --env-file", async () => {
+  const dir = tmpDir();
+  const lines = [
+    'ATTEST_MODE="real"',
+    "TRUST_PROXY='1'",
+    "NODE_ENV=development # dev only",
+    "ANDROID_PACKAGE=com.bankhost",
+    "GCP_PROJECT_NUMBER=123456789",
+    `GOOGLE_APPLICATION_CREDENTIALS_JSON='{"type":"service_account"}'`,
+    `ATTEST_RECORD_DIR="${dir}"`,
+  ];
+  const r = await preflightAndroidDevice({ envPath: writeEnv(lines), processEnv: {} });
+  assert.deepEqual(r.errors, []);
+});
+
+test("CRLF env file parses like LF", async () => {
+  const r = await preflightAndroidDevice({
+    envPath: writeEnv(validLines(tmpDir()), "\r\n"),
+    processEnv: {},
+  });
+  assert.deepEqual(r.errors, []);
+});
+
+test("shell variable overriding the file fails without printing its value", async () => {
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: { ATTEST_MODE: "mock" },
+  });
+  assert.ok(r.errors.some((e) => e.includes("Shell variable ATTEST_MODE overrides")));
+  assert.ok(!r.errors.join("\n").includes("mock"));
+});
+
+test("GCP_PROJECT_NUMBER must be a positive integer", async () => {
+  const env = { ...minimalValidEnv(tmpDir()), GCP_PROJECT_NUMBER: "0" };
+  const r = await preflightAndroidDevice({ env, processEnv: {} });
+  assert.ok(r.errors.includes("GCP_PROJECT_NUMBER must be a positive integer"));
+});
+
+test("writable regular file as ATTEST_RECORD_DIR fails", async () => {
+  const file = path.join(tmpDir(), "f");
+  fs.writeFileSync(file, "");
+  const r = await preflightAndroidDevice({ env: minimalValidEnv(file), processEnv: {} });
+  assert.ok(r.errors.includes("ATTEST_RECORD_DIR is not a writable directory"));
+});
+
+test("relative ATTEST_RECORD_DIR fails", async () => {
+  const r = await preflightAndroidDevice({ env: minimalValidEnv("fixtures"), processEnv: {} });
+  assert.ok(r.errors.includes("ATTEST_RECORD_DIR must be an absolute path"));
+});
+
+test("double-quoted credentials with \\n are reported invalid", async () => {
+  const lines = validLines(tmpDir()).map((l) =>
+    l.startsWith("GOOGLE_APPLICATION_CREDENTIALS_JSON=")
+      ? 'GOOGLE_APPLICATION_CREDENTIALS_JSON="{\\"private_key\\":\\"a\\nb\\"}"'
+      : l,
+  );
+  const r = await preflightAndroidDevice({ envPath: writeEnv(lines), processEnv: {} });
+  assert.ok(
+    r.errors.some((e) =>
+      e.startsWith("GOOGLE_APPLICATION_CREDENTIALS_JSON is not a valid JSON object"),
+    ),
+    r.errors.join("\n"),
+  );
+  assert.ok(!r.errors.join("\n").includes("private_key"));
+});
+
+test("health check times out with a fixed message", async () => {
+  const never = () => new Promise(() => {});
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: {},
+    healthUrl: "http://user:pw@host/health",
+    fetch: never,
+    healthTimeoutMs: 50,
+  });
+  assert.deepEqual(r.errors, ["Health check failed: no response (network error or timeout)"]);
+});
+
+test("health errors never contain the URL or exception text", async () => {
+  const boom = async () => {
+    throw new Error("http://user:pw@host/health refused");
+  };
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: {},
+    healthUrl: "http://user:pw@host/health",
+    fetch: boom,
+  });
+  assert.deepEqual(r.errors, ["Health check failed: no response (network error or timeout)"]);
+});
+
+test("health non-2xx and bad body give fixed messages", async () => {
+  const base = { env: minimalValidEnv(tmpDir()), processEnv: {}, healthUrl: "http://h/health" };
+  const r503 = await preflightAndroidDevice({
+    ...base,
+    fetch: async () => new Response("{}", { status: 503 }),
+  });
+  assert.deepEqual(r503.errors, ["Health check failed: HTTP 503"]);
+  const rBody = await preflightAndroidDevice({
+    ...base,
+    fetch: async () => Response.json({ ok: false }),
+  });
+  assert.deepEqual(rBody.errors, ['Health check failed: response is not {"ok":true}']);
 });
 
 test("CLI never prints GOOGLE_APPLICATION_CREDENTIALS_JSON body", () => {
   const secret = '{"type":"service_account","client_email":"x@y.iam.gserviceaccount.com"}';
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "attest-preflight-cli-"));
+  const dir = tmpDir("attest-preflight-cli-");
   const envPath = path.join(dir, ".env");
   fs.writeFileSync(
     envPath,
@@ -76,15 +190,30 @@ test("CLI never prints GOOGLE_APPLICATION_CREDENTIALS_JSON body", () => {
       "",
     ].join("\n"),
   );
-  const script = path.join(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "preflight-android-device.mjs",
-  );
-  const { stdout, stderr, status } = spawnSync(process.execPath, [script, "--env", envPath], {
+  const { stdout, stderr, status } = spawnSync(process.execPath, [SCRIPT, "--env", envPath], {
     encoding: "utf8",
   });
   assert.equal(status, 1);
   const out = `${stdout}${stderr}`;
   assert.ok(!out.includes(secret));
   assert.ok(!out.includes("gserviceaccount.com"));
+});
+
+test("CLI never prints the --env path or ATTEST_RECORD_DIR", () => {
+  const dir = tmpDir("attest-preflight-cli-paths-");
+  const missingRecord = path.join(dir, "no-such-record-dir");
+  const envPath = writeEnv([
+    ...validLines(missingRecord).filter((l) => !l.startsWith("ATTEST_RECORD_DIR=")),
+    `ATTEST_RECORD_DIR=${missingRecord}`,
+  ]);
+  const missingEnv = path.join(dir, "missing.env");
+  for (const target of [envPath, missingEnv]) {
+    const { stdout, stderr, status } = spawnSync(process.execPath, [SCRIPT, "--env", target], {
+      encoding: "utf8",
+    });
+    assert.equal(status, 1);
+    const out = `${stdout}${stderr}`;
+    assert.ok(!out.includes(missingRecord), out);
+    assert.ok(!out.includes(target), out);
+  }
 });

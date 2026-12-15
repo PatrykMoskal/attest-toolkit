@@ -9,6 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "test": "turbo run test",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "lint": "turbo run lint && pnpm run lint:root",
     "typecheck": "turbo run typecheck",
     "changeset": "changeset",

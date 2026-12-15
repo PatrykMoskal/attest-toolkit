@@ -7,6 +7,7 @@ import { parseEnv } from "node:util";
 // arguments or the environment, a URL, or text from a caught exception.
 
 const DEFAULT_ENV_PATH = "examples/bank-server/.env";
+const DEFAULT_APP_ENV_PATH = "examples/bank-host/.env";
 const DEFAULT_HEALTH_TIMEOUT_MS = 5000;
 
 const REQUIRED_KEYS = [
@@ -89,6 +90,25 @@ function checkServerEnv(env, processEnv, errors) {
   }
 }
 
+/** The app bakes these into its bundle at build time; a mistake costs a rebuild and re-upload. */
+function checkAppEnv(app, serverEnv, play, errors) {
+  if (app.ATTEST_MODE !== "real") {
+    errors.push("App ATTEST_MODE must be real");
+  }
+  const number = app.ANDROID_CLOUD_PROJECT_NUMBER;
+  if (!number || !POSITIVE_INT.test(number)) {
+    errors.push("App ANDROID_CLOUD_PROJECT_NUMBER must be a positive integer");
+  } else if (number !== serverEnv.GCP_PROJECT_NUMBER) {
+    errors.push("App ANDROID_CLOUD_PROJECT_NUMBER does not match server GCP_PROJECT_NUMBER");
+  }
+  const url = app.BANK_API_URL;
+  if (!url) {
+    errors.push("App BANK_API_URL is empty (the emulator default does not reach a phone)");
+  } else if (play && !url.startsWith("https://")) {
+    errors.push("App BANK_API_URL must be https for the Play build (--play)");
+  }
+}
+
 async function checkHealth(fetchFn, healthUrl, timeoutMs) {
   const signal = AbortSignal.timeout(timeoutMs);
   // Race the signal too, so a fetch that ignores it still ends.
@@ -112,6 +132,9 @@ async function checkHealth(fetchFn, healthUrl, timeoutMs) {
  *   envPath?: string;
  *   env?: Record<string, string>;
  *   processEnv?: Record<string, string | undefined>;
+ *   appEnvPath?: string;
+ *   appEnv?: Record<string, string>;
+ *   play?: boolean;
  *   healthUrl?: string;
  *   healthTimeoutMs?: number;
  *   fetch?: typeof fetch;
@@ -132,6 +155,16 @@ export async function preflightAndroidDevice(options = {}) {
   }
   checkServerEnv(env, processEnv, errors);
 
+  let appEnv = options.appEnv;
+  if (!appEnv) {
+    appEnv = readEnvFile(options.appEnvPath ?? DEFAULT_APP_ENV_PATH);
+    if (!appEnv) {
+      // The default path is a constant; a caller-supplied path is never printed.
+      errors.push(`Cannot read the app env file (${DEFAULT_APP_ENV_PATH})`);
+    }
+  }
+  if (appEnv) checkAppEnv(appEnv, env, options.play === true, errors);
+
   if (options.healthUrl && errors.length === 0) {
     const failure = await checkHealth(
       options.fetch ?? globalThis.fetch,
@@ -145,20 +178,29 @@ export async function preflightAndroidDevice(options = {}) {
 }
 
 function parseCliArgs(argv) {
-  const out = { healthUrl: undefined, envPath: DEFAULT_ENV_PATH };
+  const out = {
+    healthUrl: undefined,
+    envPath: DEFAULT_ENV_PATH,
+    appEnvPath: DEFAULT_APP_ENV_PATH,
+    play: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--health" && argv[i + 1]) {
       out.healthUrl = argv[++i];
     } else if (argv[i] === "--env" && argv[i + 1]) {
       out.envPath = argv[++i];
+    } else if (argv[i] === "--app-env" && argv[i + 1]) {
+      out.appEnvPath = argv[++i];
+    } else if (argv[i] === "--play") {
+      out.play = true;
     }
   }
   return out;
 }
 
 async function main() {
-  const { healthUrl, envPath } = parseCliArgs(process.argv.slice(2));
-  const result = await preflightAndroidDevice({ envPath, healthUrl });
+  const { healthUrl, envPath, appEnvPath, play } = parseCliArgs(process.argv.slice(2));
+  const result = await preflightAndroidDevice({ envPath, appEnvPath, play, healthUrl });
   for (const line of result.errors) {
     console.error(line);
   }

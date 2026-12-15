@@ -24,6 +24,12 @@ const minimalValidEnv = (recordDir) => ({
   TRUST_PROXY: "1",
 });
 
+const validAppEnv = {
+  ATTEST_MODE: "real",
+  ANDROID_CLOUD_PROJECT_NUMBER: "123456789",
+  BANK_API_URL: "https://example.test",
+};
+
 const validLines = (recordDir) => [
   "ATTEST_MODE=real",
   "NODE_ENV=development",
@@ -43,27 +49,31 @@ function writeEnv(lines, eol = "\n") {
 
 test("preflightAndroidDevice fails when ATTEST_MODE=mock", async () => {
   const env = { ...minimalValidEnv(tmpDir()), ATTEST_MODE: "mock" };
-  const result = await preflightAndroidDevice({ env, processEnv: {} });
+  const result = await preflightAndroidDevice({ env, processEnv: {}, appEnv: validAppEnv });
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((e) => e.includes("ATTEST_MODE")));
 });
 
 test("preflightAndroidDevice fails when NODE_ENV=production", async () => {
   const env = { ...minimalValidEnv(tmpDir()), NODE_ENV: "production" };
-  const result = await preflightAndroidDevice({ env, processEnv: {} });
+  const result = await preflightAndroidDevice({ env, processEnv: {}, appEnv: validAppEnv });
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((e) => e.includes("NODE_ENV")));
 });
 
 test("preflightAndroidDevice fails when record dir missing", async () => {
   const env = minimalValidEnv(path.join(tmpDir(), "missing"));
-  const result = await preflightAndroidDevice({ env, processEnv: {} });
+  const result = await preflightAndroidDevice({ env, processEnv: {}, appEnv: validAppEnv });
   assert.equal(result.ok, false);
   assert.ok(result.errors.includes("ATTEST_RECORD_DIR is not a writable directory"));
 });
 
 test("preflightAndroidDevice passes with minimal valid fixture env object + temp writable dir", async () => {
-  const result = await preflightAndroidDevice({ env: minimalValidEnv(tmpDir()), processEnv: {} });
+  const result = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
   assert.deepEqual(result.errors, []);
   assert.equal(result.ok, true);
 });
@@ -79,7 +89,11 @@ test("quoted values and inline comments parse like node --env-file", async () =>
     `GOOGLE_APPLICATION_CREDENTIALS_JSON='{"type":"service_account"}'`,
     `ATTEST_RECORD_DIR="${dir}"`,
   ];
-  const r = await preflightAndroidDevice({ envPath: writeEnv(lines), processEnv: {} });
+  const r = await preflightAndroidDevice({
+    envPath: writeEnv(lines),
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
   assert.deepEqual(r.errors, []);
 });
 
@@ -87,6 +101,7 @@ test("CRLF env file parses like LF", async () => {
   const r = await preflightAndroidDevice({
     envPath: writeEnv(validLines(tmpDir()), "\r\n"),
     processEnv: {},
+    appEnv: validAppEnv,
   });
   assert.deepEqual(r.errors, []);
 });
@@ -102,19 +117,27 @@ test("shell variable overriding the file fails without printing its value", asyn
 
 test("GCP_PROJECT_NUMBER must be a positive integer", async () => {
   const env = { ...minimalValidEnv(tmpDir()), GCP_PROJECT_NUMBER: "0" };
-  const r = await preflightAndroidDevice({ env, processEnv: {} });
+  const r = await preflightAndroidDevice({ env, processEnv: {}, appEnv: validAppEnv });
   assert.ok(r.errors.includes("GCP_PROJECT_NUMBER must be a positive integer"));
 });
 
 test("writable regular file as ATTEST_RECORD_DIR fails", async () => {
   const file = path.join(tmpDir(), "f");
   fs.writeFileSync(file, "");
-  const r = await preflightAndroidDevice({ env: minimalValidEnv(file), processEnv: {} });
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(file),
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
   assert.ok(r.errors.includes("ATTEST_RECORD_DIR is not a writable directory"));
 });
 
 test("relative ATTEST_RECORD_DIR fails", async () => {
-  const r = await preflightAndroidDevice({ env: minimalValidEnv("fixtures"), processEnv: {} });
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv("fixtures"),
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
   assert.ok(r.errors.includes("ATTEST_RECORD_DIR must be an absolute path"));
 });
 
@@ -124,7 +147,11 @@ test("double-quoted credentials with \\n are reported invalid", async () => {
       ? 'GOOGLE_APPLICATION_CREDENTIALS_JSON="{\\"private_key\\":\\"a\\nb\\"}"'
       : l,
   );
-  const r = await preflightAndroidDevice({ envPath: writeEnv(lines), processEnv: {} });
+  const r = await preflightAndroidDevice({
+    envPath: writeEnv(lines),
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
   assert.ok(
     r.errors.some((e) =>
       e.startsWith("GOOGLE_APPLICATION_CREDENTIALS_JSON is not a valid JSON object"),
@@ -139,6 +166,7 @@ test("health check times out with a fixed message", async () => {
   const r = await preflightAndroidDevice({
     env: minimalValidEnv(tmpDir()),
     processEnv: {},
+    appEnv: validAppEnv,
     healthUrl: "http://user:pw@host/health",
     fetch: never,
     healthTimeoutMs: 50,
@@ -153,6 +181,7 @@ test("health errors never contain the URL or exception text", async () => {
   const r = await preflightAndroidDevice({
     env: minimalValidEnv(tmpDir()),
     processEnv: {},
+    appEnv: validAppEnv,
     healthUrl: "http://user:pw@host/health",
     fetch: boom,
   });
@@ -160,7 +189,12 @@ test("health errors never contain the URL or exception text", async () => {
 });
 
 test("health non-2xx and bad body give fixed messages", async () => {
-  const base = { env: minimalValidEnv(tmpDir()), processEnv: {}, healthUrl: "http://h/health" };
+  const base = {
+    env: minimalValidEnv(tmpDir()),
+    processEnv: {},
+    appEnv: validAppEnv,
+    healthUrl: "http://h/health",
+  };
   const r503 = await preflightAndroidDevice({
     ...base,
     fetch: async () => new Response("{}", { status: 503 }),
@@ -216,4 +250,74 @@ test("CLI never prints the --env path or ATTEST_RECORD_DIR", () => {
     assert.ok(!out.includes(missingRecord), out);
     assert.ok(!out.includes(target), out);
   }
+});
+
+test("missing app env file is reported", async () => {
+  const dir = tmpDir();
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(dir),
+    processEnv: {},
+    appEnvPath: path.join(dir, "none"),
+  });
+  assert.ok(r.errors.some((e) => e.startsWith("Cannot read the app env file")));
+  assert.ok(!r.errors.join("\n").includes(dir));
+});
+
+const withApp = async (appEnv, extra = {}) =>
+  (
+    await preflightAndroidDevice({
+      env: minimalValidEnv(tmpDir()),
+      processEnv: {},
+      appEnv: { ...validAppEnv, ...appEnv },
+      ...extra,
+    })
+  ).errors;
+
+test("app project number 0 fails", async () => {
+  const errors = await withApp({ ANDROID_CLOUD_PROJECT_NUMBER: "0" });
+  assert.ok(errors.includes("App ANDROID_CLOUD_PROJECT_NUMBER must be a positive integer"));
+});
+
+test("app project number differs from server", async () => {
+  const errors = await withApp({ ANDROID_CLOUD_PROJECT_NUMBER: "987" });
+  assert.ok(
+    errors.includes("App ANDROID_CLOUD_PROJECT_NUMBER does not match server GCP_PROJECT_NUMBER"),
+  );
+});
+
+test("app ATTEST_MODE mock fails", async () => {
+  const errors = await withApp({ ATTEST_MODE: "mock" });
+  assert.ok(errors.includes("App ATTEST_MODE must be real"));
+});
+
+test("empty BANK_API_URL fails", async () => {
+  const errors = await withApp({ BANK_API_URL: "" });
+  assert.ok(
+    errors.includes("App BANK_API_URL is empty (the emulator default does not reach a phone)"),
+  );
+});
+
+test("--play requires https BANK_API_URL; http is fine without it", async () => {
+  const http = { BANK_API_URL: "http://192.168.1.5:3001" };
+  assert.deepEqual(await withApp(http), []);
+  assert.ok(
+    (await withApp(http, { play: true })).includes(
+      "App BANK_API_URL must be https for the Play build (--play)",
+    ),
+  );
+});
+
+test("app env file is read with node --env-file rules", async () => {
+  const appEnvPath = writeEnv([
+    'ATTEST_MODE="real"',
+    "ANDROID_CLOUD_PROJECT_NUMBER=123456789 # same as server",
+    "BANK_API_URL='https://example.test'",
+  ]);
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: {},
+    appEnvPath,
+    play: true,
+  });
+  assert.deepEqual(r.errors, []);
 });

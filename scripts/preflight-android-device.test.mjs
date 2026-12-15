@@ -321,3 +321,44 @@ test("app env file is read with node --env-file rules", async () => {
   });
   assert.deepEqual(r.errors, []);
 });
+
+test("shell PORT, REDIS_URL and Apple keys are rejected as overrides", async () => {
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    appEnv: validAppEnv,
+    processEnv: {
+      PORT: "4000",
+      REDIS_URL: "redis://x",
+      APPLE_APP_ID: "T.b",
+      APPLE_VALIDATION_CATEGORIES: "4",
+    },
+  });
+  for (const key of ["PORT", "REDIS_URL", "APPLE_APP_ID", "APPLE_VALIDATION_CATEGORIES"]) {
+    assert.ok(
+      r.errors.some((e) => e.startsWith(`Shell variable ${key} overrides`)),
+      key,
+    );
+  }
+});
+
+test("CLI rejects an unknown argument instead of ignoring it", () => {
+  const { stdout, stderr, status } = spawnSync(process.execPath, [SCRIPT, "--paly"], {
+    encoding: "utf8",
+  });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes("Unknown argument (run with --env, --app-env, --health or --play)"));
+  assert.ok(!`${stdout}${stderr}`.includes("--paly"));
+});
+
+test("CLI rejects a flag that needs a value when the value is missing", () => {
+  const { stderr, status } = spawnSync(process.execPath, [SCRIPT, "--health"], {
+    encoding: "utf8",
+  });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes("Missing value for --health"));
+});
+
+test("CLI accepts the bare -- that pnpm run forwards", () => {
+  const { stderr } = spawnSync(process.execPath, [SCRIPT, "--", "--play"], { encoding: "utf8" });
+  assert.ok(!stderr.includes("Unknown argument"), stderr);
+});

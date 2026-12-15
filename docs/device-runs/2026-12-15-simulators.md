@@ -23,7 +23,7 @@ The demo server was a process already running on port 3001 (started on 2026-12-1
 | iOS or Android Release + release-rejects-mock | `Setup failed` / `E_UNSUPPORTED` | not run (not in scope of this re-gate; last Pass on 2026-12-12) | — | not run |
 | Android emulator real mode (optional W2) | Wire check OK, Send 428 step-up | not run (no Google Cloud credentials yet) | — | not run |
 
-**Note:** The 2026-12-13 iOS Fail does not reproduce. No package or app code changed between the 2026-12-12 Pass and this run, so the 2026-12-13 failure was environmental (that run used Node v20).
+**Note:** The 2026-12-13 iOS Fail does not reproduce. Package code did not change between the 2026-12-12 Pass (971f60e) and this run. Example code did change (`examples/bank-host/src/wireCheck.ts`, and bank-server `app.ts`, `index.ts` and `recording.ts`). The cause of the 2026-12-13 Fail was not determined.
 
 ## Fixtures
 

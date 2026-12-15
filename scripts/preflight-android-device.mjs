@@ -23,6 +23,10 @@ const OVERRIDE_KEYS = [
   "ATTEST_ALLOW_MOCK",
   "NODE_ENV",
   "TRUST_PROXY",
+  "PORT",
+  "REDIS_URL",
+  "APPLE_APP_ID",
+  "APPLE_VALIDATION_CATEGORIES",
   ...REQUIRED_KEYS,
 ];
 
@@ -177,6 +181,9 @@ export async function preflightAndroidDevice(options = {}) {
   return { ok: errors.length === 0, errors };
 }
 
+const VALUE_FLAGS = { "--health": "healthUrl", "--env": "envPath", "--app-env": "appEnvPath" };
+
+/** Returns the options, or `{ error }` with a fixed message (the argument itself is never echoed). */
 function parseCliArgs(argv) {
   const out = {
     healthUrl: undefined,
@@ -185,21 +192,33 @@ function parseCliArgs(argv) {
     play: false,
   };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--health" && argv[i + 1]) {
-      out.healthUrl = argv[++i];
-    } else if (argv[i] === "--env" && argv[i + 1]) {
-      out.envPath = argv[++i];
-    } else if (argv[i] === "--app-env" && argv[i + 1]) {
-      out.appEnvPath = argv[++i];
-    } else if (argv[i] === "--play") {
+    const flag = argv[i];
+    if (flag === "--") {
+      continue; // `pnpm run <script> -- <args>` forwards the separator
+    } else if (flag === "--play") {
       out.play = true;
+    } else if (Object.hasOwn(VALUE_FLAGS, flag)) {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith("--")) {
+        return { error: `Missing value for ${flag}` };
+      }
+      out[VALUE_FLAGS[flag]] = value;
+      i++;
+    } else {
+      return { error: "Unknown argument (run with --env, --app-env, --health or --play)" };
     }
   }
   return out;
 }
 
 async function main() {
-  const { healthUrl, envPath, appEnvPath, play } = parseCliArgs(process.argv.slice(2));
+  const args = parseCliArgs(process.argv.slice(2));
+  if (args.error) {
+    console.error(args.error);
+    console.log("preflight: failed");
+    process.exit(1);
+  }
+  const { healthUrl, envPath, appEnvPath, play } = args;
   const result = await preflightAndroidDevice({ envPath, appEnvPath, play, healthUrl });
   for (const line of result.errors) {
     console.error(line);

@@ -52,7 +52,7 @@ pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && n
 
 - [ ] Full gate exits 0.
 
-**C6 — Simulator Maestro re-gate (optional):** [`2026-12-13-simulators.md`](./2026-12-13-simulators.md) should list honest **Pass** / **Fail** / **not run** per step. For an **Android-only** path to milestone 5, you may **waive C6** when Maestro is not green—but do not mark simulator rows **Pass** without evidence. If you waive C6, say so in the Go/No-Go checklist and refresh the simulators doc before the next iOS or full gate.
+**C6 — Simulator Maestro re-gate (optional):** [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) should list honest **Pass** / **Fail** / **not run** per step. For an **Android-only** path to milestone 5, you may **waive C6** when Maestro is not green—but do not mark simulator rows **Pass** without evidence. If you waive C6, say so in the Go/No-Go checklist and refresh the simulators doc before the next iOS or full gate.
 
 ---
 
@@ -117,6 +117,6 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 - [ ] Tracks A–B checkboxes above and in [`android-owner-checklist.md`](./android-owner-checklist.md) are complete.
 - [ ] `pnpm run preflight:android-device` exits 0, and `pnpm run preflight:android-device -- --play` exits 0 after the tunnel URL is set.
 - [ ] Repo gate (Track C) is green on the commit you will run against.
-- [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-13-simulators.md`](./2026-12-13-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
+- [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
 - [ ] Dry runs D1–D4 succeeded (real server, `/health`, `bundleRelease`, tunnel `/health`).
 - [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<date>-android-<model>.md` for the upcoming session.

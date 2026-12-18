@@ -12,7 +12,7 @@
 Parts A and B do not share files. Part C needs the A and B names in its READMEs and CI jobs.
 
 **Tech Stack:**
-- Server: TypeScript (strict, ESM), Node 24, Express 4, Zod 3, Vitest 2, ioredis 5, Redis 7, node-app-attest 2.2, `@googleapis/playintegrity`.
+- Server: TypeScript (strict, ESM), Node 24, Express 4, Zod 4, Vitest 2, ioredis 5, Redis 7, node-app-attest 2.2, `@googleapis/playintegrity`.
 - Client: React Native ≥ 0.76 (new architecture) with Swift (iOS 14+, SwiftPM tests) and Kotlin (JDK 17, JUnit 4).
 - Tooling: pnpm 9.15, Turborepo, Changesets, GitHub Actions.
 

@@ -6,7 +6,7 @@
 
 ## Result
 
-No Critical or High finding is open in the code that this branch adds. One High advisory affects a production dependency of the published packages (zod). Request data can reach the affected code only in mock mode. It needs an owner decision before 1.0.0 (see below).
+No Critical or High finding is open in the code that this branch adds. One High advisory affected a production dependency of the published packages (zod). Request data could reach the affected code only in mock mode. It is fixed on 2026-12-18 (see below).
 
 ## 1. Dependency audit
 
@@ -14,7 +14,7 @@ No Critical or High finding is open in the code that this branch adds. One High 
 
 | Package | Severity | Where it comes from | Effect here | Action |
 | ------- | -------- | ------------------- | ----------- | ------ |
-| `zod` < 4.6.6 (installed 3.25.76) | High | Production dependency of core, apple, google, middleware-express, store-memory | The advisory (GHSA-mrhx-c7xc-m3w5) is about arrays **without** a length limit: zod records one issue per failing element. Request data reaches such an array in one place: in mock mode, `parseMockVerdict` (`packages/attest-middleware-express/src/verify.ts`) parses the `X-Attest-Mock-Verdict` header with `verdictSchema`, whose `reasons` array has no limit (`packages/attest-core/src/schemas.ts`). Mock mode cannot start in production, and Node's 16 KB header limit caps the input at a few thousand issues, far from memory exhaustion. In real mode, request bodies reach zod only through `iosAttestBodySchema` (three strings, no arrays). Config schemas parse operator config, not request data. | Not fixed on this branch. The only patched line is zod 4, a major upgrade of a dependency that the published schemas expose. Owner decision before 1.0.0. A `.max()` on `verdictSchema.reasons` would also close the mock path. |
+| `zod` < 4.6.6 (installed 3.25.76) | High | Production dependency of core, apple, google, middleware-express, store-memory | The advisory (GHSA-mrhx-c7xc-m3w5) is about arrays **without** a length limit: zod records one issue per failing element. Request data reaches such an array in one place: in mock mode, `parseMockVerdict` (`packages/attest-middleware-express/src/verify.ts`) parses the `X-Attest-Mock-Verdict` header with `verdictSchema`, whose `reasons` array has no limit (`packages/attest-core/src/schemas.ts`). Mock mode cannot start in production, and Node's 16 KB header limit caps the input at a few thousand issues, far from memory exhaustion. In real mode, request bodies reach zod only through `iosAttestBodySchema` (three strings, no arrays). Config schemas parse operator config, not request data. | Fixed on 2026-12-18. Core now uses zod 4.6.7. The zod fix applies only to arrays with a length limit, so `verdictSchema.reasons` now has `.max()` equal to the number of reason codes. A test sends 100 000 bad reasons and expects one issue. |
 | `cross-spawn` < 7.1.1 | Critical, High | React Native and Metro tooling (`examples/bank-host`, `packages/attest-native` dev tooling) | Windows-only command injection in a build tool. Not in any published runtime path. | Note. Update with the next React Native tooling bump. |
 | `image-size` <= 2.0.2 | High | Metro (React Native tooling) | Denial of service when parsing hostile images at build time. | Note. |
 | `glob` <= 14.0.5 | Moderate | React Native tooling | Build time only. | Note. |

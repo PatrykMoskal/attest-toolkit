@@ -16,6 +16,33 @@ describe("schemas", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("rejects an oversized reasons array with one issue, not one per element (GHSA-mrhx-c7xc-m3w5)", () => {
+    const parsed = verdictSchema.safeParse({
+      trusted: false,
+      platform: "ios",
+      app: "unknown",
+      device: "unverified",
+      risk: "high",
+      reasons: Array.from({ length: 100_000 }, () => "NOT_A_CODE"),
+      raw: {},
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.length).toBe(1);
+  });
+
+  it("accepts every reason code once", () => {
+    const parsed = verdictSchema.safeParse({
+      trusted: false,
+      platform: "android",
+      app: "unknown",
+      device: "unverified",
+      risk: "high",
+      reasons: [...verdictSchema.shape.reasons.element.options],
+      raw: {},
+    });
+    expect(parsed.success).toBe(true);
+  });
+
   it("validates challenge response", () => {
     const parsed = challengeResponseSchema.safeParse({
       nonce: "abc",

@@ -14,6 +14,6 @@ pnpm run demo:server:real
 
 `demo:server:real` builds the workspace packages when they are missing, then loads `.env` via `node --env-file`. It does not set `ATTEST_ALLOW_MOCK`.
 
-- `ATTEST_RECORD_DIR` must be an absolute path to an existing directory.
+- `ATTEST_RECORD_DIR` must be an absolute path to an existing directory. In real mode the server refuses to start if it cannot write there.
 - Shell variables override `.env`. Do not export server keys in your shell; preflight rejects them.
 - The startup line shows the effective state, for example `attest mode=real, trust proxy=1, recording=on`.

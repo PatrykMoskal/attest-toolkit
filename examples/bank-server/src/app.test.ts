@@ -1,4 +1,4 @@
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Redis } from "ioredis";
@@ -83,6 +83,27 @@ describe("createBankServer", () => {
       "bank-server listening on :3001 (attest mode=real, trust proxy=1, recording=on)",
     );
     expect(line).not.toContain(dir);
+  });
+
+  it("refuses to start recording into a missing directory or a file, without echoing the path", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bank-startup-"));
+    const file = join(dir, "a-file");
+    await writeFile(file, "");
+    const realEnv = {
+      NODE_ENV: "development",
+      ANDROID_PACKAGE: "com.bankhost",
+      GCP_PROJECT_NUMBER: "123",
+      GOOGLE_APPLICATION_CREDENTIALS_JSON: "{}",
+    };
+    for (const target of [join(dir, "missing"), file]) {
+      let message = "";
+      try {
+        build({ ...realEnv, ATTEST_RECORD_DIR: target });
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toBe("ATTEST_RECORD_DIR is not a writable directory");
+    }
   });
 
   it("real mode with no platform env throws at startup (S10)", () => {

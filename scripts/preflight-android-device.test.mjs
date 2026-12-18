@@ -47,6 +47,9 @@ function writeEnv(lines, eol = "\n") {
   return file;
 }
 
+/** A temp app .env, so CLI tests never read examples/bank-host/.env. */
+const validAppEnvFile = () => writeEnv(Object.entries(validAppEnv).map(([k, v]) => `${k}=${v}`));
+
 test("preflightAndroidDevice fails when ATTEST_MODE=mock", async () => {
   const env = { ...minimalValidEnv(tmpDir()), ATTEST_MODE: "mock" };
   const result = await preflightAndroidDevice({ env, processEnv: {}, appEnv: validAppEnv });
@@ -167,7 +170,7 @@ test("health check times out with a fixed message", async () => {
     env: minimalValidEnv(tmpDir()),
     processEnv: {},
     appEnv: validAppEnv,
-    healthUrl: "http://user:pw@host/health",
+    healthUrl: "http://host.test/health",
     fetch: never,
     healthTimeoutMs: 50,
   });
@@ -176,16 +179,66 @@ test("health check times out with a fixed message", async () => {
 
 test("health errors never contain the URL or exception text", async () => {
   const boom = async () => {
-    throw new Error("http://user:pw@host/health refused");
+    throw new Error("http://private-host.test/health refused");
   };
   const r = await preflightAndroidDevice({
     env: minimalValidEnv(tmpDir()),
     processEnv: {},
     appEnv: validAppEnv,
-    healthUrl: "http://user:pw@host/health",
+    healthUrl: "http://private-host.test/health",
     fetch: boom,
   });
   assert.deepEqual(r.errors, ["Health check failed: no response (network error or timeout)"]);
+});
+
+test("health URL with a user name or password, or not http(s), is named as the cause", async () => {
+  let calls = 0;
+  const spy = async () => {
+    calls++;
+    return Response.json({ ok: true });
+  };
+  const run = (healthUrl) =>
+    preflightAndroidDevice({
+      env: minimalValidEnv(tmpDir()),
+      processEnv: {},
+      appEnv: validAppEnv,
+      healthUrl,
+      fetch: spy,
+    });
+  assert.deepEqual((await run("https://user:pw@host.test/health")).errors, [
+    "Health URL must not contain a user name or password",
+  ]);
+  for (const bad of ["not a url", "ftp://host.test/health"]) {
+    assert.deepEqual((await run(bad)).errors, ["Health URL must be an http or https URL"]);
+  }
+  assert.equal(calls, 0);
+});
+
+test("CLI health timeout still reports when fetch never settles", () => {
+  const dir = tmpDir("attest-preflight-cli-timeout-");
+  const envPath = writeEnv(validLines(dir));
+  const appEnvPath = validAppEnvFile();
+  const neverFetch = "data:text/javascript,globalThis.fetch=()=>new Promise(()=>{})";
+  const { stdout, stderr, status } = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      neverFetch,
+      SCRIPT,
+      "--env",
+      envPath,
+      "--app-env",
+      appEnvPath,
+      "--health",
+      "http://host.test/health",
+    ],
+    { encoding: "utf8", env: { PATH: process.env.PATH } },
+  );
+  assert.equal(status, 1, `${stdout}${stderr}`);
+  assert.match(
+    `${stdout}${stderr}`,
+    /Health check failed: no response \(network error or timeout\)/,
+  );
 });
 
 test("health non-2xx and bad body give fixed messages", async () => {
@@ -224,9 +277,13 @@ test("CLI never prints GOOGLE_APPLICATION_CREDENTIALS_JSON body", () => {
       "",
     ].join("\n"),
   );
-  const { stdout, stderr, status } = spawnSync(process.execPath, [SCRIPT, "--env", envPath], {
-    encoding: "utf8",
-  });
+  const { stdout, stderr, status } = spawnSync(
+    process.execPath,
+    [SCRIPT, "--env", envPath, "--app-env", validAppEnvFile()],
+    {
+      encoding: "utf8",
+    },
+  );
   assert.equal(status, 1);
   const out = `${stdout}${stderr}`;
   assert.ok(!out.includes(secret));
@@ -242,9 +299,13 @@ test("CLI never prints the --env path or ATTEST_RECORD_DIR", () => {
   ]);
   const missingEnv = path.join(dir, "missing.env");
   for (const target of [envPath, missingEnv]) {
-    const { stdout, stderr, status } = spawnSync(process.execPath, [SCRIPT, "--env", target], {
-      encoding: "utf8",
-    });
+    const { stdout, stderr, status } = spawnSync(
+      process.execPath,
+      [SCRIPT, "--env", target, "--app-env", validAppEnvFile()],
+      {
+        encoding: "utf8",
+      },
+    );
     assert.equal(status, 1);
     const out = `${stdout}${stderr}`;
     assert.ok(!out.includes(missingRecord), out);
@@ -359,6 +420,11 @@ test("CLI rejects a flag that needs a value when the value is missing", () => {
 });
 
 test("CLI accepts the bare -- that pnpm run forwards", () => {
-  const { stderr } = spawnSync(process.execPath, [SCRIPT, "--", "--play"], { encoding: "utf8" });
-  assert.ok(!stderr.includes("Unknown argument"), stderr);
+  const envPath = writeEnv(validLines(tmpDir()));
+  const { stdout, stderr, status } = spawnSync(
+    process.execPath,
+    [SCRIPT, "--", "--play", "--env", envPath, "--app-env", validAppEnvFile()],
+    { encoding: "utf8", env: { PATH: process.env.PATH } },
+  );
+  assert.equal(status, 0, `${stdout}${stderr}`);
 });

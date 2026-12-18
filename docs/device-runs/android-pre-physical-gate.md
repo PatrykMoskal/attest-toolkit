@@ -21,7 +21,7 @@ Mirror [`android-owner-checklist.md`](./android-owner-checklist.md) W2 and W3.
 - [ ] Internal testing or internal app sharing track chosen.
 - [ ] `~/.gradle/gradle.properties`: `BANKHOST_UPLOAD_STORE_FILE`, `BANKHOST_UPLOAD_STORE_PASSWORD`, `BANKHOST_UPLOAD_KEY_ALIAS`, `BANKHOST_UPLOAD_KEY_PASSWORD`.
 
-**Exit criterion:** Play Console accepts an AAB upload built with your upload keystore (Track D3).
+**Exit criterion:** Play Console accepts an AAB upload built with your upload keystore (Track D4).
 
 ---
 
@@ -47,7 +47,7 @@ From repo root on branch `main` (or your gate branch) with Node **≥ 24**:
 
 ```bash
 pnpm install
-pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && node scripts/docs-guard.mjs
+pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && pnpm test:scripts && node scripts/docs-guard.mjs
 ```
 
 - [ ] Full gate exits 0.
@@ -64,18 +64,19 @@ pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && n
 pnpm run preflight:android-device && pnpm run demo:server:real
 ```
 
-The startup line must read `attest mode=real, trust proxy=1, recording=on`. **Keep this server running** for D2–D4, and run them in a second terminal or on the phone.
+The startup line must read `attest mode=real, trust proxy=1, recording=on`. **Keep this server running** for D2–D3, and run them in a second terminal or on the phone.
 
 **D2 — LAN health from the phone:** open `http://<computer LAN IP>:3001/health` in the phone browser. Expect `{"ok":true}`. A request to `127.0.0.1` on the computer does not prove the phone can reach the server.
 
-**D3 — Release bundle** (after Track B `JAVA_HOME` / `ANDROID_HOME`):
+**D3 — Tunnel health from the phone:** start the tunnel to port 3001, then open `https://<tunnel-host>/health` in the phone browser. Expect `{"ok":true}`. The D1 startup line of this same server must show `trust proxy=1`. Stop the server only after D3.
+
+**D4 — Release bundle** (after Track B `JAVA_HOME` / `ANDROID_HOME`). The bundle bakes in `BANK_API_URL`, so do this step after D3. Set `BANK_API_URL` in `examples/bank-host/.env` to the D3 tunnel URL, then:
 
 ```bash
+pnpm run preflight:android-device -- --play
 cd examples/bank-host/android
 ./gradlew :app:bundleRelease -PbankHostVersionCode=<n>
 ```
-
-**D4 — Tunnel health from the phone:** start the tunnel to port 3001, then open `https://<tunnel-host>/health` in the phone browser. Expect `{"ok":true}`. The D1 startup line of this same server must show `trust proxy=1`. Stop the server only after D4.
 
 **D5 — Optional mock on phone/emulator** (not for milestone 5): root `pnpm run demo:server` with `ATTEST_MODE=mock`.
 
@@ -118,5 +119,5 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 - [ ] `pnpm run preflight:android-device` exits 0, and `pnpm run preflight:android-device -- --play` exits 0 after the tunnel URL is set.
 - [ ] Repo gate (Track C) is green on the commit you will run against.
 - [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
-- [ ] Dry runs D1–D4 succeeded (real server, `/health`, `bundleRelease`, tunnel `/health`).
+- [ ] Dry runs D1–D4 succeeded (real server, LAN `/health`, tunnel `/health`, `bundleRelease` with the tunnel URL).
 - [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<date>-android-<model>.md` for the upcoming session.

@@ -113,21 +113,44 @@ function checkAppEnv(app, serverEnv, play, errors) {
   }
 }
 
-async function checkHealth(fetchFn, healthUrl, timeoutMs) {
-  const signal = AbortSignal.timeout(timeoutMs);
-  // Race the signal too, so a fetch that ignores it still ends.
-  const aborted = new Promise((_, reject) => {
-    signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true });
-  });
-  aborted.catch(() => {}); // the timer may fire after the race settled
+/** Returns a fixed message when the URL is unusable, before any request. Never echoes the URL. */
+function checkHealthUrl(healthUrl) {
+  let url;
   try {
-    const res = await Promise.race([fetchFn(healthUrl, { signal }), aborted]);
+    url = new URL(healthUrl);
+  } catch {
+    return "Health URL must be an http or https URL";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return "Health URL must be an http or https URL";
+  }
+  if (url.username || url.password) return "Health URL must not contain a user name or password";
+  return undefined;
+}
+
+async function checkHealth(fetchFn, healthUrl, timeoutMs) {
+  const urlError = checkHealthUrl(healthUrl);
+  if (urlError) return urlError;
+  const controller = new AbortController();
+  // A referenced timer, unlike AbortSignal.timeout, keeps the process alive until it fires.
+  let timer;
+  const aborted = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("timeout"));
+    }, timeoutMs);
+  });
+  try {
+    // Race the timer too, so a fetch that ignores the signal still ends.
+    const res = await Promise.race([fetchFn(healthUrl, { signal: controller.signal }), aborted]);
     if (!res.ok) return `Health check failed: HTTP ${res.status}`;
     const body = await Promise.race([res.json(), aborted]);
     if (body?.ok !== true) return 'Health check failed: response is not {"ok":true}';
     return undefined;
   } catch {
     return "Health check failed: no response (network error or timeout)";
+  } finally {
+    clearTimeout(timer);
   }
 }
 

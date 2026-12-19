@@ -482,6 +482,20 @@ test("--sideload with a LAN http URL does not need TRUST_PROXY", async () => {
   assert.deepEqual(r.errors, []);
 });
 
+test("a white-space-only app BANK_API_URL counts as empty", async () => {
+  const r = await sideloadRun("", "   ");
+  assert.ok(
+    r.errors.includes("App BANK_API_URL is empty (the emulator default does not reach a phone)"),
+  );
+});
+
+test("an https app URL with padding or upper case still needs TRUST_PROXY=1", async () => {
+  for (const url of [" https://x.trycloudflare.com", "HTTPS://x.trycloudflare.com"]) {
+    const r = await sideloadRun("", url);
+    assert.deepEqual(r.errors, [TUNNEL_ERROR]);
+  }
+});
+
 test("CLI rejects --sideload with --play", () => {
   const { stderr, status } = spawnSync(process.execPath, [SCRIPT, "--sideload", "--play"], {
     encoding: "utf8",

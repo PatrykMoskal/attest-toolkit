@@ -291,8 +291,15 @@ describe("R3 demo policy (real mode, fake Android hooks)", () => {
     return { app: server.app, nonce };
   }
 
+  type TokenOverrides = {
+    app?: string;
+    device?: string[];
+    pkg?: string;
+  };
+
   // What the device signs: a token bound to the hash of the body it signed.
-  async function token(nonce: string, signedBody: string) {
+  async function token(nonce: string, signedBody: string, overrides: TokenOverrides = {}) {
+    const pkg = overrides.pkg ?? "com.bankhost";
     const hash = await computeClientHash(
       "POST",
       "/transfer",
@@ -303,10 +310,15 @@ describe("R3 demo policy (real mode, fake Android hooks)", () => {
       requestDetails: {
         timestampMillis: String(Date.now()),
         requestHash: encodeClientHashBase64(hash),
-        requestPackageName: "com.bankhost",
+        requestPackageName: pkg,
       },
-      appIntegrity: { appRecognitionVerdict: "PLAY_RECOGNIZED", packageName: "com.bankhost" },
-      deviceIntegrity: { deviceRecognitionVerdict: ["MEETS_DEVICE_INTEGRITY"] },
+      appIntegrity: {
+        appRecognitionVerdict: overrides.app ?? "PLAY_RECOGNIZED",
+        packageName: pkg,
+      },
+      deviceIntegrity: {
+        deviceRecognitionVerdict: overrides.device ?? ["MEETS_DEVICE_INTEGRITY"],
+      },
     };
     return Buffer.from(JSON.stringify(payload)).toString("base64url");
   }
@@ -375,5 +387,158 @@ describe("R3 demo policy (real mode, fake Android hooks)", () => {
       .send(body);
     expect(res.status).toBe(428);
     expect(res.body.error).toBe("attest_step_up");
+  });
+});
+
+describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
+  const baseEnv = {
+    NODE_ENV: "development",
+    ANDROID_PACKAGE: "com.bankhost",
+    GCP_PROJECT_NUMBER: "123",
+    GOOGLE_APPLICATION_CREDENTIALS_JSON: "{}",
+  };
+  const body = '{"amount":10}';
+  const open: Array<{ close(): Promise<void> }> = [];
+  afterEach(async () => {
+    await Promise.all(open.splice(0).map((s) => s.close()));
+  });
+
+  type TokenOverrides = { app?: string; device?: string[]; pkg?: string };
+
+  async function token(nonce: string, signedBody: string, overrides: TokenOverrides = {}) {
+    const pkg = overrides.pkg ?? "com.bankhost";
+    const hash = await computeClientHash(
+      "POST",
+      "/transfer",
+      nonce,
+      new TextEncoder().encode(signedBody),
+    );
+    const payload = {
+      requestDetails: {
+        timestampMillis: String(Date.now()),
+        requestHash: encodeClientHashBase64(hash),
+        requestPackageName: pkg,
+      },
+      appIntegrity: {
+        appRecognitionVerdict: overrides.app ?? "PLAY_RECOGNIZED",
+        packageName: pkg,
+      },
+      deviceIntegrity: {
+        deviceRecognitionVerdict: overrides.device ?? ["MEETS_DEVICE_INTEGRITY"],
+      },
+    };
+    return Buffer.from(JSON.stringify(payload)).toString("base64url");
+  }
+
+  const send = (app: Parameters<typeof request>[0], nonce: string, tok: string, sent: string) =>
+    request(app)
+      .post("/transfer")
+      .set("Content-Type", "application/json")
+      .set("X-Attest-Platform", "android")
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Token", tok)
+      .send(sent);
+
+  async function setup(extra: Env = {}) {
+    const server = createBankServer({ ...baseEnv, ...extra });
+    open.push(server);
+    const nonce = (await request(server.app).get("/attest/challenge")).body.nonce as string;
+    return { app: server.app, nonce, bank: server };
+  }
+
+  it("without the switch, a sideloaded app gives 428 step-up", async () => {
+    const { app, nonce } = await setup();
+    const res = await send(
+      app,
+      nonce,
+      await token(nonce, body, { app: "UNRECOGNIZED_VERSION" }),
+      body,
+    );
+    expect(res.status).toBe(428);
+    expect(res.body.error).toBe("attest_step_up");
+    expect(res.body.reasons).toContain("APP_UNRECOGNIZED");
+  });
+
+  it("with DEMO_ALLOW_SIDELOAD=1, a sideloaded app on a strong device gives 200", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const res = await send(
+      app,
+      nonce,
+      await token(nonce, body, { app: "UNRECOGNIZED_VERSION" }),
+      body,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok", amount: 10 });
+  });
+
+  it("with the switch, a tampered body still gives 403 HASH_MISMATCH", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const res = await send(app, nonce, await token(nonce, body), '{"amount":99999}');
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["HASH_MISMATCH"] });
+  });
+
+  it("with the switch, a replay still gives 200 then 403 NONCE_REUSED", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const tok = await token(nonce, body, { app: "UNRECOGNIZED_VERSION" });
+    expect((await send(app, nonce, tok, body)).status).toBe(200);
+    const second = await send(app, nonce, tok, body);
+    expect(second.status).toBe(403);
+    expect(second.body).toEqual({ error: "attest_denied", reasons: ["NONCE_REUSED"] });
+  });
+
+  it("with the switch, a basic-integrity device still gives 428", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const res = await send(
+      app,
+      nonce,
+      await token(nonce, body, {
+        app: "UNRECOGNIZED_VERSION",
+        device: ["MEETS_BASIC_INTEGRITY"],
+      }),
+      body,
+    );
+    expect(res.status).toBe(428);
+    expect(res.body.error).toBe("attest_step_up");
+  });
+
+  it("with the switch, a package mismatch is denied with 403", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const res = await send(
+      app,
+      nonce,
+      await token(nonce, body, { pkg: "com.other", app: "PLAY_RECOGNIZED" }),
+      body,
+    );
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["APP_UNRECOGNIZED"] });
+  });
+
+  it("refuses DEMO_ALLOW_SIDELOAD in production without echoing it", () => {
+    const run = () =>
+      createBankServer({
+        NODE_ENV: "production",
+        DEMO_ALLOW_SIDELOAD: "1",
+        ANDROID_PACKAGE: "com.bankhost",
+        GCP_PROJECT_NUMBER: "123",
+        GOOGLE_APPLICATION_CREDENTIALS_JSON: "{}",
+      });
+    expect(run).toThrow("DEMO_ALLOW_SIDELOAD is development-only");
+    expect(run).not.toThrow(/DEMO_ALLOW_SIDELOAD=1/);
+  });
+
+  it.each(["true", "0"])(
+    "refuses a DEMO_ALLOW_SIDELOAD value other than 1 (%s)",
+    (value) => {
+      const run = () => createBankServer({ ...baseEnv, DEMO_ALLOW_SIDELOAD: value });
+      expect(run).toThrow("DEMO_ALLOW_SIDELOAD must be 1 or unset");
+    },
+  );
+
+  it("startupLine says app=any only with the switch", async () => {
+    const withSwitch = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    expect(startupLine(3001, withSwitch.bank)).toContain("app=any");
+    const plain = await setup();
+    expect(startupLine(3001, plain.bank)).not.toContain("app=any");
   });
 });

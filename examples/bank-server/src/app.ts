@@ -64,6 +64,15 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
   }
 
   // B6: development-only verifier recording. Never echo the path.
+  const sideloadFlag = env.DEMO_ALLOW_SIDELOAD;
+  if (sideloadFlag !== undefined && sideloadFlag !== "" && sideloadFlag !== "1") {
+    throw new Error("DEMO_ALLOW_SIDELOAD must be 1 or unset");
+  }
+  const sideload = sideloadFlag === "1";
+  if (sideload && !dev) {
+    throw new Error("DEMO_ALLOW_SIDELOAD is development-only");
+  }
+
   const recordDir = env.ATTEST_RECORD_DIR;
   let recording = false;
   if (recordDir) {
@@ -97,7 +106,11 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     deps.rateLimit = new RedisRateLimiter(redis);
   }
 
-  const policy = require({ app: "genuine", device: ["strong", "standard"] })
+  const policy = require(
+    sideload
+      ? { device: ["strong", "standard"] }
+      : { app: "genuine", device: ["strong", "standard"] },
+  )
     .onUnverified("step-up")
     .onFail("step-up")
     .build();
@@ -128,6 +141,7 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     config,
     trustProxy,
     recording,
+    sideload,
     async close() {
       if (redis?.status === "ready") await redis.quit().catch(() => redis.disconnect());
       else redis?.disconnect();
@@ -152,8 +166,10 @@ export function startupLine(
     mode: "mock" | "real";
     trustProxy: boolean | number | string | undefined;
     recording: boolean;
+    sideload?: boolean;
   },
 ): string {
   const trust = bank.trustProxy === undefined ? "off" : String(bank.trustProxy);
-  return `bank-server listening on :${port} (attest mode=${bank.mode}, trust proxy=${trust}, recording=${bank.recording ? "on" : "off"})`;
+  const appAny = bank.sideload ? ", app=any" : "";
+  return `bank-server listening on :${port} (attest mode=${bank.mode}, trust proxy=${trust}, recording=${bank.recording ? "on" : "off"}${appAny})`;
 }

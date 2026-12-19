@@ -208,6 +208,55 @@ describe("createBankServer", () => {
     expect(res.body).not.toHaveProperty("verdict");
   });
 
+  const mockVerdict = (platform: "ios" | "android", app: string, reasons: string[] = []) =>
+    JSON.stringify({
+      trusted: true,
+      platform,
+      app,
+      device: "strong",
+      risk: "low",
+      reasons,
+      raw: {},
+    });
+
+  async function mockTransfer(env: Env, platform: string, verdict?: string) {
+    const { app } = build(env);
+    const { nonce } = (await request(app).get("/attest/challenge")).body;
+    let req = request(app)
+      .post("/transfer")
+      .set("X-Attest-Platform", platform)
+      .set("X-Attest-Nonce", nonce)
+      .set("X-Attest-Key-Id", "mock-key");
+    if (verdict) req = req.set("X-Attest-Mock-Verdict", verdict);
+    return req.send({ amount: 10 });
+  }
+
+  it("with DEMO_ALLOW_SIDELOAD, an iOS verdict that is not genuine still gives 428", async () => {
+    const res = await mockTransfer(
+      { ...mockEnv, DEMO_ALLOW_SIDELOAD: "1" },
+      "ios",
+      mockVerdict("ios", "unknown"),
+    );
+    expect(res.status).toBe(428);
+    expect(res.body.error).toBe("attest_step_up");
+  });
+
+  it("with DEMO_ALLOW_SIDELOAD, an Android unrecognized verdict gives 200", async () => {
+    const res = await mockTransfer(
+      { ...mockEnv, DEMO_ALLOW_SIDELOAD: "1" },
+      "android",
+      mockVerdict("android", "unrecognized", ["APP_UNRECOGNIZED"]),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok", amount: 10 });
+  });
+
+  it("with DEMO_ALLOW_SIDELOAD, the unverified marker still gives 428", async () => {
+    const res = await mockTransfer({ ...mockEnv, DEMO_ALLOW_SIDELOAD: "1" }, "unverified");
+    expect(res.status).toBe(428);
+    expect(res.body.error).toBe("attest_step_up");
+  });
+
   it(
     "unreachable REDIS_URL gives 503 attest_unavailable, not a hang",
     { timeout: 5000 },
@@ -500,6 +549,18 @@ describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
     );
     expect(res.status).toBe(428);
     expect(res.body.error).toBe("attest_step_up");
+  });
+
+  it("with the switch, an android claim without a token is denied", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const res = await request(app)
+      .post("/transfer")
+      .set("Content-Type", "application/json")
+      .set("X-Attest-Platform", "android")
+      .set("X-Attest-Nonce", nonce)
+      .send(body);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "attest_denied", reasons: ["SIGNATURE_INVALID"] });
   });
 
   it("with the switch, a package mismatch is denied with 403", async () => {

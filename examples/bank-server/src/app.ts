@@ -1,11 +1,16 @@
 import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
-import { isDevEnvironment, require, type AttestServerConfig } from "@attest-toolkit/core";
+import {
+  ATTEST_HEADERS,
+  isDevEnvironment,
+  require,
+  type AttestServerConfig,
+} from "@attest-toolkit/core";
 import { createGoogleApiDecodeHooks } from "@attest-toolkit/google";
 import { attest, createAttestRouter } from "@attest-toolkit/middleware-express";
 import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import { accessSync, constants, statSync } from "node:fs";
-import express from "express";
+import express, { type RequestHandler } from "express";
 import { Redis } from "ioredis";
 import { recordAppleHooks, recordGoogleHooks } from "./recording.js";
 
@@ -106,14 +111,17 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     deps.rateLimit = new RedisRateLimiter(redis);
   }
 
-  const policy = require(
-    sideload
-      ? { device: ["strong", "standard"] }
-      : { app: "genuine", device: ["strong", "standard"] },
-  )
+  const strict = require({ app: "genuine", device: ["strong", "standard"] })
     .onUnverified("step-up")
     .onFail("step-up")
     .build();
+  // The sideload switch relaxes the app requirement for Android verdicts only.
+  const androidPolicy = sideload
+    ? require({ device: ["strong", "standard"] })
+        .onUnverified("step-up")
+        .onFail("step-up")
+        .build()
+    : strict;
 
   const app = express();
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
@@ -130,9 +138,20 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
       });
     });
   }
-  app.post("/transfer", ...attest(deps, { policy }), (req, res) => {
+  const transfer: RequestHandler = (req, res) => {
     res.json({ status: "ok", amount: (req.body as { amount?: number } | undefined)?.amount });
-  });
+  };
+  if (sideload) {
+    // Exact match, as the middleware routes platforms: anything else takes the strict route.
+    app.post(
+      "/transfer",
+      (req, _res, next) =>
+        next(req.get(ATTEST_HEADERS.platform) === "android" ? undefined : "route"),
+      ...attest(deps, { policy: androidPolicy }),
+      transfer,
+    );
+  }
+  app.post("/transfer", ...attest(deps, { policy: strict }), transfer);
   app.get("/health", (_req, res) => res.json({ ok: true }));
 
   return {

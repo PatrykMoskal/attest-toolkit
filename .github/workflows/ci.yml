@@ -35,6 +35,7 @@ jobs:
       # Server packages run vitest with --coverage; thresholds live in each vitest.config.ts.
       # Redis-gated suites skip here (no REDIS_URL); the redis job runs them.
       - run: pnpm test
+      - run: pnpm test:scripts
       - name: No node imports in @attest-toolkit/core
         run: |
           if grep -rE --exclude="*.test.ts" "from [\"']node:" packages/attest-core/src; then

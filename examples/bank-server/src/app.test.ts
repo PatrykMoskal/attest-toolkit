@@ -1,4 +1,4 @@
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Redis } from "ioredis";
@@ -6,7 +6,7 @@ import net from "node:net";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeClientHash, encodeClientHashBase64 } from "@attest-toolkit/core";
-import { createBankServer } from "./app.js";
+import { createBankServer, startupLine } from "./app.js";
 
 // Fake Play Integrity decode: the "token" is the base64url JSON payload (the server checks the token charset).
 vi.mock("@attest-toolkit/google", async (importOriginal) => ({
@@ -51,6 +51,60 @@ describe("createBankServer", () => {
   });
 
   const mockEnv = { ATTEST_MODE: "mock", ATTEST_ALLOW_MOCK: "1", NODE_ENV: "development" };
+
+  it("startupLine shows mode, trust proxy and recording state, never the record path", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bank = build({ ...mockEnv, TRUST_PROXY: "1", ATTEST_RECORD_DIR: "/tmp/secret-dir" });
+    const line = startupLine(3001, bank);
+    expect(line).toBe(
+      "bank-server listening on :3001 (attest mode=mock, trust proxy=1, recording=off)",
+    );
+    expect(line).not.toContain("/tmp/secret-dir");
+    log.mockRestore();
+  });
+
+  it("startupLine says trust proxy=off when TRUST_PROXY is unset", () => {
+    expect(startupLine(3001, build(mockEnv))).toContain("trust proxy=off");
+  });
+
+  it("startupLine says recording=on in real mode with Google hooks and a record dir", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bank-startup-"));
+    const bank = build({
+      NODE_ENV: "development",
+      ANDROID_PACKAGE: "com.bankhost",
+      GCP_PROJECT_NUMBER: "123",
+      GOOGLE_APPLICATION_CREDENTIALS_JSON: "{}",
+      TRUST_PROXY: "1",
+      ATTEST_RECORD_DIR: dir,
+    });
+    expect(bank.recording).toBe(true);
+    const line = startupLine(3001, bank);
+    expect(line).toBe(
+      "bank-server listening on :3001 (attest mode=real, trust proxy=1, recording=on)",
+    );
+    expect(line).not.toContain(dir);
+  });
+
+  it("refuses to start recording into a missing directory or a file, without echoing the path", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bank-startup-"));
+    const file = join(dir, "a-file");
+    await writeFile(file, "");
+    const realEnv = {
+      NODE_ENV: "development",
+      ANDROID_PACKAGE: "com.bankhost",
+      GCP_PROJECT_NUMBER: "123",
+      GOOGLE_APPLICATION_CREDENTIALS_JSON: "{}",
+    };
+    for (const target of [join(dir, "missing"), file]) {
+      let message = "";
+      try {
+        build({ ...realEnv, ATTEST_RECORD_DIR: target });
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toBe("ATTEST_RECORD_DIR is not a writable directory");
+    }
+  });
 
   it("real mode with no platform env throws at startup (S10)", () => {
     expect(() => build({ NODE_ENV: "production" })).toThrow(/at least one platform verifier/);

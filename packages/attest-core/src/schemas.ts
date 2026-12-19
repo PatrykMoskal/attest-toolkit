@@ -39,14 +39,15 @@ export const verdictSchema = z.object({
   app: appLevelSchema,
   device: deviceLevelSchema,
   risk: z.enum(["low", "medium", "high"]),
-  reasons: z.array(reasonCodeSchema),
+  // Bounded so zod rejects an oversized array once instead of one issue per element (GHSA-mrhx-c7xc-m3w5).
+  reasons: z.array(reasonCodeSchema).max(reasonCodeSchema.options.length),
   keyId: z.string().optional(),
   raw: z.unknown(),
 });
 
 export const challengeResponseSchema = z.object({
   nonce: z.string().min(1),
-  expiresAt: z.string().datetime(),
+  expiresAt: z.iso.datetime(),
 });
 
 const appleConfigSchema = z
@@ -69,13 +70,13 @@ const appleConfigSchema = z
   .superRefine((apple, ctx) => {
     if ((apple.teamId === undefined) !== (apple.bundleId === undefined)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "teamId and bundleId must be set together",
       });
     }
     if (apple.teamId === undefined && apple.appIds.length === 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "needs teamId + bundleId or at least one appIds entry",
       });
     }
@@ -115,7 +116,7 @@ export const attestServerConfigSchema = z
         verifyPerIpPerMinute: z.number().int().min(1).optional(),
       })
       .strict()
-      .default({}),
+      .prefault({}),
   })
   .strict();
 

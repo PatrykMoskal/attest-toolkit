@@ -15,7 +15,7 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 
 `1.0.0-rc.0` is published to npm with provenance. The repo is in changesets `rc` pre mode. `main` builds, type-checks and tests green in CI.
 
-**Android-first progress:** owner checklist and fixture test harness are on `feature/1.0-android-device-runs`. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
+**Android-first progress:** Android device prep and PR #29 are merged (`feature/1.0-android-device-runs`). Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
 
 ### Scores (review 2026-12-11)
 

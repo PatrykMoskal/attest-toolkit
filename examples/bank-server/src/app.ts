@@ -4,6 +4,7 @@ import { createGoogleApiDecodeHooks } from "@attest-toolkit/google";
 import { attest, createAttestRouter } from "@attest-toolkit/middleware-express";
 import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
+import { accessSync, constants, statSync } from "node:fs";
 import express from "express";
 import { Redis } from "ioredis";
 import { recordAppleHooks, recordGoogleHooks } from "./recording.js";
@@ -18,7 +19,7 @@ function validationCategories(value: string | undefined): number[] | undefined {
 }
 
 export function createBankServer(env: Readonly<Record<string, string | undefined>>) {
-  const mode = env.ATTEST_MODE === "mock" ? "mock" : "real";
+  const mode: "mock" | "real" = env.ATTEST_MODE === "mock" ? "mock" : "real";
   const dev = isDevEnvironment(env.NODE_ENV);
   const trustProxy = env.TRUST_PROXY
     ? /^\d+$/.test(env.TRUST_PROXY)
@@ -64,15 +65,17 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
 
   // B6: development-only verifier recording. Never echo the path.
   const recordDir = env.ATTEST_RECORD_DIR;
+  let recording = false;
   if (recordDir) {
     if (!dev) throw new Error("ATTEST_RECORD_DIR is development-only");
-    if (mode === "real") {
+    if (mode === "real" && (deps.appleHooks || deps.googleHooks)) {
+      assertWritableDir(recordDir);
       if (deps.appleHooks) deps.appleHooks = recordAppleHooks(deps.appleHooks, recordDir);
       if (deps.googleHooks) deps.googleHooks = recordGoogleHooks(deps.googleHooks, recordDir);
     }
-    const records =
+    recording =
       mode === "real" && (deps.appleHooks !== undefined || deps.googleHooks !== undefined);
-    if (!records) {
+    if (!recording) {
       console.error(
         "ATTEST_RECORD_DIR: no real-mode verifier is configured, so nothing is recorded",
       );
@@ -123,9 +126,34 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     app,
     mode,
     config,
+    trustProxy,
+    recording,
     async close() {
       if (redis?.status === "ready") await redis.quit().catch(() => redis.disconnect());
       else redis?.disconnect();
     },
   };
+}
+
+/** Fails at startup, not on the first request, so `recording=on` means files can be written. Never echoes the path. */
+function assertWritableDir(dir: string): void {
+  try {
+    if (!statSync(dir).isDirectory()) throw new Error("not a directory");
+    accessSync(dir, constants.W_OK);
+  } catch {
+    throw new Error("ATTEST_RECORD_DIR is not a writable directory");
+  }
+}
+
+/** The startup log line: effective mode, trust proxy and recording state. Never the record path. */
+export function startupLine(
+  port: number,
+  bank: {
+    mode: "mock" | "real";
+    trustProxy: boolean | number | string | undefined;
+    recording: boolean;
+  },
+): string {
+  const trust = bank.trustProxy === undefined ? "off" : String(bank.trustProxy);
+  return `bank-server listening on :${port} (attest mode=${bank.mode}, trust proxy=${trust}, recording=${bank.recording ? "on" : "off"})`;
 }

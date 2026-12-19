@@ -527,13 +527,10 @@ describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
     expect(run).not.toThrow(/DEMO_ALLOW_SIDELOAD=1/);
   });
 
-  it.each(["true", "0"])(
-    "refuses a DEMO_ALLOW_SIDELOAD value other than 1 (%s)",
-    (value) => {
-      const run = () => createBankServer({ ...baseEnv, DEMO_ALLOW_SIDELOAD: value });
-      expect(run).toThrow("DEMO_ALLOW_SIDELOAD must be 1 or unset");
-    },
-  );
+  it.each(["true", "0"])("refuses a DEMO_ALLOW_SIDELOAD value other than 1 (%s)", (value) => {
+    const run = () => createBankServer({ ...baseEnv, DEMO_ALLOW_SIDELOAD: value });
+    expect(run).toThrow("DEMO_ALLOW_SIDELOAD must be 1 or unset");
+  });
 
   it("startupLine says app=any only with the switch", async () => {
     const withSwitch = await setup({ DEMO_ALLOW_SIDELOAD: "1" });

@@ -496,6 +496,36 @@ test("an https app URL with padding or upper case still needs TRUST_PROXY=1", as
   }
 });
 
+const INVALID_SIDELOAD = "Server DEMO_ALLOW_SIDELOAD must be 1 or unset";
+
+test("an invalid server DEMO_ALLOW_SIDELOAD fails every preflight mode", async () => {
+  const cases = [
+    ["0", {}],
+    ["true", {}],
+    ["0", { sideload: true }],
+    ["0", { play: true }],
+  ];
+  for (const [value, mode] of cases) {
+    const r = await preflightAndroidDevice({
+      env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: value },
+      processEnv: {},
+      appEnv: validAppEnv,
+      ...mode,
+    });
+    assert.ok(r.errors.includes(INVALID_SIDELOAD), `${value} ${JSON.stringify(mode)}`);
+    assert.ok(!r.errors.includes("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload"));
+  }
+});
+
+test("an empty server DEMO_ALLOW_SIDELOAD is fine without --sideload", async () => {
+  const r = await preflightAndroidDevice({
+    env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: "" },
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
+  assert.deepEqual(r.errors, []);
+});
+
 test("CLI rejects --sideload with --play", () => {
   const { stderr, status } = spawnSync(process.execPath, [SCRIPT, "--sideload", "--play"], {
     encoding: "utf8",

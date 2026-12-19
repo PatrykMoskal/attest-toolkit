@@ -65,8 +65,12 @@ function checkServerEnv(env, processEnv, errors, sideload) {
   if (env.NODE_ENV !== "development") {
     errors.push("NODE_ENV must be development for Android real gate");
   }
-  const sideloadInFile = env.DEMO_ALLOW_SIDELOAD === "1";
-  if (sideload) {
+  const sideloadValue = env.DEMO_ALLOW_SIDELOAD;
+  const sideloadInFile = sideloadValue === "1";
+  if (sideloadValue !== undefined && sideloadValue !== "" && !sideloadInFile) {
+    // Same rule and wording as createBankServer, which refuses to start otherwise.
+    errors.push("Server DEMO_ALLOW_SIDELOAD must be 1 or unset");
+  } else if (sideload) {
     if (!sideloadInFile) {
       errors.push("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload");
     }

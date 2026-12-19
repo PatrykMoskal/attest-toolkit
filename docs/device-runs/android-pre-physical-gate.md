@@ -82,6 +82,8 @@ pnpm run preflight:android-device -- --sideload && pnpm run demo:server:real
 
 The startup line must end with `recording=on, app=any`. **Keep this server running** for D2. Skip D3 (tunnel) and D4 (release bundle).
 
+If the phone reaches the server through an HTTPS tunnel, set `TRUST_PROXY=1`. Preflight checks this.
+
 **D2 — LAN health from the phone:** open `http://<computer LAN IP>:3001/health` in the phone browser. Expect `{"ok":true}`. A request to `127.0.0.1` on the computer does not prove the phone can reach the server.
 
 Repo preflight:

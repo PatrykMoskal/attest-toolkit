@@ -456,6 +456,32 @@ test("DEMO_ALLOW_SIDELOAD without --sideload is reported", async () => {
   assert.ok(r.errors.includes("Server DEMO_ALLOW_SIDELOAD is set; run preflight with --sideload"));
 });
 
+const TUNNEL_ERROR = "TRUST_PROXY must be 1 when the sideload app uses an https tunnel URL";
+
+async function sideloadRun(trustProxy, bankApiUrl) {
+  return preflightAndroidDevice({
+    env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: "1", TRUST_PROXY: trustProxy },
+    processEnv: {},
+    appEnv: { ...validAppEnv, BANK_API_URL: bankApiUrl },
+    sideload: true,
+  });
+}
+
+test("--sideload with an https app URL requires TRUST_PROXY=1", async () => {
+  const r = await sideloadRun("", "https://x.trycloudflare.com");
+  assert.deepEqual(r.errors, [TUNNEL_ERROR]);
+});
+
+test("--sideload with an https app URL and TRUST_PROXY=1 passes", async () => {
+  const r = await sideloadRun("1", "https://x.trycloudflare.com");
+  assert.deepEqual(r.errors, []);
+});
+
+test("--sideload with a LAN http URL does not need TRUST_PROXY", async () => {
+  const r = await sideloadRun("", "http://192.168.1.5:3001");
+  assert.deepEqual(r.errors, []);
+});
+
 test("CLI rejects --sideload with --play", () => {
   const { stderr, status } = spawnSync(process.execPath, [SCRIPT, "--sideload", "--play"], {
     encoding: "utf8",

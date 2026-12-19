@@ -119,6 +119,9 @@ function checkAppEnv(app, serverEnv, play, sideload, errors) {
     errors.push("App BANK_API_URL is empty (the emulator default does not reach a phone)");
   } else if (play && !url.startsWith("https://")) {
     errors.push("App BANK_API_URL must be https for the Play build (--play)");
+  } else if (sideload && url.startsWith("https://") && serverEnv.TRUST_PROXY !== "1") {
+    // Behind a tunnel every client shares the tunnel's address, so one rate-limit bucket.
+    errors.push("TRUST_PROXY must be 1 when the sideload app uses an https tunnel URL");
   }
 }
 

@@ -407,8 +407,61 @@ test("CLI rejects an unknown argument instead of ignoring it", () => {
     encoding: "utf8",
   });
   assert.equal(status, 1);
-  assert.ok(stderr.includes("Unknown argument (run with --env, --app-env, --health or --play)"));
+  assert.ok(
+    stderr.includes("Unknown argument (run with --env, --app-env, --health, --play or --sideload)"),
+  );
   assert.ok(!`${stdout}${stderr}`.includes("--paly"));
+});
+
+test("shell DEMO_ALLOW_SIDELOAD is rejected as an override", async () => {
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: { DEMO_ALLOW_SIDELOAD: "1" },
+    appEnv: validAppEnv,
+  });
+  assert.ok(
+    r.errors.includes(
+      "Shell variable DEMO_ALLOW_SIDELOAD overrides the server .env file; unset it before demo:server:real",
+    ),
+  );
+});
+
+test("--sideload requires DEMO_ALLOW_SIDELOAD=1 in the server .env", async () => {
+  const dir = tmpDir();
+  const base = minimalValidEnv(dir);
+  const httpApp = { ...validAppEnv, BANK_API_URL: "http://192.168.1.5:3001" };
+  const without = await preflightAndroidDevice({
+    env: { ...base, TRUST_PROXY: "" },
+    processEnv: {},
+    appEnv: httpApp,
+    sideload: true,
+  });
+  assert.ok(without.errors.includes("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload"));
+  const withFlag = await preflightAndroidDevice({
+    env: { ...base, DEMO_ALLOW_SIDELOAD: "1", TRUST_PROXY: "" },
+    processEnv: {},
+    appEnv: httpApp,
+    sideload: true,
+  });
+  assert.deepEqual(withFlag.errors, []);
+});
+
+test("DEMO_ALLOW_SIDELOAD without --sideload is reported", async () => {
+  const dir = tmpDir();
+  const r = await preflightAndroidDevice({
+    env: { ...minimalValidEnv(dir), DEMO_ALLOW_SIDELOAD: "1" },
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
+  assert.ok(r.errors.includes("Server DEMO_ALLOW_SIDELOAD is set; run preflight with --sideload"));
+});
+
+test("CLI rejects --sideload with --play", () => {
+  const { stderr, status } = spawnSync(process.execPath, [SCRIPT, "--sideload", "--play"], {
+    encoding: "utf8",
+  });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes("--sideload and --play cannot be used together"));
 });
 
 test("CLI rejects a flag that needs a value when the value is missing", () => {

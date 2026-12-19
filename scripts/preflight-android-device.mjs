@@ -27,6 +27,7 @@ const OVERRIDE_KEYS = [
   "REDIS_URL",
   "APPLE_APP_ID",
   "APPLE_VALIDATION_CATEGORIES",
+  "DEMO_ALLOW_SIDELOAD",
   ...REQUIRED_KEYS,
 ];
 
@@ -50,7 +51,7 @@ function isJsonObject(text) {
   }
 }
 
-function checkServerEnv(env, processEnv, errors) {
+function checkServerEnv(env, processEnv, errors, sideload) {
   for (const key of OVERRIDE_KEYS) {
     if (processEnv[key] !== undefined) {
       errors.push(
@@ -64,7 +65,15 @@ function checkServerEnv(env, processEnv, errors) {
   if (env.NODE_ENV !== "development") {
     errors.push("NODE_ENV must be development for Android real gate");
   }
-  if (env.TRUST_PROXY !== "1") {
+  const sideloadInFile = env.DEMO_ALLOW_SIDELOAD === "1";
+  if (sideload) {
+    if (!sideloadInFile) {
+      errors.push("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload");
+    }
+  } else if (sideloadInFile) {
+    errors.push("Server DEMO_ALLOW_SIDELOAD is set; run preflight with --sideload");
+  }
+  if (!sideload && env.TRUST_PROXY !== "1") {
     errors.push("TRUST_PROXY must be 1 when the app hits the server through a tunnel");
   }
   for (const key of REQUIRED_KEYS) {
@@ -95,7 +104,7 @@ function checkServerEnv(env, processEnv, errors) {
 }
 
 /** The app bakes these into its bundle at build time; a mistake costs a rebuild and re-upload. */
-function checkAppEnv(app, serverEnv, play, errors) {
+function checkAppEnv(app, serverEnv, play, sideload, errors) {
   if (app.ATTEST_MODE !== "real") {
     errors.push("App ATTEST_MODE must be real");
   }
@@ -162,6 +171,7 @@ async function checkHealth(fetchFn, healthUrl, timeoutMs) {
  *   appEnvPath?: string;
  *   appEnv?: Record<string, string>;
  *   play?: boolean;
+ *   sideload?: boolean;
  *   healthUrl?: string;
  *   healthTimeoutMs?: number;
  *   fetch?: typeof fetch;
@@ -180,7 +190,9 @@ export async function preflightAndroidDevice(options = {}) {
       env = {};
     }
   }
-  checkServerEnv(env, processEnv, errors);
+  const sideload = options.sideload === true;
+  const play = options.play === true;
+  checkServerEnv(env, processEnv, errors, sideload);
 
   let appEnv = options.appEnv;
   if (!appEnv) {
@@ -190,7 +202,7 @@ export async function preflightAndroidDevice(options = {}) {
       errors.push(`Cannot read the app env file (${DEFAULT_APP_ENV_PATH})`);
     }
   }
-  if (appEnv) checkAppEnv(appEnv, env, options.play === true, errors);
+  if (appEnv) checkAppEnv(appEnv, env, play, sideload, errors);
 
   if (options.healthUrl && errors.length === 0) {
     const failure = await checkHealth(
@@ -213,6 +225,7 @@ function parseCliArgs(argv) {
     envPath: DEFAULT_ENV_PATH,
     appEnvPath: DEFAULT_APP_ENV_PATH,
     play: false,
+    sideload: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
@@ -220,6 +233,8 @@ function parseCliArgs(argv) {
       continue; // `pnpm run <script> -- <args>` forwards the separator
     } else if (flag === "--play") {
       out.play = true;
+    } else if (flag === "--sideload") {
+      out.sideload = true;
     } else if (Object.hasOwn(VALUE_FLAGS, flag)) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) {
@@ -228,8 +243,13 @@ function parseCliArgs(argv) {
       out[VALUE_FLAGS[flag]] = value;
       i++;
     } else {
-      return { error: "Unknown argument (run with --env, --app-env, --health or --play)" };
+      return {
+        error: "Unknown argument (run with --env, --app-env, --health, --play or --sideload)",
+      };
     }
+  }
+  if (out.play && out.sideload) {
+    return { error: "--sideload and --play cannot be used together" };
   }
   return out;
 }
@@ -241,8 +261,8 @@ async function main() {
     console.log("preflight: failed");
     process.exit(1);
   }
-  const { healthUrl, envPath, appEnvPath, play } = args;
-  const result = await preflightAndroidDevice({ envPath, appEnvPath, play, healthUrl });
+  const { healthUrl, envPath, appEnvPath, play, sideload } = args;
+  const result = await preflightAndroidDevice({ envPath, appEnvPath, play, sideload, healthUrl });
   for (const line of result.errors) {
     console.error(line);
   }

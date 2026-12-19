@@ -1,11 +1,16 @@
 import { createNodeAppAttestHooks } from "@attest-toolkit/apple";
-import { isDevEnvironment, require, type AttestServerConfig } from "@attest-toolkit/core";
+import {
+  ATTEST_HEADERS,
+  isDevEnvironment,
+  require,
+  type AttestServerConfig,
+} from "@attest-toolkit/core";
 import { createGoogleApiDecodeHooks } from "@attest-toolkit/google";
 import { attest, createAttestRouter } from "@attest-toolkit/middleware-express";
 import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import { RedisAttestStore, RedisRateLimiter } from "@attest-toolkit/store-redis";
 import { accessSync, constants, statSync } from "node:fs";
-import express from "express";
+import express, { type RequestHandler } from "express";
 import { Redis } from "ioredis";
 import { recordAppleHooks, recordGoogleHooks } from "./recording.js";
 
@@ -64,6 +69,15 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
   }
 
   // B6: development-only verifier recording. Never echo the path.
+  const sideloadFlag = env.DEMO_ALLOW_SIDELOAD;
+  if (sideloadFlag !== undefined && sideloadFlag !== "" && sideloadFlag !== "1") {
+    throw new Error("DEMO_ALLOW_SIDELOAD must be 1 or unset");
+  }
+  const sideload = sideloadFlag === "1";
+  if (sideload && !dev) {
+    throw new Error("DEMO_ALLOW_SIDELOAD is development-only");
+  }
+
   const recordDir = env.ATTEST_RECORD_DIR;
   let recording = false;
   if (recordDir) {
@@ -97,10 +111,17 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     deps.rateLimit = new RedisRateLimiter(redis);
   }
 
-  const policy = require({ app: "genuine", device: ["strong", "standard"] })
+  const strict = require({ app: "genuine", device: ["strong", "standard"] })
     .onUnverified("step-up")
     .onFail("step-up")
     .build();
+  // The sideload switch relaxes the app requirement for Android verdicts only.
+  const androidPolicy = sideload
+    ? require({ device: ["strong", "standard"] })
+        .onUnverified("step-up")
+        .onFail("step-up")
+        .build()
+    : strict;
 
   const app = express();
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
@@ -117,9 +138,20 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
       });
     });
   }
-  app.post("/transfer", ...attest(deps, { policy }), (req, res) => {
+  const transfer: RequestHandler = (req, res) => {
     res.json({ status: "ok", amount: (req.body as { amount?: number } | undefined)?.amount });
-  });
+  };
+  if (sideload) {
+    // Exact match, as the middleware routes platforms: anything else takes the strict route.
+    app.post(
+      "/transfer",
+      (req, _res, next) =>
+        next(req.get(ATTEST_HEADERS.platform) === "android" ? undefined : "route"),
+      ...attest(deps, { policy: androidPolicy }),
+      transfer,
+    );
+  }
+  app.post("/transfer", ...attest(deps, { policy: strict }), transfer);
   app.get("/health", (_req, res) => res.json({ ok: true }));
 
   return {
@@ -128,6 +160,7 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     config,
     trustProxy,
     recording,
+    sideload,
     async close() {
       if (redis?.status === "ready") await redis.quit().catch(() => redis.disconnect());
       else redis?.disconnect();
@@ -152,8 +185,10 @@ export function startupLine(
     mode: "mock" | "real";
     trustProxy: boolean | number | string | undefined;
     recording: boolean;
+    sideload?: boolean;
   },
 ): string {
   const trust = bank.trustProxy === undefined ? "off" : String(bank.trustProxy);
-  return `bank-server listening on :${port} (attest mode=${bank.mode}, trust proxy=${trust}, recording=${bank.recording ? "on" : "off"})`;
+  const appAny = bank.sideload ? ", app=any" : "";
+  return `bank-server listening on :${port} (attest mode=${bank.mode}, trust proxy=${trust}, recording=${bank.recording ? "on" : "off"}${appAny})`;
 }

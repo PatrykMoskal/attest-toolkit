@@ -407,8 +407,131 @@ test("CLI rejects an unknown argument instead of ignoring it", () => {
     encoding: "utf8",
   });
   assert.equal(status, 1);
-  assert.ok(stderr.includes("Unknown argument (run with --env, --app-env, --health or --play)"));
+  assert.ok(
+    stderr.includes("Unknown argument (run with --env, --app-env, --health, --play or --sideload)"),
+  );
   assert.ok(!`${stdout}${stderr}`.includes("--paly"));
+});
+
+test("shell DEMO_ALLOW_SIDELOAD is rejected as an override", async () => {
+  const r = await preflightAndroidDevice({
+    env: minimalValidEnv(tmpDir()),
+    processEnv: { DEMO_ALLOW_SIDELOAD: "1" },
+    appEnv: validAppEnv,
+  });
+  assert.ok(
+    r.errors.includes(
+      "Shell variable DEMO_ALLOW_SIDELOAD overrides the server .env file; unset it before demo:server:real",
+    ),
+  );
+});
+
+test("--sideload requires DEMO_ALLOW_SIDELOAD=1 in the server .env", async () => {
+  const dir = tmpDir();
+  const base = minimalValidEnv(dir);
+  const httpApp = { ...validAppEnv, BANK_API_URL: "http://192.168.1.5:3001" };
+  const without = await preflightAndroidDevice({
+    env: { ...base, TRUST_PROXY: "" },
+    processEnv: {},
+    appEnv: httpApp,
+    sideload: true,
+  });
+  assert.ok(without.errors.includes("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload"));
+  const withFlag = await preflightAndroidDevice({
+    env: { ...base, DEMO_ALLOW_SIDELOAD: "1", TRUST_PROXY: "" },
+    processEnv: {},
+    appEnv: httpApp,
+    sideload: true,
+  });
+  assert.deepEqual(withFlag.errors, []);
+});
+
+test("DEMO_ALLOW_SIDELOAD without --sideload is reported", async () => {
+  const dir = tmpDir();
+  const r = await preflightAndroidDevice({
+    env: { ...minimalValidEnv(dir), DEMO_ALLOW_SIDELOAD: "1" },
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
+  assert.ok(r.errors.includes("Server DEMO_ALLOW_SIDELOAD is set; run preflight with --sideload"));
+});
+
+const TUNNEL_ERROR = "TRUST_PROXY must be 1 when the sideload app uses an https tunnel URL";
+
+async function sideloadRun(trustProxy, bankApiUrl) {
+  return preflightAndroidDevice({
+    env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: "1", TRUST_PROXY: trustProxy },
+    processEnv: {},
+    appEnv: { ...validAppEnv, BANK_API_URL: bankApiUrl },
+    sideload: true,
+  });
+}
+
+test("--sideload with an https app URL requires TRUST_PROXY=1", async () => {
+  const r = await sideloadRun("", "https://x.trycloudflare.com");
+  assert.deepEqual(r.errors, [TUNNEL_ERROR]);
+});
+
+test("--sideload with an https app URL and TRUST_PROXY=1 passes", async () => {
+  const r = await sideloadRun("1", "https://x.trycloudflare.com");
+  assert.deepEqual(r.errors, []);
+});
+
+test("--sideload with a LAN http URL does not need TRUST_PROXY", async () => {
+  const r = await sideloadRun("", "http://192.168.1.5:3001");
+  assert.deepEqual(r.errors, []);
+});
+
+test("a white-space-only app BANK_API_URL counts as empty", async () => {
+  const r = await sideloadRun("", "   ");
+  assert.ok(
+    r.errors.includes("App BANK_API_URL is empty (the emulator default does not reach a phone)"),
+  );
+});
+
+test("an https app URL with padding or upper case still needs TRUST_PROXY=1", async () => {
+  for (const url of [" https://x.trycloudflare.com", "HTTPS://x.trycloudflare.com"]) {
+    const r = await sideloadRun("", url);
+    assert.deepEqual(r.errors, [TUNNEL_ERROR]);
+  }
+});
+
+const INVALID_SIDELOAD = "Server DEMO_ALLOW_SIDELOAD must be 1 or unset";
+
+test("an invalid server DEMO_ALLOW_SIDELOAD fails every preflight mode", async () => {
+  const cases = [
+    ["0", {}],
+    ["true", {}],
+    ["0", { sideload: true }],
+    ["0", { play: true }],
+  ];
+  for (const [value, mode] of cases) {
+    const r = await preflightAndroidDevice({
+      env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: value },
+      processEnv: {},
+      appEnv: validAppEnv,
+      ...mode,
+    });
+    assert.ok(r.errors.includes(INVALID_SIDELOAD), `${value} ${JSON.stringify(mode)}`);
+    assert.ok(!r.errors.includes("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload"));
+  }
+});
+
+test("an empty server DEMO_ALLOW_SIDELOAD is fine without --sideload", async () => {
+  const r = await preflightAndroidDevice({
+    env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: "" },
+    processEnv: {},
+    appEnv: validAppEnv,
+  });
+  assert.deepEqual(r.errors, []);
+});
+
+test("CLI rejects --sideload with --play", () => {
+  const { stderr, status } = spawnSync(process.execPath, [SCRIPT, "--sideload", "--play"], {
+    encoding: "utf8",
+  });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes("--sideload and --play cannot be used together"));
 });
 
 test("CLI rejects a flag that needs a value when the value is missing", () => {

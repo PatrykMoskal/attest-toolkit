@@ -52,6 +52,8 @@ Copy `.env.example` to `.env` (git-ignored). The keys:
 
 `react-native-dotenv` reads the file at bundle time. After a change, restart Metro with `pnpm --filter bank-host start --reset-cache`.
 
+In **real** mode, `BANK_API_URL` is required on a physical device (the Android emulator default `10.0.2.2` is not used). If it is missing from the bundle, the app fails at startup with a clear error.
+
 ## Bundle ID and App Attest
 
 The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost` by default; see "Physical device builds" to change it. To use your own ID, edit the build setting, or run:
@@ -101,15 +103,15 @@ Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_A
 Preconditions that change the Send transfer row:
 
 - **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise Send transfer gives 403 `ENVIRONMENT_MISMATCH`.
-- **Android:** a sideloaded (adb) debug build gets an app verdict that is not genuine. Under R3 that is `onFail`, so Send transfer gives 428. For 200 you need a Play-installed build (internal app sharing or internal testing) or Play Console test responses. The server policy is `require({ app: "genuine", device: ["strong", "standard"] }).onUnverified("step-up").onFail("step-up")`. The Tamper, Replay and Send unverified buttons show only in dev builds (`__DEV__`). Each shows the HTTP status and body in the panels. Press the buttons in this order.
+- **Android:** a sideloaded (adb) debug build gets an app verdict that is not genuine (`UNRECOGNIZED_VERSION` → soft reason `APP_UNRECOGNIZED`). Default R3 policy requires `app: "genuine"`, so Send transfer gives **428** `attest_step_up`. With the development-only server switch `DEMO_ALLOW_SIDELOAD=1` (see `examples/bank-server/README.md`), policy drops the app requirement and startup shows `app=any`; Send transfer on a strong device then gives **200**. Play-installed builds still get **200** without the switch. The Tamper, Replay and Send unverified buttons show only in dev builds (`__DEV__`). Each shows the HTTP status and body in the panels. Press the buttons in this order.
 
 | Button | iOS | Android |
 |---|---|---|
 | Setup attest | Log: "Configured ... and attested." The device key registers (`POST /attest` gives 204). | Log: "Configured ... and attested." The token provider warms up. |
 | Wire check | Log: `Wire check OK (2/2)`. HTTP 404 on both cases means the server is not in development mode. Any other failure: stop (later rows would fail with `HASH_MISMATCH` or `SIGNATURE_INVALID`). | Same. Run on the sideloaded debug build, not the Play build. |
-| Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | Play-installed build: 200, `{"status":"ok","amount":10}`, policy allow. Sideloaded debug build: 428, `attest_step_up`, policy step-up. |
+| Send transfer | 200, `{"status":"ok","amount":10}`. Policy: allow. | Play-installed build: 200, `{"status":"ok","amount":10}`, policy allow. Sideloaded debug: 428, `attest_step_up`, policy step-up. Sideloaded debug with server `DEMO_ALLOW_SIDELOAD=1`: 200, `{"status":"ok","amount":10}`, policy allow (soft `APP_UNRECOGNIZED` may remain). |
 | Tamper body | 403, `attest_denied`, `["SIGNATURE_INVALID"]`. Policy: deny. App Attest signs the request hash, so a changed body fails the signature. | 403, `attest_denied`, `["HASH_MISMATCH"]`. Policy: deny. |
-| Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | First send: as Send transfer (200 on a Play-installed build, 428 on a sideloaded debug build). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
+| Replay request | The first send is 200. The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. | First send: as Send transfer (200 on Play or on sideload with `DEMO_ALLOW_SIDELOAD=1`; 428 on sideload without the switch). The second is 403, `attest_denied`, `["NONCE_REUSED"]`. Policy: deny. |
 | Send unverified | 428, `attest_step_up`. Policy: step-up. | 428, `attest_step_up`. Policy: step-up. |
 | Server forgets the key | Restart bank-server with the memory store, then press Send transfer. The app log shows `Transfer HTTP 200` and the body panel shows pretty-printed JSON with status ok and amount 10. With `ATTEST_RECORD_DIR` set, recovery writes a new `ios-attestation-*.json` and then an `ios-assertion-*.json`. A transfer that skips re-attest (an ordinary Send transfer while the key is still registered) writes only an `ios-assertion-*.json`. | not applicable |
 | Reinstall | Delete the app, reinstall, press Setup attest. Log: "Configured ... and attested." Send transfer shows `Transfer HTTP 200`. | not applicable |

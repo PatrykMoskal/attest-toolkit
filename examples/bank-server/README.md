@@ -17,3 +17,4 @@ pnpm run demo:server:real
 - `ATTEST_RECORD_DIR` must be an absolute path to an existing directory. In real mode the server refuses to start if it cannot write there.
 - Shell variables override `.env`. Do not export server keys in your shell; preflight rejects them.
 - The startup line shows the effective state, for example `attest mode=real, trust proxy=1, recording=on`.
+- **No-cost sideload path:** set `DEMO_ALLOW_SIDELOAD=1` in `.env`. Development only (`NODE_ENV` development, test or sit; the server refuses to start otherwise). The server then omits the `app: genuine` requirement for Android verdicts only (iOS keeps it); the startup line ends with `app=any`. Use with `pnpm run preflight:android-device -- --sideload`.

@@ -7,13 +7,13 @@ Committed JSON here comes from **physical device** sessions after personal-data 
 
 ## `android-token.json`
 
-Produced after a Play **Send transfer 200** row. Promotion steps:
+Produced after a **Send transfer 200** row (Play-installed build, or no-cost sideload with server `DEMO_ALLOW_SIDELOAD=1`). Promotion steps:
 
 1. Copy `payload` verbatim from the recorder file under `ATTEST_RECORD_DIR`.
 2. Set `verify.bodyB64` to base64 of the UTF-8 transfer JSON the app sent on that 200.
 3. Set `verify.nonce` to a **fixture label** (e.g. `device-fixture-1`), not the wire nonce.
 4. Compute `payloadDigest` = `sha256(JSON.stringify(payload))` (hex) and store it on the fixture.
-5. Fill `expected` from the Send transfer 200 verdict (`ok`, `trusted`, `app`, `device`, `reasons`).
+5. Fill `expected` from the Send transfer 200 verdict (`ok`, `trusted`, `app`, `device`, `reasons`). On the **no-cost sideload path**, expect `app: "unrecognized"`, `reasons: ["APP_UNRECOGNIZED"]`, with `ok: true` and `trusted: true` (soft app reason only). Play path fixtures typically use `app: "genuine"` with empty soft reasons.
 
 Schema:
 

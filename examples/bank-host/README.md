@@ -52,6 +52,8 @@ Copy `.env.example` to `.env` (git-ignored). The keys:
 
 `react-native-dotenv` reads the file at bundle time. After a change, restart Metro with `pnpm --filter bank-host start --reset-cache`.
 
+In **real** mode, `BANK_API_URL` is required on a physical device (the Android emulator default `10.0.2.2` is not used). If it is missing from the bundle, the app fails at startup with a clear error.
+
 ## Bundle ID and App Attest
 
 The iOS bundle ID is `com.bankhost`, from the Xcode build setting `BANK_HOST_BUNDLE_ID`. The Android package is also `com.bankhost` by default; see "Physical device builds" to change it. To use your own ID, edit the build setting, or run:

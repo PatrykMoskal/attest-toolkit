@@ -1,6 +1,6 @@
 {
   "name": "@attest-toolkit/store-memory",
-  "version": "1.0.0-rc.0",
+  "version": "1.0.0-rc.1",
   "description": "In-memory nonce and key store for attest-toolkit",
   "keywords": [
     "attestation",

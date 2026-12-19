@@ -23,7 +23,7 @@ Mirror [`android-owner-checklist.md`](./android-owner-checklist.md) W2 and W3.
 
 If the Cloud console **requires a billing account** to enable Play Integrity API or create keys, **stop** and use the Play path or change the plan.
 
-**Exit criterion (no-cost):** D1 with `--sideload` succeeds; first Send transfer on sideload without `DEMO_ALLOW_SIDELOAD` gives **428** with `APP_UNRECOGNIZED` in the recorder payload (see device-runs plan Step 5c).
+**Exit criterion (no-cost):** D1 with `--sideload` succeeds, and the startup line ends with `recording=on, app=any`. The transfer checks (428 without the switch, 200 with it) are part of the physical session, in device-runs plan Task 2 Step 5c.
 
 ### A2 — Play path (deferred)
 

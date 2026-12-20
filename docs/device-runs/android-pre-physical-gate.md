@@ -152,8 +152,8 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 - [ ] **No-cost:** `pnpm run preflight:android-device -- --sideload` exits 0.
 - [ ] **Play path:** `pnpm run preflight:android-device` and `pnpm run preflight:android-device -- --play` (after tunnel URL) exit 0.
 - [ ] Repo gate (Track C) is green on the commit you will run against.
-- [ ] Go/No-Go was run on the same commit SHA that the run record cites.
+- [ ] Go/No-Go was run on the commit SHA that the run record cites. Only `docs/device-runs/` commits may sit on top of it.
 - [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
 - [ ] **No-cost:** dry runs D1–D2 succeeded (real server, LAN `/health`).
 - [ ] **Play path:** dry runs D1–D4 succeeded (real server, LAN `/health`, tunnel `/health`, `bundleRelease` with the tunnel URL).
-- [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<date>-android-<model>.md` for the upcoming session.
+- [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<session-date>-android-<model>.md` for the upcoming session.

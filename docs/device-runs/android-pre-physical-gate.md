@@ -140,7 +140,7 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 ### No-Go (do not start the physical session)
 
 - [ ] Preflight failed or was never run with your real `.env` files (`--sideload` on the no-cost path; `--play` before a Play bundle on the Play path).
-- [ ] **No-cost:** startup line does not show `recording=on` and `app=any` when `DEMO_ALLOW_SIDELOAD=1`.
+- [ ] **No-cost:** with `DEMO_ALLOW_SIDELOAD=1`, the startup line does not end with `recording=on, app=any`.
 - [ ] **Play path:** startup line behind the tunnel does not show `trust proxy=1` and `recording=on`.
 - [ ] You would start the server with `pnpm run demo:server` for milestone 5 (mock-only).
 - [ ] `NODE_ENV` is not `development` while you need `ATTEST_RECORD_DIR` or `/debug/wire`.
@@ -152,7 +152,8 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 - [ ] **No-cost:** `pnpm run preflight:android-device -- --sideload` exits 0.
 - [ ] **Play path:** `pnpm run preflight:android-device` and `pnpm run preflight:android-device -- --play` (after tunnel URL) exit 0.
 - [ ] Repo gate (Track C) is green on the commit you will run against.
+- [ ] Go/No-Go was run on the commit SHA that the run record cites. Only `docs/device-runs/` commits may sit on top of it.
 - [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
 - [ ] **No-cost:** dry runs D1–D2 succeeded (real server, LAN `/health`).
 - [ ] **Play path:** dry runs D1–D4 succeeded (real server, LAN `/health`, tunnel `/health`, `bundleRelease` with the tunnel URL).
-- [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<date>-android-<model>.md` for the upcoming session.
+- [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<session-date>-android-<model>.md` for the upcoming session.

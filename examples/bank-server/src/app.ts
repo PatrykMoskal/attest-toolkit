@@ -111,17 +111,11 @@ export function createBankServer(env: Readonly<Record<string, string | undefined
     deps.rateLimit = new RedisRateLimiter(redis);
   }
 
-  const strict = require({ app: "genuine", device: ["strong", "standard"] })
-    .onUnverified("step-up")
-    .onFail("step-up")
-    .build();
+  const stepUp = (requirements: Parameters<typeof require>[0]) =>
+    require(requirements).onUnverified("step-up").onFail("step-up").build();
+  const strict = stepUp({ app: "genuine", device: ["strong", "standard"] });
   // The sideload switch relaxes the app requirement for Android verdicts only.
-  const androidPolicy = sideload
-    ? require({ device: ["strong", "standard"] })
-        .onUnverified("step-up")
-        .onFail("step-up")
-        .build()
-    : strict;
+  const androidPolicy = sideload ? stepUp({ device: ["strong", "standard"] }) : strict;
 
   const app = express();
   if (trustProxy !== undefined) app.set("trust proxy", trustProxy);

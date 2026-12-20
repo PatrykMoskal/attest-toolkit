@@ -452,7 +452,7 @@ describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
     await Promise.all(open.splice(0).map((s) => s.close()));
   });
 
-  type TokenOverrides = { app?: string; device?: string[]; pkg?: string };
+  type TokenOverrides = { app?: string; device?: string[]; pkg?: string; timestampMillis?: number };
 
   async function token(nonce: string, signedBody: string, overrides: TokenOverrides = {}) {
     const pkg = overrides.pkg ?? "com.bankhost";
@@ -464,7 +464,7 @@ describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
     );
     const payload = {
       requestDetails: {
-        timestampMillis: String(Date.now()),
+        timestampMillis: String(overrides.timestampMillis ?? Date.now()),
         requestHash: encodeClientHashBase64(hash),
         requestPackageName: pkg,
       },
@@ -479,11 +479,17 @@ describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
     return Buffer.from(JSON.stringify(payload)).toString("base64url");
   }
 
-  const send = (app: Parameters<typeof request>[0], nonce: string, tok: string, sent: string) =>
+  const send = (
+    app: Parameters<typeof request>[0],
+    nonce: string,
+    tok: string,
+    sent: string,
+    platform = "android",
+  ) =>
     request(app)
       .post("/transfer")
       .set("Content-Type", "application/json")
-      .set("X-Attest-Platform", "android")
+      .set("X-Attest-Platform", platform)
       .set("X-Attest-Nonce", nonce)
       .set("X-Attest-Token", tok)
       .send(sent);
@@ -561,6 +567,30 @@ describe("DEMO_ALLOW_SIDELOAD (development only)", () => {
       .send(body);
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: "attest_denied", reasons: ["SIGNATURE_INVALID"] });
+  });
+
+  it("with the switch, an expired token is still denied with 403", async () => {
+    const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+    const tok = await token(nonce, body, {
+      app: "UNRECOGNIZED_VERSION",
+      timestampMillis: Date.now() - 600_000,
+    });
+    const res = await send(app, nonce, tok, body);
+    expect(res.status).toBe(403);
+    expect(res.body.reasons).toContain("TOKEN_EXPIRED");
+  });
+
+  it("with the switch, a platform header that is not exactly android does not get 200", async () => {
+    // Case variant, then the header sent twice (Node joins it as "android, android").
+    // The middleware routes platforms by exact match, so neither reaches the Android
+    // verifier: the switch must never turn them into 200.
+    for (const platform of ["Android", "android, android"]) {
+      const { app, nonce } = await setup({ DEMO_ALLOW_SIDELOAD: "1" });
+      const tok = await token(nonce, body, { app: "UNRECOGNIZED_VERSION" });
+      const res = await send(app, nonce, tok, body, platform);
+      expect(res.status).not.toBe(200);
+      expect([403, 428]).toContain(res.status);
+    }
   });
 
   it("with the switch, a package mismatch is denied with 403", async () => {

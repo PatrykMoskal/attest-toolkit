@@ -74,11 +74,17 @@ App Attest needs the "App Attest" capability. `ios/BankHost/BankHost.entitlement
 
 The phone and the server must be on the same LAN. Find the LAN IP of the computer that runs bank-server, and set `BANK_API_URL=http://<LAN IP>:3001` in `.env`.
 
-**iOS:**
+**iOS** (iOS 15.1 or later; full procedure in [`docs/device-runs/ios-device-run.md`](../../docs/device-runs/ios-device-run.md)):
 
 1. Register the App ID with the App Attest capability, and select your signing team for target BankHost in Xcode. From the command line, pass `DEVELOPMENT_TEAM=<team id>` and, for your own ID, `BANK_HOST_BUNDLE_ID=<bundle id>`.
-2. Run the Debug build on the phone.
-3. On first launch, allow the Local Network prompt. If you deny it, every request fails.
+2. Run the Debug build on the phone, from Xcode or with:
+
+   ```bash
+   pnpm exec react-native run-ios --udid <UDID> \
+     --extra-params "DEVELOPMENT_TEAM=<team id> BANK_HOST_BUNDLE_ID=<bundle id> -allowProvisioningUpdates"
+   ```
+
+3. On first launch, allow the Local Network prompt. If you deny it, every request fails. If the app cannot reach the IP address but Safari can, use `http://<Mac name>.local:3001`.
 
 **Android, debug build:** install it with `adb` (`pnpm run demo:android` with the phone connected). This build gets an app verdict that is not genuine (see the run sheet).
 

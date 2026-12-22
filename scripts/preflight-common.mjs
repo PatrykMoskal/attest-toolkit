@@ -77,26 +77,31 @@ function localIPv4Addresses() {
     .map((a) => a.address);
 }
 
+const LOOPBACK = new Set(["localhost", "localhost.", "[::1]"]);
+
 /** Checks the URL the app bakes into its bundle. Returns whether it is https. */
-export function checkAppUrl(rawUrl, localAddresses, errors) {
+export function checkAppUrl(rawUrl, { localAddresses, port }, errors) {
   // The app trims BANK_API_URL (resolveApiUrl); check the same value it will use.
   const text = rawUrl?.trim();
   if (!text) {
     errors.push("App BANK_API_URL is empty (the emulator default does not reach a phone)");
     return { https: false };
   }
-  const url = URL.canParse(text) ? new URL(text) : undefined;
-  if (url?.protocol !== "http:" && url?.protocol !== "https:") {
+  // URL repairs a missing "//"; the app uses the raw text, so require it here.
+  if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) {
     errors.push("App BANK_API_URL must be an http or https URL");
     return { https: false };
   }
-  const https = url.protocol === "https:";
+  const url = new URL(text);
+  if (url.protocol === "https:") return { https: true };
   const host = url.hostname;
   // A DHCP change makes the baked-in address stale. Names such as <mac>.local cannot be checked.
-  if (!https && (host === "localhost" || (net.isIPv4(host) && !localAddresses.includes(host)))) {
+  if (LOOPBACK.has(host) || (net.isIPv4(host) && !localAddresses.includes(host))) {
     errors.push("App BANK_API_URL is not a current address of this computer");
+  } else if ((url.port || "80") !== (port || "3001")) {
+    errors.push("App BANK_API_URL port does not match the server PORT (default 3001)");
   }
-  return { https };
+  return { https: false };
 }
 
 /** Returns a fixed message when the URL is unusable, before any request. Never echoes the URL. */

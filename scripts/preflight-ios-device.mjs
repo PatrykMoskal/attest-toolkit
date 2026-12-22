@@ -31,10 +31,14 @@ function checkServerEnv(env, bundleId, errors) {
       );
     }
   }
-  const categories = env.APPLE_VALIDATION_CATEGORIES;
-  if (categories && !categories.split(",").some((c) => c.trim() === "3")) {
+  // The server refuses a list with a part that is not an integer.
+  const categories = env.APPLE_VALIDATION_CATEGORIES?.split(",").map((c) => c.trim());
+  if (
+    env.APPLE_VALIDATION_CATEGORIES &&
+    !(categories.includes("3") && categories.every((c) => /^\d+$/.test(c)))
+  ) {
     errors.push(
-      "APPLE_VALIDATION_CATEGORIES must include 3 (development-signed builds) or be empty",
+      "APPLE_VALIDATION_CATEGORIES must be integers that include 3 (development-signed builds) or be empty",
     );
   }
   checkRecordDir(env.ATTEST_RECORD_DIR, errors);
@@ -51,7 +55,7 @@ export function preflightIosDevice(options = {}) {
     if (appEnv.ATTEST_MODE !== "real") {
       errors.push("App ATTEST_MODE must be real");
     }
-    const { https } = checkAppUrl(appEnv.BANK_API_URL, localAddresses, errors);
+    const { https } = checkAppUrl(appEnv.BANK_API_URL, { localAddresses, port: env.PORT }, errors);
     if (https && env.TRUST_PROXY !== "1") {
       errors.push("TRUST_PROXY must be 1 when the app uses an https tunnel URL");
     }

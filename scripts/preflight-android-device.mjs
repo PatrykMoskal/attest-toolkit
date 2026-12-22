@@ -71,7 +71,7 @@ function checkAppEnv(app, serverEnv, { play, sideload, localAddresses }, errors)
   } else if (number !== serverEnv.GCP_PROJECT_NUMBER) {
     errors.push("App ANDROID_CLOUD_PROJECT_NUMBER does not match server GCP_PROJECT_NUMBER");
   }
-  const { https } = checkAppUrl(app.BANK_API_URL, localAddresses, errors);
+  const { https } = checkAppUrl(app.BANK_API_URL, { localAddresses, port: serverEnv.PORT }, errors);
   if (play && !https && app.BANK_API_URL?.trim()) {
     errors.push("App BANK_API_URL must be https for the Play build (--play)");
   } else if (sideload && https && serverEnv.TRUST_PROXY !== "1") {

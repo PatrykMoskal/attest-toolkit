@@ -566,7 +566,12 @@ test("a LAN http URL for a current address passes", async () => {
 });
 
 test("localhost and 127.0.0.1 fail: a phone cannot reach them", async () => {
-  for (const url of ["http://localhost:3001", "http://127.0.0.1:3001"]) {
+  for (const url of [
+    "http://localhost:3001",
+    "http://localhost.:3001",
+    "http://127.0.0.1:3001",
+    "http://[::1]:3001",
+  ]) {
     assert.deepEqual((await sideloadRun("1", url)).errors, [STALE_ADDRESS]);
   }
 });
@@ -578,9 +583,30 @@ test("a .local host name and an https URL skip the address check", async () => {
 });
 
 test("an app URL without http or https is reported", async () => {
-  for (const url of ["192.168.1.5:3001", "my-mac.local:3001", "ftp://192.168.1.5"]) {
+  for (const url of [
+    "192.168.1.5:3001",
+    "my-mac.local:3001",
+    "ftp://192.168.1.5",
+    "http:192.168.1.5:3001",
+    "http:/192.168.1.5:3001",
+  ]) {
     assert.deepEqual((await sideloadRun("1", url)).errors, [
       "App BANK_API_URL must be an http or https URL",
     ]);
   }
+});
+
+test("an http app URL must use the server port", async () => {
+  const message = "App BANK_API_URL port does not match the server PORT (default 3001)";
+  for (const url of ["http://192.168.1.5", "http://192.168.1.5:3000", "http://my-mac.local"]) {
+    assert.deepEqual((await sideloadRun("1", url)).errors, [message]);
+  }
+  const custom = await preflightAndroidDevice({
+    env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: "1", PORT: "4000" },
+    processEnv: {},
+    appEnv: { ...validAppEnv, BANK_API_URL: "http://192.168.1.5:4000" },
+    sideload: true,
+    localAddresses: ["192.168.1.5"],
+  });
+  assert.deepEqual(custom.errors, []);
 });

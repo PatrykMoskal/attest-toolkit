@@ -106,9 +106,9 @@ Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_A
 3. Start bank-server with `NODE_ENV=development`, `ATTEST_MODE=real` and `ATTEST_RECORD_DIR=<dir>`. The Wire check route and recording exist only in development.
 4. Open `http://<LAN IP>:3001/health` in the device browser. Expect `{"ok":true}`.
 
-Preconditions that change the Send transfer row:
+Preconditions that change the Setup attest or Send transfer row:
 
-- **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise Send transfer gives 403 `ENVIRONMENT_MISMATCH`.
+- **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise the server refuses the registration (403 `ENVIRONMENT_MISMATCH`), and Setup attest fails with `E_ATTEST_REJECTED`.
 - **Android:** a sideloaded (adb) debug build gets an app verdict that is not genuine (`UNRECOGNIZED_VERSION` → soft reason `APP_UNRECOGNIZED`). Default R3 policy requires `app: "genuine"`, so Send transfer gives **428** `attest_step_up`. With the development-only server switch `DEMO_ALLOW_SIDELOAD=1` (see `examples/bank-server/README.md`), policy drops the app requirement and startup shows `app=any`; Send transfer on a strong device then gives **200**. Play-installed builds still get **200** without the switch. The Tamper, Replay and Send unverified buttons show only in dev builds (`__DEV__`). Each shows the HTTP status and body in the panels. Press the buttons in this order.
 
 | Button | iOS | Android |

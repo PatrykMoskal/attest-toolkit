@@ -32,7 +32,7 @@ const run = async (server = {}, app = {}, extra = {}) =>
 const BUNDLE_MISMATCH =
   "APPLE_APP_ID bundle ID does not match the app (pass --bundle-id if you build with your own)";
 const CATEGORIES =
-  "APPLE_VALIDATION_CATEGORIES must include 3 (development-signed builds) or be empty";
+  "APPLE_VALIDATION_CATEGORIES must be integers that include 3 (development-signed builds) or be empty";
 
 test("passes with no Android keys and no TRUST_PROXY", async () => {
   assert.deepEqual(await run(), []);
@@ -69,7 +69,7 @@ test("validation categories must include 3", async () => {
   for (const ok of ["3", "3,4", "4, 3", ""]) {
     assert.deepEqual(await run({ APPLE_VALIDATION_CATEGORIES: ok }), []);
   }
-  for (const bad of ["2, 4", "13"]) {
+  for (const bad of ["2, 4", "13", "3,", "3,abc"]) {
     assert.deepEqual(await run({ APPLE_VALIDATION_CATEGORIES: bad }), [CATEGORIES]);
   }
 });

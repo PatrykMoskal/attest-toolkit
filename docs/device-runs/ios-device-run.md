@@ -6,7 +6,7 @@ Real App Attest does not run on the simulator. Never write the Team ID, a device
 
 ## 1. Owner setup
 
-- [ ] **Team:** an Apple Developer team that can enable the **App Attest** capability. Check [Apple's capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios) before you rely on a free account.
+- [ ] **Team:** a team with a **paid** Apple Developer Program membership. A free account cannot enable the **App Attest** capability ([Apple's capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios), checked 2026-12-22).
 - [ ] **App ID:** registered under that team, with App Attest enabled. If `com.bankhost` is not available, use your own bundle ID and pass it in every command below.
 - [ ] **Signing:** account added in Xcode (Settings, Accounts), and `security find-identity -v -p codesigning` lists an Apple Development identity.
 - [ ] **Tool:** `ios-deploy` is installed (`brew install ios-deploy`). `run-ios` needs it for a physical device.

@@ -1,5 +1,5 @@
 PODS:
-  - attest-native (0.1.0):
+  - attest-native (1.0.0-rc.0):
     - DoubleConversion
     - glog
     - hermes-engine
@@ -1737,14 +1737,14 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
-  attest-native: 515f9474809a4835b840fc98a4aebfa0c726738d
+  attest-native: ae5f43df314ed039156b5aed551ff81bd7fa8b54
   boost: 1dca942403ed9342f98334bf4c3621f011aa7946
   DoubleConversion: f16ae600a246532c4020132d54af21d0ddb2a385
   FBLazyVector: be7314029d6ec6b90f0f75ce1195b8130ed9ac4f
   fmt: 10c6e61f4be25dc963c36bd73fc7b1705fe975be
   glog: 08b301085f15bcbb6ff8632a8ebaf239aae04e6a
   hermes-engine: 422e8d433360bde8e659b0387dcbe40ecbbb2e81
-  RCT-Folly: 84578c8756030547307e4572ab1947de1685c599
+  RCT-Folly: bf5c0376ffe4dd2cf438dcf86db385df9fdce648
   RCTDeprecation: 2c5e1000b04ab70b53956aa498bf7442c3c6e497
   RCTRequired: 5f785a001cf68a551c5f5040fb4c415672dbb481
   RCTTypeSafety: 6b98db8965005d32449605c0d005ecb4fee8a0f7

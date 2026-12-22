@@ -27,3 +27,14 @@ Schema:
 | `expected` | `ok`, `trusted`, `app`, `device`, `reasons` |
 
 Tests: `packages/attest-google/src/fixtures.test.ts`.
+
+## `ios-attestation.json` and `ios-assertions.json`
+
+Recorded on a physical iPhone, App Attest development environment. Steps: [`docs/device-runs/ios-device-run.md`](../../docs/device-runs/ios-device-run.md).
+
+- `ios-attestation.json`: one `ios-attestation-*.json` recorder file, unchanged.
+- `ios-assertions.json`: an array of two `ios-assertion-*.json` recorder files for the same key, in counter order.
+- Unlike the Android fixture, these hold the raw proofs, so the tests **do** prove the request-hash binding (a changed body fails).
+- They contain the Apple Team ID, bundle ID, key ID and public key. The owner accepts publishing these in the personal-data review.
+
+Tests: `packages/attest-apple/src/fixtures.test.ts`.

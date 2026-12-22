@@ -5,6 +5,13 @@ Device attestation for React Native apps. iOS App Attest and Android Play Integr
 - Client: `@attest-toolkit/native` signs each request.
 - Server: Express middleware verifies it, with single-use nonces and replay protection.
 
+## Status
+
+Release candidate. No complete run on a physical phone is recorded yet.
+
+- **iOS:** the server verifier accepts genuine proofs from [a public iPhone sample](./test-vectors/third-party/devicecheck-appattest/README.md). The client has run only on the simulator, where App Attest is not available. A device run needs a paid Apple Developer Program membership. If you have one, you can help: follow the [iOS device run](./docs/device-runs/ios-device-run.md) and open an issue with the result.
+- **Android:** the device session is prepared but not recorded yet.
+
 ## Install
 
 Requires Node 24 or later and Express 4.21+ or 5.

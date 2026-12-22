@@ -36,14 +36,14 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 | Android client | ~82 |
 | Examples | ~85 |
 
-These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
+These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). That session is **on hold**: App Attest needs a paid Apple Developer Program membership ([capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios)). A volunteer with a membership can run it. Until then the project stays on `1.0.0-rc`. The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
 
 ### Open GA items
 
 Device work, in order:
 
 0. **Device prep:** done. See `docs/superpowers/plans/2026-12-12-1.0-device-prep.md`, its Part 2 (`docs/superpowers/plans/2026-12-12-1.0-device-prep-part2.md`), and `docs/device-runs/`.
-1. **B6 fixtures:** **Android** — record on phone, promote `test-vectors/devices/android-token.json`, unskip `fixtures.test.ts` in `@attest-toolkit/google`. **iOS** — tests are ready and skipped until the files are recorded ([`ios-device-run.md`](./docs/device-runs/ios-device-run.md)).
+1. **B6 fixtures:** **Android** — record on phone, promote `test-vectors/devices/android-token.json`, unskip `fixtures.test.ts` in `@attest-toolkit/google`. **iOS** — tests are ready and skipped until the files are recorded ([`ios-device-run.md`](./docs/device-runs/ios-device-run.md)). A [third-party iPhone sample](./test-vectors/third-party/devicecheck-appattest/README.md) already proves the verifier on genuine Apple proofs, but it does not replace our own recording.
 2. **Milestone 5:** **Android** — physical run sheet in `examples/bank-host/README.md` (Play build + debug wire check); **iPhone** — [`ios-device-run.md`](./docs/device-runs/ios-device-run.md).
 3. **A8 real token:** satisfied when Android milestone 5 **Send transfer 200** on a Play build is recorded.
 4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; see [`ios-device-run.md`](./docs/device-runs/ios-device-run.md). Android: n/a.

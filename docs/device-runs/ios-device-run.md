@@ -33,7 +33,7 @@ pnpm exec react-native run-ios --udid <UDID> \
   --extra-params "DEVELOPMENT_TEAM=<TEAM_ID> BANK_HOST_BUNDLE_ID=<bundle id> -allowProvisioningUpdates"
 ```
 
-The line "Installed the app on the device" is not evidence: the CLI prints it even when the install fails. Check that the new build opens on the phone. If it does not, run it from Xcode, or install it with `xcrun devicectl device install app --device <UDID> <path to BankHost.app>` and open it by hand.
+The line "Installed the app on the device" is not evidence: the CLI prints it even when the install fails. Check that the new build opens on the phone. If it does not, install it with `xcrun devicectl device install app --device <UDID> <path to BankHost.app>` and open it by hand. If you use Xcode instead, set the team and `BANK_HOST_BUNDLE_ID` there, and run `git restore examples/bank-host/ios/BankHost.xcodeproj/project.pbxproj` after the session: it then holds your Team ID.
 
 Allow the Local Network prompt when it appears. If, during the session, the app cannot reach the server but Safari can, set `BANK_API_URL=http://<Mac name>.local:3001` and restart Metro with `--reset-cache`.
 

@@ -77,7 +77,7 @@ The phone and the server must be on the same LAN. Find the LAN IP of the compute
 **iOS** (iOS 15.1 or later; full procedure in [`docs/device-runs/ios-device-run.md`](../../docs/device-runs/ios-device-run.md)):
 
 1. Register the App ID with the App Attest capability, and select your signing team for target BankHost in Xcode. From the command line, pass `DEVELOPMENT_TEAM=<team id>` and, for your own ID, `BANK_HOST_BUNDLE_ID=<bundle id>`.
-2. Run the Debug build on the phone, from Xcode or with:
+2. Run the Debug build on the phone:
 
    ```bash
    pnpm exec react-native run-ios --udid <UDID> \

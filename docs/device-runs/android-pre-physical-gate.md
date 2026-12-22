@@ -16,10 +16,10 @@ Mirror [`android-owner-checklist.md`](./android-owner-checklist.md) W2 and W3.
 
 ### A1 — No-cost path (GCP only)
 
-- [ ] Play Integrity API enabled on a GCP project.
-- [ ] Service-account key JSON on the machine (never commit).
-- [ ] Project number in both `examples/bank-server/.env` (`GCP_PROJECT_NUMBER`) and `examples/bank-host/.env` (`ANDROID_CLOUD_PROJECT_NUMBER`).
-- [ ] Package name decided (`com.bankhost` or `-PbankHostApplicationId=…`); must match `ANDROID_PACKAGE` on the server.
+- [x] Play Integrity API enabled on a GCP project.
+- [x] Service-account key JSON on the machine (never commit).
+- [x] Project number in both `examples/bank-server/.env` (`GCP_PROJECT_NUMBER`) and `examples/bank-host/.env` (`ANDROID_CLOUD_PROJECT_NUMBER`).
+- [x] Package name decided (`com.bankhost` or `-PbankHostApplicationId=…`); must match `ANDROID_PACKAGE` on the server.
 
 If the Cloud console **requires a billing account** to enable Play Integrity API or create keys, **stop** and use the Play path or change the plan.
 
@@ -41,10 +41,10 @@ If the Cloud console **requires a billing account** to enable Play Integrity API
 
 **Play path:** keep `TRUST_PROXY=1` when the app hits the server through a tunnel.
 
-- [ ] `examples/bank-server/.env` from `.env.example`: `ATTEST_MODE=real`, `NODE_ENV=development`, `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER`, `GOOGLE_APPLICATION_CREDENTIALS_JSON`, `ATTEST_RECORD_DIR` as an **absolute** path (`mkdir -p <dir> && chmod 700 <dir>`).
-- [ ] Do not export any server key in your shell. The server `.env` must be the only source: shell variables override it, and preflight rejects them.
-- [ ] `examples/bank-host/.env`: `ATTEST_MODE=real`, `ANDROID_CLOUD_PROJECT_NUMBER` equal to the server `GCP_PROJECT_NUMBER`, and `BANK_API_URL`: LAN **http** URL for the sideloaded debug build. **Play path only:** HTTPS tunnel URL before `bundleRelease` (see `examples/bank-host/README.md`).
-- [ ] JDK 17 and Android SDK:
+- [x] `examples/bank-server/.env` from `.env.example`: `ATTEST_MODE=real`, `NODE_ENV=development`, `ANDROID_PACKAGE`, `GCP_PROJECT_NUMBER`, `GOOGLE_APPLICATION_CREDENTIALS_JSON`, `ATTEST_RECORD_DIR` as an **absolute** path (`mkdir -p <dir> && chmod 700 <dir>`).
+- [x] Do not export any server key in your shell. The server `.env` must be the only source: shell variables override it, and preflight rejects them.
+- [x] `examples/bank-host/.env`: `ATTEST_MODE=real`, `ANDROID_CLOUD_PROJECT_NUMBER` equal to the server `GCP_PROJECT_NUMBER`, and `BANK_API_URL`: LAN **http** URL for the sideloaded debug build. **Play path only:** HTTPS tunnel URL before `bundleRelease` (see `examples/bank-host/README.md`).
+- [x] JDK 17 and Android SDK:
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
@@ -64,7 +64,7 @@ pnpm install
 pnpm lint && pnpm format:check && pnpm build && pnpm typecheck && pnpm test && pnpm test:scripts && node scripts/docs-guard.mjs
 ```
 
-- [ ] Full gate exits 0.
+- [x] Full gate exits 0.
 
 **C6 — Simulator Maestro re-gate (optional):** [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) should list honest **Pass** / **Fail** / **not run** per step. For an **Android-only** path to milestone 5, you may **waive C6** when Maestro is not green—but do not mark simulator rows **Pass** without evidence. If you waive C6, say so in the Go/No-Go checklist and refresh the simulators doc before the next iOS or full gate.
 
@@ -127,9 +127,9 @@ pnpm run preflight:android-device -- --play
 
 ## Track E (decisions)
 
-- [ ] **W5:** PR #27 (`1.0.0-rc.1`)—owner decides merge timing; note rc version in the run record if merged.
-- [ ] **Package name** locked to match `ANDROID_PACKAGE` (and Play Console on the Play path).
-- [ ] **W6 Redis:** skip for the first physical session (memory store is fine).
+- [x] **W5:** PR #27 (`1.0.0-rc.1`)—owner decides merge timing; note rc version in the run record if merged.
+- [x] **Package name** locked to match `ANDROID_PACKAGE` (and Play Console on the Play path).
+- [x] **W6 Redis:** skip for the first physical session (memory store is fine).
 
 ---
 
@@ -148,12 +148,13 @@ Read this list immediately before [`1.0-android-device-runs` Task 2](../superpow
 
 ### Go (ready for Task 2 physical session)
 
-- [ ] Tracks A–B checkboxes above and in [`android-owner-checklist.md`](./android-owner-checklist.md) are complete for your chosen path (A1 no-cost **or** A2 Play).
-- [ ] **No-cost:** `pnpm run preflight:android-device -- --sideload` exits 0.
+- [x] Tracks A–B checkboxes above and in [`android-owner-checklist.md`](./android-owner-checklist.md) are complete for your chosen path (A1 no-cost **or** A2 Play).
+- [x] **No-cost:** `pnpm run preflight:android-device -- --sideload` exits 0.
 - [ ] **Play path:** `pnpm run preflight:android-device` and `pnpm run preflight:android-device -- --play` (after tunnel URL) exit 0.
-- [ ] Repo gate (Track C) is green on the commit you will run against.
-- [ ] Go/No-Go was run on the commit SHA that the run record cites. Only `docs/device-runs/` commits may sit on top of it.
-- [ ] C6 satisfied **or waived:** Maestro rows in [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
-- [ ] **No-cost:** dry runs D1–D2 succeeded (real server, LAN `/health`).
+- [x] Repo gate (Track C) is green on the commit you will run against.
+- [x] Go/No-Go was run on the commit SHA that the run record cites. Only `docs/device-runs/` commits may sit on top of it.
+- [x] C6 satisfied **or waived:** Maestro rows in [`2026-12-15-simulators.md`](./2026-12-15-simulators.md) are honest (no false **Pass**); Android-only may waive C6 if you document the waiver here.
+  - **C6 waiver (2026-12-20, Galaxy S26 Ultra, `cd6be10`):** waived for this Android-only no-cost run. Simulator rows are not changed. Refresh them before the next iOS or full gate.
+- [x] **No-cost:** dry runs D1–D2 succeeded (real server, LAN `/health`).
 - [ ] **Play path:** dry runs D1–D4 succeeded (real server, LAN `/health`, tunnel `/health`, `bundleRelease` with the tunnel URL).
-- [ ] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<session-date>-android-<model>.md` for the upcoming session.
+- [x] Copy [`TEMPLATE.md`](./TEMPLATE.md) to `docs/device-runs/<session-date>-android-<model>.md` for the upcoming session.

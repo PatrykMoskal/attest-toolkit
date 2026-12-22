@@ -36,17 +36,17 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 | Android client | ~82 |
 | Examples | ~85 |
 
-These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until a later plan (`docs/superpowers/plans/2026-12-13-1.0-ios-device-runs.md`). The simulator gate is in `docs/device-runs/2026-12-12-simulators.md`.
+These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
 
 ### Open GA items
 
 Device work, in order:
 
 0. **Device prep:** done. See `docs/superpowers/plans/2026-12-12-1.0-device-prep.md`, its Part 2 (`docs/superpowers/plans/2026-12-12-1.0-device-prep-part2.md`), and `docs/device-runs/`.
-1. **B6 fixtures:** **Android** — record on phone, promote `test-vectors/devices/android-token.json`, unskip `fixtures.test.ts` in `@attest-toolkit/google`. **iOS** — deferred (iOS plan).
-2. **Milestone 5:** **Android** — physical run sheet in `examples/bank-host/README.md` (Play build + debug wire check); **iPhone** — deferred.
+1. **B6 fixtures:** **Android** — record on phone, promote `test-vectors/devices/android-token.json`, unskip `fixtures.test.ts` in `@attest-toolkit/google`. **iOS** — tests are ready and skipped until the files are recorded ([`ios-device-run.md`](./docs/device-runs/ios-device-run.md)).
+2. **Milestone 5:** **Android** — physical run sheet in `examples/bank-host/README.md` (Play build + debug wire check); **iPhone** — [`ios-device-run.md`](./docs/device-runs/ios-device-run.md).
 3. **A8 real token:** satisfied when Android milestone 5 **Send transfer 200** on a Play build is recorded.
-4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; track under the deferred iOS plan. Android: n/a.
+4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; see [`ios-device-run.md`](./docs/device-runs/ios-device-run.md). Android: n/a.
 
 After the device work:
 
@@ -68,7 +68,7 @@ A release candidate satisfies **all** of:
 4. Mock app: challenge → sign → protected route succeeds on a simulator.
 5. Real iPhone: `POST /attest` registers the key, then `trusted: true` on a protected route.
 6. Real Android phone: `trusted: true` on a protected route with a real Play Integrity token.
-7. Replayed nonce → `NONCE_REUSED` and **deny**. Lowered counter → `COUNTER_REGRESSED`. Tampered body → `HASH_MISMATCH`.
+7. Replayed nonce → `NONCE_REUSED` and **deny**. Lowered counter → `COUNTER_REGRESSED` (proven by the recorded iOS fixture; the run sheet has no button for it). Tampered body → `HASH_MISMATCH`.
 8. A production server config with `mode: mock` fails to start.
 9. SPEC §7 public types are frozen after 1.0.0.
 

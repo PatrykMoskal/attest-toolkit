@@ -6,8 +6,8 @@ Complete before the physical milestone 5 session in [`docs/superpowers/plans/202
 
 ## W2 — Google Cloud and Play Console
 
-- [ ] Play Integrity API enabled on a GCP project.
-- [ ] Service-account key JSON on the machine (never commit or paste into chat logs).
+- [x] Play Integrity API enabled on a GCP project.
+- [x] Service-account key JSON on the machine (never commit or paste into chat logs).
 
 If the Cloud console asks for a **billing account** to enable Play Integrity API or create keys, **stop** and tell the agent—the no-cost plan may be invalid.
 
@@ -28,8 +28,8 @@ If the Cloud console asks for a **billing account** to enable Play Integrity API
 
 ## W4 — Phone, LAN, HTTPS tunnel
 
-- [ ] Physical Android phone on the same LAN as the dev machine.
-- [ ] **Wire check** uses the **sideloaded debug** APK and a LAN **http** `BANK_API_URL` (see `examples/bank-host/README.md`).
+- [x] Physical Android phone on the same LAN as the dev machine.
+- [x] **Wire check** uses the **sideloaded debug** APK and a LAN **http** `BANK_API_URL` (see `examples/bank-host/README.md`).
 
 **No-cost path:** sideloaded debug + LAN http for Wire check, Setup attest, Send transfer (with `DEMO_ALLOW_SIDELOAD=1` on the server), Tamper, Replay, and Send unverified.
 
@@ -44,13 +44,13 @@ If the Cloud console asks for a **billing account** to enable Play Integrity API
 
 Names from `examples/bank-server/.env.example`:
 
-- [ ] `ATTEST_MODE=real`
-- [ ] `NODE_ENV=development`
-- [ ] `ANDROID_PACKAGE` matches the app package name
-- [ ] `GCP_PROJECT_NUMBER`
-- [ ] `GOOGLE_APPLICATION_CREDENTIALS_JSON` (one line; secret)
+- [x] `ATTEST_MODE=real`
+- [x] `NODE_ENV=development`
+- [x] `ANDROID_PACKAGE` matches the app package name
+- [x] `GCP_PROJECT_NUMBER`
+- [x] `GOOGLE_APPLICATION_CREDENTIALS_JSON` (one line; secret)
 - [ ] `TRUST_PROXY=1` when the app hits the server through a tunnel (**Play path**; not required for no-cost LAN http sideload)
-- [ ] `DEMO_ALLOW_SIDELOAD=1` for the no-cost sideload path (development only; run preflight with `--sideload`)
-- [ ] `ATTEST_RECORD_DIR` — directory created with `mkdir -p <dir> && chmod 700 <dir>`
+- [x] `DEMO_ALLOW_SIDELOAD=1` for the no-cost sideload path (development only; run preflight with `--sideload`)
+- [x] `ATTEST_RECORD_DIR` — directory created with `mkdir -p <dir> && chmod 700 <dir>`
 
 iOS device prep is deferred: [`docs/superpowers/plans/2026-12-13-1.0-ios-device-runs.md`](../superpowers/plans/2026-12-13-1.0-ios-device-runs.md).

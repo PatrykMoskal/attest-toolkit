@@ -8,7 +8,7 @@ Fake-bank API for the bank-host demo.
 - **Real attestation:** copy `examples/bank-server/.env` from `.env.example`, then:
 
 ```bash
-pnpm run preflight:android-device
+pnpm run preflight:android-device   # or preflight:ios-device
 pnpm run demo:server:real
 ```
 

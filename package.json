@@ -18,6 +18,7 @@
     "demo:server": "NODE_ENV=development ATTEST_MODE=mock ATTEST_ALLOW_MOCK=1 pnpm --filter bank-server start",
     "demo:server:real": "node scripts/ensure-bank-deps.mjs && node --env-file=examples/bank-server/.env --import tsx examples/bank-server/src/index.ts",
     "preflight:android-device": "node scripts/preflight-android-device.mjs",
+    "preflight:ios-device": "node scripts/preflight-ios-device.mjs",
     "stop:demo": "node scripts/kill-demo-port.mjs 3001",
     "demo:metro": "pnpm --filter bank-host start",
     "demo:pod-install": "node scripts/pod-install-bank-host.mjs",

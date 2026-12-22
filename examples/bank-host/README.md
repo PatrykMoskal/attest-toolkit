@@ -74,11 +74,17 @@ App Attest needs the "App Attest" capability. `ios/BankHost/BankHost.entitlement
 
 The phone and the server must be on the same LAN. Find the LAN IP of the computer that runs bank-server, and set `BANK_API_URL=http://<LAN IP>:3001` in `.env`.
 
-**iOS:**
+**iOS** (iOS 15.1 or later; full procedure in [`docs/device-runs/ios-device-run.md`](../../docs/device-runs/ios-device-run.md)):
 
 1. Register the App ID with the App Attest capability, and select your signing team for target BankHost in Xcode. From the command line, pass `DEVELOPMENT_TEAM=<team id>` and, for your own ID, `BANK_HOST_BUNDLE_ID=<bundle id>`.
-2. Run the Debug build on the phone.
-3. On first launch, allow the Local Network prompt. If you deny it, every request fails.
+2. Run the Debug build on the phone:
+
+   ```bash
+   pnpm exec react-native run-ios --udid <UDID> \
+     --extra-params "DEVELOPMENT_TEAM=<team id> BANK_HOST_BUNDLE_ID=<bundle id> -allowProvisioningUpdates"
+   ```
+
+3. On first launch, allow the Local Network prompt. If you deny it, every request fails. If the app cannot reach the IP address but Safari can, use `http://<Mac name>.local:3001`.
 
 **Android, debug build:** install it with `adb` (`pnpm run demo:android` with the phone connected). This build gets an app verdict that is not genuine (see the run sheet).
 
@@ -100,9 +106,9 @@ Run on a physical device with `ATTEST_MODE=real`. Start the server with `APPLE_A
 3. Start bank-server with `NODE_ENV=development`, `ATTEST_MODE=real` and `ATTEST_RECORD_DIR=<dir>`. The Wire check route and recording exist only in development.
 4. Open `http://<LAN IP>:3001/health` in the device browser. Expect `{"ok":true}`.
 
-Preconditions that change the Send transfer row:
+Preconditions that change the Setup attest or Send transfer row:
 
-- **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise Send transfer gives 403 `ENVIRONMENT_MISMATCH`.
+- **iOS:** a `__DEV__` Xcode build attests in the App Attest development environment. Run the server with `NODE_ENV=development` and `ATTEST_MODE=real`. Otherwise the server refuses the registration (403 `ENVIRONMENT_MISMATCH`), and Setup attest fails with `E_ATTEST_REJECTED`.
 - **Android:** a sideloaded (adb) debug build gets an app verdict that is not genuine (`UNRECOGNIZED_VERSION` → soft reason `APP_UNRECOGNIZED`). Default R3 policy requires `app: "genuine"`, so Send transfer gives **428** `attest_step_up`. With the development-only server switch `DEMO_ALLOW_SIDELOAD=1` (see `examples/bank-server/README.md`), policy drops the app requirement and startup shows `app=any`; Send transfer on a strong device then gives **200**. Play-installed builds still get **200** without the switch. The Tamper, Replay and Send unverified buttons show only in dev builds (`__DEV__`). Each shows the HTTP status and body in the panels. Press the buttons in this order.
 
 | Button | iOS | Android |

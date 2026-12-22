@@ -360,7 +360,7 @@ test("empty BANK_API_URL fails", async () => {
 
 test("--play requires https BANK_API_URL; http is fine without it", async () => {
   const http = { BANK_API_URL: "http://192.168.1.5:3001" };
-  assert.deepEqual(await withApp(http), []);
+  assert.deepEqual(await withApp(http, { localAddresses: ["192.168.1.5"] }), []);
   assert.ok(
     (await withApp(http, { play: true })).includes(
       "App BANK_API_URL must be https for the Play build (--play)",
@@ -435,6 +435,7 @@ test("--sideload requires DEMO_ALLOW_SIDELOAD=1 in the server .env", async () =>
     processEnv: {},
     appEnv: httpApp,
     sideload: true,
+    localAddresses: ["192.168.1.5"],
   });
   assert.ok(without.errors.includes("Server DEMO_ALLOW_SIDELOAD must be 1 for --sideload"));
   const withFlag = await preflightAndroidDevice({
@@ -442,6 +443,7 @@ test("--sideload requires DEMO_ALLOW_SIDELOAD=1 in the server .env", async () =>
     processEnv: {},
     appEnv: httpApp,
     sideload: true,
+    localAddresses: ["192.168.1.5"],
   });
   assert.deepEqual(withFlag.errors, []);
 });
@@ -464,6 +466,7 @@ async function sideloadRun(trustProxy, bankApiUrl) {
     processEnv: {},
     appEnv: { ...validAppEnv, BANK_API_URL: bankApiUrl },
     sideload: true,
+    localAddresses: ["192.168.1.5"],
   });
 }
 
@@ -550,4 +553,60 @@ test("CLI accepts the bare -- that pnpm run forwards", () => {
     { encoding: "utf8", env: { PATH: process.env.PATH } },
   );
   assert.equal(status, 0, `${stdout}${stderr}`);
+});
+
+const STALE_ADDRESS = "App BANK_API_URL is not a current address of this computer";
+
+test("a LAN http URL for another address fails without printing it", async () => {
+  assert.deepEqual((await sideloadRun("1", "http://192.168.1.77:3001")).errors, [STALE_ADDRESS]);
+});
+
+test("a LAN http URL for a current address passes", async () => {
+  assert.deepEqual((await sideloadRun("1", "http://192.168.1.5:3001")).errors, []);
+});
+
+test("localhost and 127.0.0.1 fail: a phone cannot reach them", async () => {
+  for (const url of [
+    "http://localhost:3001",
+    "http://localhost.:3001",
+    "http://127.0.0.1:3001",
+    "http://[::1]:3001",
+  ]) {
+    assert.deepEqual((await sideloadRun("1", url)).errors, [STALE_ADDRESS]);
+  }
+});
+
+test("a .local host name and an https URL skip the address check", async () => {
+  for (const url of ["http://my-mac.local:3001", "https://example.test"]) {
+    assert.deepEqual((await sideloadRun("1", url)).errors, []);
+  }
+});
+
+test("an app URL without http or https is reported", async () => {
+  for (const url of [
+    "192.168.1.5:3001",
+    "my-mac.local:3001",
+    "ftp://192.168.1.5",
+    "http:192.168.1.5:3001",
+    "http:/192.168.1.5:3001",
+  ]) {
+    assert.deepEqual((await sideloadRun("1", url)).errors, [
+      "App BANK_API_URL must be an http or https URL",
+    ]);
+  }
+});
+
+test("an http app URL must use the server port", async () => {
+  const message = "App BANK_API_URL port does not match the server PORT (default 3001)";
+  for (const url of ["http://192.168.1.5", "http://192.168.1.5:3000", "http://my-mac.local"]) {
+    assert.deepEqual((await sideloadRun("1", url)).errors, [message]);
+  }
+  const custom = await preflightAndroidDevice({
+    env: { ...minimalValidEnv(tmpDir()), DEMO_ALLOW_SIDELOAD: "1", PORT: "4000" },
+    processEnv: {},
+    appEnv: { ...validAppEnv, BANK_API_URL: "http://192.168.1.5:4000" },
+    sideload: true,
+    localAddresses: ["192.168.1.5"],
+  });
+  assert.deepEqual(custom.errors, []);
 });

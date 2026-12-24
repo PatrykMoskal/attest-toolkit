@@ -117,6 +117,7 @@ This section is frozen for 1.0. It records the decisions K1–K16 from `spec_1.0
 
 ```ts
 type AttestationMode = "real" | "mock";
+type AttestMockVerdict = "trusted" | "unrecognized-app" | "untrusted" | "key-unknown";
 
 interface AttestClient {
   configure(opts: {
@@ -124,6 +125,7 @@ interface AttestClient {
     mode: AttestationMode;            // "mock" exists only in debug builds (K13)
     androidCloudProjectNumber?: string;
     requestTimeoutMs?: number;        // attestFetch timeout per network attempt; default 30000, 0 disables; JS only (R4)
+    mockVerdict?: AttestMockVerdict;  // mode "mock" only; default "trusted"; JS only
   }): Promise<void>;
 
   isSupported(): Promise<boolean>;    // false -> requests carry an explicit "unverified" marker
@@ -160,10 +162,10 @@ function toAttestError(e: unknown): AttestError;
 ```
 
 Behaviour:
-- `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO, one queue for all platforms); each network attempt (the KEY_UNKNOWN retry included) times out after `requestTimeoutMs` (default 30000, `0` disables) and rejects `E_TIMEOUT`, then the next queued call proceeds; an already-aborted `init.signal` rejects with the abort error before anything is signed, and a caller abort during the fetch rejects with the error `fetch` raises (`AbortError`); `requestTimeoutMs` must be a number from 0 to 2147483647 or `configure` rejects `E_NOT_CONFIGURED`, and it is not sent to the native module. `requestTimeoutMs` covers only the fetch (headers, and the body of a 401 read for KEY_UNKNOWN), not signing, `attest()` or recovery: native timeouts bound those (10 s for the challenge and `POST /attest`, 30 s for Play Integrity, the OS limit for App Attest); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
+- `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO, one queue for all platforms); each network attempt (the KEY_UNKNOWN retry included) times out after `requestTimeoutMs` (default 30000, `0` disables) and rejects `E_TIMEOUT`, then the next queued call proceeds; an already-aborted `init.signal` rejects with the abort error before anything is signed, and a caller abort during the fetch rejects with the error `fetch` raises (`AbortError`); `requestTimeoutMs` must be a number from 0 to 2147483647 or `configure` rejects `E_NOT_CONFIGURED`, and it is not sent to the native module. `mockVerdict` selects the `X-Attest-Mock-Verdict` that the client sends in mock mode: it replaces the header only when the native module returned one, it is not sent to the native module, and an unknown value or a value with mode `real` rejects `E_NOT_CONFIGURED`. `requestTimeoutMs` covers only the fetch (headers, and the body of a 401 read for KEY_UNKNOWN), not signing, `attest()` or recovery: native timeouts bound those (10 s for the challenge and `POST /attest`, 30 s for Play Integrity, the OS limit for App Attest); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
 - `attestFetch` parses URLs itself and never uses the platform `URL` (React Native's `URL` does not implement `pathname`/`search`). Only http(s) is accepted. The path is percent-encoded with the WHATWG path set plus `|`, `^`, `[`, `]`, and the query with the WHATWG query set plus `{`, `}`, `|`, `^`, `` ` ``, `[`, `]`, `'` (the characters the native stacks would re-encode, so the signed PATH equals the wire bytes). Existing valid `%XX` sequences are kept as is (case preserved); a `%` not followed by two hex digits becomes `%25`; a `#fragment` is dropped. Dot segments (raw or `%2e`), backslashes and user info reject `E_UNSUPPORTED`. PATH and the sent URL come from the same parse. A `URL` object is read through `toString()`; on React Native, pass strings. A missing native module rejects `E_UNSUPPORTED`.
 - `attestFetch` omits the `body` key from the fetch init when the body is empty (every method; signing still uses empty bytes). A non-empty body without a caller `Content-Type` (any header form, case-insensitive) gets `text/plain;charset=UTF-8` for a string and `application/octet-stream` for an `ArrayBuffer` or `Uint8Array`, because Android's React Native networking rejects a body without a content type. A caller-supplied `Content-Type` is kept unchanged.
-- The package exports the default export `AttestClient` (also named), the values `AttestError` and `toAttestError`, and the types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure` and `SignRequestParams`. Nothing else is public; the native module accessor is internal.
+- The package exports the default export `AttestClient` (also named), the values `AttestError` and `toAttestError`, and the types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestMockVerdict`, `AttestClientConfigure` and `SignRequestParams`. Nothing else is public; the native module accessor is internal.
 - `attestFetch(input, init?)` is the main API. `signRequest` stays for advanced use. `attest()` is idempotent.
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.
@@ -431,14 +433,14 @@ The exports below are the whole public surface of each package. `src/api-surface
 
 `@attest-toolkit/store-redis`: `RedisAttestStore`, `RedisRateLimiter`; types `RedisAttestStoreOptions`, `RedisRateLimiterOptions`. The Lua scripts are internal.
 
-`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure`, `SignRequestParams` (§7.1).
+`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestMockVerdict`, `AttestClientConfigure`, `SignRequestParams` (§7.1).
 
 ## 8. Environments
 
 | Env | Mode | Server config |
 |---|---|---|
 | dev | `mock` | Simulators allowed; verdict comes from `X-Attest-Mock-Verdict` |
-| SIT | `mock` | Same, but the full flow runs, including the deny, step-up and `KEY_UNKNOWN` paths |
+| SIT | `mock` | Same, but the full flow runs, including the deny, step-up and `KEY_UNKNOWN` paths, selected with `configure({ mockVerdict })` |
 | UAT | `real` | `allowDevelopmentEnvironment: false`; Apple validation category **2 (TestFlight)**: `allowedValidationCategories: [2, 4]`; Play internal testing builds |
 | prod | `real` | Apple validation category **4 (App Store)** only; real Play verdicts |
 

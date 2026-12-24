@@ -1,4 +1,7 @@
-import AttestClient, {AttestError} from '@attest-toolkit/native';
+import AttestClient, {
+  AttestError,
+  type AttestMockVerdict,
+} from '@attest-toolkit/native';
 import React, {useCallback, useState} from 'react';
 import {
   Button,
@@ -14,8 +17,16 @@ import {appConfig} from './src/config';
 import {createDemoRequests, type DemoResult} from './src/demoRequests';
 import {runWireCheck} from './src/wireCheck';
 
+const MOCK_VERDICTS: AttestMockVerdict[] = [
+  'trusted',
+  'unrecognized-app',
+  'untrusted',
+  'key-unknown',
+];
+
 export default function App() {
   const [amount, setAmount] = useState('10');
+  const [mockIndex, setMockIndex] = useState(0);
   const [log, setLog] = useState<string>('');
   const [body, setBody] = useState<string>('');
   const addLog = (line: string) => setLog(l => `${l}\n${line}`);
@@ -26,6 +37,9 @@ export default function App() {
         baseUrl: appConfig.apiUrl,
         mode: appConfig.mode,
         androidCloudProjectNumber: appConfig.androidCloudProjectNumber,
+        ...(appConfig.mode === 'mock'
+          ? {mockVerdict: MOCK_VERDICTS[mockIndex]}
+          : {}),
       });
       await AttestClient.attest();
       addLog(
@@ -38,7 +52,7 @@ export default function App() {
         addLog(`Setup failed: ${String(e)}`);
       }
     }
-  }, []);
+  }, [mockIndex]);
 
   const send = useCallback(
     () =>
@@ -130,6 +144,12 @@ export default function App() {
             }
           />
         </View>
+      )}
+      {__DEV__ && appConfig.mode === 'mock' && (
+        <Button
+          title={`Mock verdict: ${MOCK_VERDICTS[mockIndex]}`}
+          onPress={() => setMockIndex(i => (i + 1) % MOCK_VERDICTS.length)}
+        />
       )}
       <Text style={styles.section}>Response body</Text>
       <ScrollView style={styles.panel}>

@@ -48,6 +48,16 @@ Copy `.env.example` to `.env` (git-ignored). The keys:
 
 - `BANK_API_URL`: server URL. Default `http://localhost:3001` (iOS) or `http://10.0.2.2:3001` (Android emulator).
 - `ATTEST_MODE`: `mock` (default) or `real`. Any other value throws at start.
+
+In mock mode, a development build shows a **Mock verdict** button. Each press selects the next verdict. Press **Setup attest** to apply it, then **Send transfer**:
+
+| Mock verdict | Transfer |
+|---|---|
+| `trusted` | HTTP 200 |
+| `unrecognized-app` | HTTP 428 (step-up) |
+| `untrusted` | HTTP 403 (deny) |
+| `key-unknown` | HTTP 401, after one automatic re-attest |
+
 - `ANDROID_CLOUD_PROJECT_NUMBER`: Google Cloud project number for real Android mode. Default `0`.
 
 `react-native-dotenv` reads the file at bundle time. After a change, restart Metro with `pnpm --filter bank-host start --reset-cache`.

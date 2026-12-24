@@ -21,6 +21,9 @@ Mock must never run in production. Source: SPEC.md section 9 (D12), K13.
   unset `NODE_ENV` counts as production.
 - On the client, the mock branch exists only in debug builds (`#if DEBUG`,
   `FLAG_DEBUGGABLE`). Mock in another build rejects `E_UNSUPPORTED`.
+- `configure({ mockVerdict })` selects the verdict that the client sends. JS only
+  replaces the mock header that the native module returned, so the native debug
+  check still decides. `mockVerdict` with `mode: "real"` rejects `E_NOT_CONFIGURED`.
 - Environments are in SPEC.md section 8.
 
 ## Consequences

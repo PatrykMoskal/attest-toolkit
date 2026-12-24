@@ -337,6 +337,9 @@ importers:
         specifier: '>=0.76'
         version: 0.76.3(@babel/core@7.29.13)(@babel/preset-env@7.29.14(@babel/core@7.29.13))(@react-native-community/cli-server-api@15.0.1)(@types/react@18.3.32)(react@18.3.1)
     devDependencies:
+      '@attest-toolkit/core':
+        specifier: workspace:*
+        version: link:../attest-core
       react-native-builder-bob:
         specifier: ^0.40.5
         version: 0.40.18

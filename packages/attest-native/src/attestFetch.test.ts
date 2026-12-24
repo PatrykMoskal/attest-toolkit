@@ -12,7 +12,8 @@ const native = vi.hoisted(() => ({
 vi.mock("./NativeAttest", () => ({ getAttestModule: () => native }));
 
 import { bodyToBase64 } from "./base64";
-import { AttestClient, AttestError } from "./index";
+import { AttestClient, AttestError, type AttestMockVerdict } from "./index";
+import { mockVerdictHeader } from "./mockVerdict";
 
 const BASE = "https://api.example.com/v1";
 const vectors = JSON.parse(
@@ -541,4 +542,43 @@ describe("attestFetch timeout and abort", () => {
       ).rejects.toMatchObject({ code: "E_NOT_CONFIGURED" });
     },
   );
+});
+
+describe("mockVerdict", () => {
+  const sign = () => AttestClient.signRequest({ method: "POST", path: "/p", body: "{}" });
+  const nativeMock = { "X-Attest-Platform": "android", "X-Attest-Mock-Verdict": "{}" };
+
+  it("replaces the header that native returned and stays out of native configure", async () => {
+    native.configure.mockClear();
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", mockVerdict: "untrusted" });
+    native.signRequest.mockResolvedValue(nativeMock);
+    expect(await sign()).toEqual({
+      ...nativeMock,
+      "X-Attest-Mock-Verdict": mockVerdictHeader("untrusted", "android"),
+    });
+    expect(native.configure.mock.calls).toEqual([[{ baseUrl: BASE, mode: "mock" }]]);
+  });
+
+  it("keeps the native header when it is not set, also after an earlier choice", async () => {
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", mockVerdict: "untrusted" });
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock" });
+    native.signRequest.mockResolvedValue(nativeMock);
+    expect(await sign()).toEqual(nativeMock);
+  });
+
+  it("never adds the header when native did not return it", async () => {
+    await AttestClient.configure({ baseUrl: BASE, mode: "mock", mockVerdict: "trusted" });
+    expect(await sign()).toEqual({ "x-attest-test": "1" });
+  });
+
+  it.each([
+    ["real", "trusted"],
+    ["mock", "nope"],
+  ] as const)("mode %s with mockVerdict %s rejects E_NOT_CONFIGURED", async (mode, name) => {
+    native.configure.mockClear();
+    await expect(
+      AttestClient.configure({ baseUrl: BASE, mode, mockVerdict: name as AttestMockVerdict }),
+    ).rejects.toMatchObject({ code: "E_NOT_CONFIGURED" });
+    expect(native.configure).not.toHaveBeenCalled();
+  });
 });

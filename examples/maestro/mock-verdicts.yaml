@@ -8,5 +8,6 @@ appId: com.bankhost
 - assertVisible: "(?s).*Transfer HTTP 428.*"
 - tapOn: "Mock verdict: unrecognized-app"
 - tapOn: "Setup attest"
+- assertVisible: "(?s).*and attested\\..*and attested\\..*"
 - tapOn: "Send transfer"
 - assertVisible: "(?s).*Transfer HTTP 403.*"

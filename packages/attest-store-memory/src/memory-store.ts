@@ -14,9 +14,9 @@ interface NonceEntry {
 }
 
 export interface MemoryAttestStoreOptions {
-  /** Cap on live nonces plus tombstones. Default 100 000. */
+  /** Cap on live nonces plus tombstones, a positive integer. Default 100 000. */
   maxNonces?: number;
-  /** Interval of the sweep that removes finished tombstones. Default 60 000 ms. */
+  /** Interval of the sweep that removes finished tombstones, 1 to 2147483647 ms. Default 60 000. */
   sweepIntervalMs?: number;
 }
 
@@ -32,8 +32,21 @@ export class MemoryAttestStore implements AttestStore {
   private readonly timer: ReturnType<typeof setInterval>;
 
   constructor(opts: MemoryAttestStoreOptions = {}) {
-    this.maxNonces = opts.maxNonces ?? 100_000;
-    this.timer = setInterval(() => this.sweep(), opts.sweepIntervalMs ?? 60_000);
+    const maxNonces = opts.maxNonces ?? 100_000;
+    if (!Number.isInteger(maxNonces) || maxNonces <= 0) {
+      throw new TypeError("maxNonces must be a positive integer");
+    }
+    const sweepIntervalMs = opts.sweepIntervalMs ?? 60_000;
+    // setInterval turns a delay above 2^31 - 1 into 1 ms.
+    if (
+      !Number.isInteger(sweepIntervalMs) ||
+      sweepIntervalMs <= 0 ||
+      sweepIntervalMs > 2147483647
+    ) {
+      throw new TypeError("sweepIntervalMs must be an integer from 1 to 2147483647");
+    }
+    this.maxNonces = maxNonces;
+    this.timer = setInterval(() => this.sweep(), sweepIntervalMs);
     this.timer.unref();
   }
 

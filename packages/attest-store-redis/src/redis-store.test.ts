@@ -212,6 +212,22 @@ describe("RedisAttestStore", () => {
     });
   });
 
+  // A guess of "production" would let a development key pass a production config.
+  it.each([undefined, "", "staging"])(
+    "getKey returns null for environment %s",
+    async (environment) => {
+      const { fake } = makeFake();
+      const store = new RedisAttestStore(asRedis(fake));
+      fake.hgetall.mockResolvedValueOnce({
+        publicKey: "pk",
+        counter: "3",
+        createdAt: "9",
+        ...(environment === undefined ? {} : { environment }),
+      });
+      expect(await store.getKey("k")).toBeNull();
+    },
+  );
+
   it("advanceCounter reports script result", async () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake), { keyTtlSec: 10 });

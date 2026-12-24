@@ -455,6 +455,22 @@ describe("S11 — unknown or unconfigured platforms", () => {
     expect(String(onError.mock.calls[0]![0])).toMatch(/verifier_not_configured: windows/);
   });
 
+  it("each deps object is told once", async () => {
+    const m = await import("./middleware.js");
+    for (const onError of [vi.fn(), vi.fn()]) {
+      const deps = { ...mockDeps(), onError };
+      const a = express();
+      a.use(m.createAttestRouter(deps));
+      a.post("/transfer", ...m.attest(deps, { policy: allowUnverified }), (_req, res) => {
+        res.json({ ok: true });
+      });
+      for (let i = 0; i < 2; i++) {
+        await request(a).post("/transfer").set("X-Attest-Platform", "windows").send("{}");
+      }
+      expect(onError).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it.each(["android", "windows"])(
     "%s on an iOS-only server behind a plain global parser routes to onUnverified (review I1)",
     async (platform) => {

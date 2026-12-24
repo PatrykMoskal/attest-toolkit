@@ -23,7 +23,7 @@ the stream.
 
 For an unknown or unconfigured platform, the middleware also calls
 `onError(err, { stage: "verify", cause: "verifier_not_configured" })`. The
-report fires once per process for each platform slot (`ios`, `android`,
+report fires once per `deps` object for each platform slot (`ios`, `android`,
 `other`). In `mode: "mock"`, an `ios` or `android` request with
 `X-Attest-Mock-Verdict` is evaluated without a configured verifier
 (SPEC.md section 7.3). A request with no platform is still unverified.

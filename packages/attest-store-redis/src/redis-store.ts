@@ -108,13 +108,15 @@ export class RedisAttestStore implements AttestStore {
 
   async getKey(keyId: string): Promise<AttestKeyRecord | null> {
     const data = await this.redis.hgetall(this.keyKey(keyId));
-    if (!data.publicKey) {
+    const environment = data.environment;
+    // Never guess the environment: a damaged record is unknown, so the device re-attests.
+    if (!data.publicKey || (environment !== "development" && environment !== "production")) {
       return null;
     }
     const record: AttestKeyRecord = {
       publicKey: data.publicKey,
       counter: Number(data.counter ?? "0"),
-      environment: data.environment === "development" ? "development" : "production",
+      environment,
       createdAt: Number(data.createdAt ?? "0"),
     };
     if (data.validationCategory !== undefined) {

@@ -135,6 +135,8 @@ pnpm run preflight:android-device -- --play
 
 ## Go/No-Go
 
+**The Go result of 2026-12-20 is out of date:** the code changed after it. Repeat Tracks B to D and this list on the commit under test before a physical session.
+
 Read this list immediately before [`1.0-android-device-runs` Task 2](../superpowers/plans/2026-12-13-1.0-android-device-runs.md).
 
 ### No-Go (do not start the physical session)

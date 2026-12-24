@@ -8,7 +8,7 @@ const SYMBOLS =
 const CODE = new RegExp(SYMBOLS);
 const SPEC = new RegExp(`${SYMBOLS}|http\\.ts|health-key-unknown|placeholder token`);
 const DOCS = new RegExp(
-  `${SYMBOLS}|placeholder token|http\\.ts|health-key-unknown|has no effect|\\(intended\\)|does \\*\\*not\\*\\* call`,
+  `${SYMBOLS}|placeholder token|http\\.ts|health-key-unknown|has no effect|\\(intended\\)|does \\*\\*not\\*\\* call|/Users/|INTEGRITY_TOKEN_PLACEHOLDER|providerPrepared|RCTBridgeModule|Node 20\\+`,
 );
 // A line carrying this marker may name removed symbols (a "removed in 1.0" list).
 const ALLOW = "docs-guard:allow";

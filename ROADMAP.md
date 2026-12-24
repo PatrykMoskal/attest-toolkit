@@ -7,7 +7,7 @@ Work required before the first stable public release of attest-toolkit.
 - **Release process:** [RELEASING.md](./RELEASING.md)
 - **Review date:** 2026-12-11, against `main` at `7c3f90f` (findings in `docs/superpowers/plans/2026-12-11-ga-review-findings.md`)
 
-Do **not** publish **1.0.0** until every feature below scores **90 or above** and the device runs are recorded.
+**1.0.0 is on hold.** The current target is a release candidate that needs no more code work before the device sessions. Do **not** publish **1.0.0** until every feature below scores **90 or above** and the device runs are recorded.
 
 ---
 
@@ -15,7 +15,9 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 
 `1.0.0-rc.0` is published to npm with provenance. The repo is in changesets `rc` pre mode. `main` builds, type-checks and tests green in CI.
 
-**Android-first progress:** Android device prep and PR #29 are merged (`feature/1.0-android-device-runs`). Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
+**Next:** publish `1.0.0-rc.1`. The device sessions for both platforms start after it. The findings M4, M6, M10, M13, M14 and M15 of the review are closed.
+
+**Android:** device prep is merged. Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
 
 ### Scores (review 2026-12-11)
 
@@ -36,7 +38,7 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 | Android client | ~82 |
 | Examples | ~85 |
 
-These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). That session is **on hold**: App Attest needs a paid Apple Developer Program membership ([capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios)). A volunteer with a membership can run it. Until then the project stays on `1.0.0-rc`. The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
+These are estimates. Android rows stay unverified until the physical session. **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). That session is **on hold**: App Attest needs a paid Apple Developer Program membership ([capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios)). A volunteer with a membership can run it. Until then the project stays on `1.0.0-rc`. The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
 
 ### Open GA items
 
@@ -60,7 +62,9 @@ Steps for 5 to 7 are in [RELEASING.md](./RELEASING.md).
 
 ## Definition of version 1.0
 
-A release candidate satisfies **all** of:
+A **release candidate** satisfies items 1, 3, 4, 8 and 9. Every score that needs no device is 90 or more, and no Critical or Important finding is open.
+
+**1.0.0** (on hold) satisfies **all** items, with recorded runs on both platforms:
 
 1. Root `pnpm install && pnpm build && pnpm typecheck && pnpm test` passes on a clean checkout and in CI.
 2. Every feature in the scores above is ≥ 90, device rows confirmed by a recorded run.

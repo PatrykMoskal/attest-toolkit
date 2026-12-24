@@ -97,6 +97,8 @@ export async function transfer(amount: number) {
 - [examples/bank-host](./examples/bank-host/README.md): demo app. Run `pnpm demo:setup` once, then `pnpm demo:server`.
 - [ROADMAP.md](./ROADMAP.md): release status.
 - [RELEASING.md](./RELEASING.md): how to cut a release (owner steps).
+- [CONTRIBUTING.md](./CONTRIBUTING.md): set up, checks and rules.
+- [SECURITY.md](./SECURITY.md): report a vulnerability privately.
 
 ## License
 

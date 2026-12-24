@@ -29,7 +29,7 @@ const walk = (dir, filter, out = []) => {
 
 const jobs = [];
 const add = (files, re) => files.forEach((f) => existsSync(f) && jobs.push([f, re]));
-add(["README.md", "ROADMAP.md", "RELEASING.md"], DOCS);
+add(["README.md", "ROADMAP.md", "RELEASING.md", "SECURITY.md", "CONTRIBUTING.md"], DOCS);
 add(walk("docs", md), DOCS);
 add(["SPEC.md"], SPEC);
 for (const d of readdirSync("packages")) add([join("packages", d, "README.md")], DOCS);

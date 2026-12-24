@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as SPEC.md or the docs say.
+labels: [bug]
+body:
+  - type: input
+    id: package
+    attributes:
+      label: Package and version
+      placeholder: "@attest-toolkit/middleware-express 1.0.0-rc.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Server, iOS, Android, iOS and Android]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Node and Express, or React Native and OS version.
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: Error or reason code
+      placeholder: "E_ATTEST_REJECTED, HASH_MISMATCH, ..."
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected result and actual result
+    validations:
+      required: true
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Private data
+      options:
+        - label: I removed tokens, credentials, key IDs, my Team ID and IP addresses.
+          required: true

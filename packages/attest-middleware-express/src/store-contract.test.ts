@@ -1,8 +1,9 @@
+import type { AppleVerifyHooks } from "@attest-toolkit/apple";
 import { require, type AttestServerConfig, type Verdict } from "@attest-toolkit/core";
 import { MemoryAttestStore } from "@attest-toolkit/store-memory";
 import express from "express";
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockedObject } from "vitest";
 import { attest, createAttestRouter } from "./middleware.js";
 
 beforeEach(() => vi.stubEnv("ATTEST_ALLOW_MOCK", "1"));
@@ -21,12 +22,7 @@ const goodVerdict: Verdict = {
 };
 const attestBody = { keyId: "kid", attestation: "dGVzdA==" };
 
-type AppleHooks = {
-  verifyAttestation: ReturnType<typeof vi.fn>;
-  verifyAssertion: ReturnType<typeof vi.fn>;
-};
-
-function build(config: AttestServerConfig, appleHooks: AppleHooks) {
+function build(config: AttestServerConfig, appleHooks: MockedObject<AppleVerifyHooks>) {
   const store = new MemoryAttestStore();
   const deps = { store, config, appleHooks };
   const handler = vi.fn((_req: express.Request, res: express.Response) => {
@@ -38,8 +34,10 @@ function build(config: AttestServerConfig, appleHooks: AppleHooks) {
   return { app, store, handler };
 }
 
-const hooks = (): AppleHooks => ({
-  verifyAttestation: vi.fn().mockResolvedValue({ publicKey: "pk", environment: "development" }),
+const hooks = (): MockedObject<AppleVerifyHooks> => ({
+  verifyAttestation: vi
+    .fn<AppleVerifyHooks["verifyAttestation"]>()
+    .mockResolvedValue({ publicKey: "pk", environment: "development" }),
   verifyAssertion: vi.fn(),
 });
 
@@ -148,7 +146,7 @@ describe("S13 — counter rule (K10)", () => {
       release = r;
     });
     h.verifyAssertion.mockImplementation(async () => {
-      const signCount = counts[calls++];
+      const signCount = counts[calls++]!;
       if (calls === 2) release();
       await gate;
       return { signCount };

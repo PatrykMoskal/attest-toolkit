@@ -31,8 +31,6 @@ function mockDeps(store = new MemoryAttestStore(), config: Partial<AttestServerC
   return { store, config: { mode: "mock" as const, apple, ...config }, appleHooks: stubAppleHooks };
 }
 
-type Handler = ReturnType<typeof vi.fn>;
-
 function app(
   o: {
     globalJson?: "plain" | "verify";
@@ -44,7 +42,7 @@ function app(
   } = {},
 ) {
   const deps = o.deps ?? mockDeps();
-  const handler: Handler = vi.fn((req: express.Request, res: express.Response) => {
+  const handler = vi.fn((req: express.Request, res: express.Response) => {
     res.json({ body: req.body ?? null });
   });
   const a = express();

@@ -61,7 +61,7 @@
     "@attest-toolkit/core": "workspace:*",
     "react-native-builder-bob": "^0.40.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   },
   "react-native-builder-bob": {
     "source": "src",

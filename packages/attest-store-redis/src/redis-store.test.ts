@@ -228,6 +228,37 @@ describe("RedisAttestStore", () => {
     },
   );
 
+  // NaN would switch off the counter regression check.
+  it.each([undefined, "", "abc", "-1", "1.5"])(
+    "getKey returns null for counter %s",
+    async (counter) => {
+      const { fake } = makeFake();
+      const store = new RedisAttestStore(asRedis(fake));
+      fake.hgetall.mockResolvedValueOnce({
+        publicKey: "pk",
+        environment: "production",
+        createdAt: "9",
+        ...(counter === undefined ? {} : { counter }),
+      });
+      expect(await store.getKey("k")).toBeNull();
+    },
+  );
+
+  it("accepts string replies (ioredis stringNumbers)", async () => {
+    const { fake } = makeFake();
+    const store = new RedisAttestStore(asRedis(fake));
+    fake.attestSaveKey.mockResolvedValueOnce("1");
+    fake.attestAdvance.mockResolvedValueOnce("1");
+    const record = {
+      publicKey: "pk",
+      counter: 0,
+      environment: "production",
+      createdAt: 1,
+    } as const;
+    expect(await store.saveKey("k", record)).toBe(true);
+    expect(await store.advanceCounter("k", 1)).toBe(true);
+  });
+
   it("advanceCounter reports script result", async () => {
     const { fake } = makeFake();
     const store = new RedisAttestStore(asRedis(fake), { keyTtlSec: 10 });

@@ -582,3 +582,26 @@ describe("mockVerdict", () => {
     expect(native.configure).not.toHaveBeenCalled();
   });
 });
+
+describe("review findings before rc.1", () => {
+  it.each([undefined, null, 5])("baseUrl %s rejects E_NOT_CONFIGURED", async (baseUrl) => {
+    await expect(
+      AttestClient.configure({ baseUrl: baseUrl as unknown as string, mode: "mock" }),
+    ).rejects.toMatchObject({ code: "E_NOT_CONFIGURED" });
+  });
+
+  it("resetKey waits for a running attest, so the next attest starts a new one", async () => {
+    let finish!: () => void;
+    native.attest.mockClear();
+    native.resetKey.mockClear();
+    native.attest.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+    const first = AttestClient.attest();
+    const recovered = AttestClient.resetKey().then(() => AttestClient.attest());
+    await vi.waitFor(() => expect(native.attest).toHaveBeenCalledTimes(1));
+    expect(native.resetKey).not.toHaveBeenCalled();
+    finish();
+    await Promise.all([first, recovered]);
+    expect(native.resetKey).toHaveBeenCalledTimes(1);
+    expect(native.attest).toHaveBeenCalledTimes(2);
+  });
+});

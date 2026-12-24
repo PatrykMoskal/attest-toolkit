@@ -92,8 +92,10 @@ function attest(): Promise<void> {
   return inFlightAttest;
 }
 
-function resetKey(): Promise<void> {
-  return call(() => getAttestModule().resetKey());
+async function resetKey(): Promise<void> {
+  // A running attest() may already have seen the old key; the next one must not join it.
+  await inFlightAttest?.catch(() => undefined);
+  await call(() => getAttestModule().resetKey());
 }
 
 const attestFetchImpl = createAttestFetch({

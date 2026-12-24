@@ -164,6 +164,15 @@ describe("A5 — environment and validation category", () => {
     expect(r).toEqual({ ok: false, reason: "ENVIRONMENT_MISMATCH" });
   });
 
+  it("an unknown environment from a custom hook gives ENVIRONMENT_MISMATCH", async () => {
+    const r = await verifyIosAttestation(
+      attestHooks({ publicKey: "pk", environment: "sandbox" }),
+      { ...prod, allowDevelopmentEnvironment: true },
+      attestationInput,
+    );
+    expect(r).toEqual({ ok: false, reason: "ENVIRONMENT_MISMATCH" });
+  });
+
   it("node-app-attest's development-environment rejection gives ENVIRONMENT_MISMATCH", async () => {
     const r = await verifyIosAttestation(
       rejectingHooks("development environment is not allowed"),

@@ -113,7 +113,8 @@ export function validateBaseUrl(baseUrl: string): void {
       "E_NOT_CONFIGURED",
       "configure: baseUrl must be an http(s) URL without a trailing slash, query or fragment",
     );
-  if (baseUrl.endsWith("/") || /[?#]/.test(baseUrl)) {
+  // An unset environment variable gives undefined at run time.
+  if (typeof baseUrl !== "string" || baseUrl.endsWith("/") || /[?#]/.test(baseUrl)) {
     throw bad();
   }
   try {

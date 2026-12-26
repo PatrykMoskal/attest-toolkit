@@ -1,5 +1,20 @@
 # @attest-toolkit/native
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- ff97ceb: `attestFetch` no longer hangs on a request that never answers. Each network attempt now times out after 30 seconds by default and rejects with `E_TIMEOUT`, so the next queued request can run. Set `configure({ requestTimeoutMs })` to change the limit, or `0` to turn it off. Requests that take longer than 30 s, such as large uploads, now fail unless you raise `requestTimeoutMs` or set it to `0`. A request with an already-aborted `signal` now rejects before it is signed. On Android, the module now cancels its background work when React Native reloads.
+- a04deba: `attestFetch` no longer keeps an abort listener on a caller's signal after a request completes.
+- ac70929: New option `configure({ mockVerdict })` for mock mode: `"trusted"` (default), `"unrecognized-app"`, `"untrusted"` or `"key-unknown"`. It lets you test the step-up, deny and re-attest paths on a simulator. With `mode: "real"`, `configure` rejects `E_NOT_CONFIGURED`. New exported type: `AttestMockVerdict`.
+- 8be64e8: - Memory store: the constructor throws a `TypeError` when `maxNonces` is not a positive integer or `sweepIntervalMs` is not an integer from 1 to 2147483647. Before, `NaN` removed the nonce cap silently.
+  - Redis store: `getKey` returns `null` for a key record whose `environment` is missing or unknown, or whose `counter` is not a non-negative integer, so the device re-attests. Before, such a record counted as a production key, or switched off the counter check.
+  - Redis store: string replies (ioredis `stringNumbers: true`) are accepted.
+  - Middleware: a missing verifier is reported to `onError` once per `deps` object. Before, only the first router in a process was told.
+  - Middleware: `POST /attest` answers every JSON parser error with `{ error, reasons }`. Before, an unsupported encoding or charset gave an HTML page.
+  - Apple verifier: an attestation whose `environment` is neither `production` nor an allowed `development` gives `ENVIRONMENT_MISMATCH`. Only custom hooks can return such a value.
+  - Native: `configure` with a `baseUrl` that is not a string rejects `E_NOT_CONFIGURED`. `resetKey()` waits for a running `attest()`.
+
 ## 1.0.0-rc.0
 
 ### Major Changes

@@ -220,8 +220,13 @@ jobs:
           arch: x86_64
           # The default screen is 320x640, too narrow for the demo buttons.
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
+          # The launcher can stop responding on a slow runner, and its dialog covers the app.
+          # A crash of the demo app still fails the flow: its text is then not on the screen.
           script: |
+            adb shell settings put global hide_error_dialogs 1
             adb install examples/bank-host/android/app/build/outputs/apk/debug/app-debug.apk
             maestro test --debug-output "$RUNNER_TEMP/logs/maestro" examples/maestro/sit-mock.yaml || { adb logcat -d > "$RUNNER_TEMP/logs/logcat.log"; exit 1; }
             maestro test --debug-output "$RUNNER_TEMP/logs/maestro" examples/maestro/mock-verdicts.yaml || { adb logcat -d > "$RUNNER_TEMP/logs/logcat.log"; exit 1; }

@@ -23,6 +23,20 @@ describe("MemoryAttestStore limits", () => {
     }
   });
 
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects maxNonces %s",
+    (maxNonces) => {
+      expect(() => new MemoryAttestStore({ maxNonces })).toThrow(TypeError);
+    },
+  );
+
+  it.each([0, -1, 1.5, Number.NaN, 2_147_483_648])(
+    "rejects sweepIntervalMs %s",
+    (sweepIntervalMs) => {
+      expect(() => new MemoryAttestStore({ sweepIntervalMs })).toThrow(TypeError);
+    },
+  );
+
   it("the sweep removes expired entries", async () => {
     vi.useFakeTimers();
     const store = new MemoryAttestStore({ sweepIntervalMs: 1000 });

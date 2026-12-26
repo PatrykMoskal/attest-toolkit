@@ -121,7 +121,8 @@ export async function verifyIosAttestation(
       }),
     );
     if (
-      (!config.allowDevelopmentEnvironment && result.environment === "development") ||
+      (result.environment !== "production" &&
+        !(config.allowDevelopmentEnvironment && result.environment === "development")) ||
       !categoryAllowed(config, result.validationCategory)
     ) {
       return { ok: false, reason: "ENVIRONMENT_MISMATCH" };

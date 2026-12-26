@@ -19,6 +19,7 @@
     "demo:server:real": "node scripts/ensure-bank-deps.mjs && node --env-file=examples/bank-server/.env --import tsx examples/bank-server/src/index.ts",
     "preflight:android-device": "node scripts/preflight-android-device.mjs",
     "preflight:ios-device": "node scripts/preflight-ios-device.mjs",
+    "smoke:fresh-app": "node scripts/fresh-app.mjs",
     "stop:demo": "node scripts/kill-demo-port.mjs 3001",
     "demo:metro": "pnpm --filter bank-host start",
     "demo:pod-install": "node scripts/pod-install-bank-host.mjs",
@@ -41,6 +42,7 @@
     "turbo": "^2.3.3",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.75.0",
-    "vitest": "^2.1.8"
+    "vite": "^8",
+    "vitest": "^5.1.2"
   }
 }

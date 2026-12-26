@@ -42,14 +42,14 @@ Import the default export: `import AttestClient from "@attest-toolkit/native"`. 
 
 | Export | Purpose |
 |---|---|
-| `AttestClient.configure({ baseUrl, mode, androidCloudProjectNumber?, requestTimeoutMs? })` | Set the server and mode. Call it first. `requestTimeoutMs` is the `attestFetch` timeout for each network attempt: default `30000`, `0` disables it. |
+| `AttestClient.configure({ baseUrl, mode, androidCloudProjectNumber?, requestTimeoutMs?, mockVerdict? })` | Set the server and mode. Call it first. `requestTimeoutMs` is the `attestFetch` timeout for each network attempt: default `30000`, `0` disables it. |
 | `AttestClient.attestFetch(url, init?)` | Sign and send a request. Recovers from `KEY_UNKNOWN` once. |
 | `AttestClient.isSupported()` | `false` when the device cannot attest. |
 | `AttestClient.attest()` | Register the device key (iOS) or warm up the provider (Android). Idempotent. |
 | `AttestClient.signRequest({ method, path, body })` | Return the headers for a request you send yourself. |
 | `AttestClient.resetKey()` | Delete the local key. |
 | `AttestError`, `toAttestError` | Error class and mapper. `error.code` is an `AttestErrorCode`. |
-| Types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure`, `SignRequestParams` | Public types. |
+| Types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure`, `AttestMockVerdict`, `SignRequestParams` | Public types. |
 
 ## Options
 
@@ -58,6 +58,7 @@ Import the default export: `import AttestClient from "@attest-toolkit/native"`. 
 | `baseUrl` | http(s) URL of your server, with no trailing `/`. |
 | `mode` | `"real"`, or `"mock"` (debug builds only). |
 | `androidCloudProjectNumber` | Google Cloud project number. Required in `real` mode on Android. |
+| `mockVerdict` | Mock mode only. The verdict that the mock server receives: `"trusted"` (default), `"unrecognized-app"`, `"untrusted"` or `"key-unknown"`. Use it to test step-up and deny on a simulator. With `mode: "real"`, `configure` rejects `E_NOT_CONFIGURED`. |
 
 ## iOS: App Attest
 

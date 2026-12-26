@@ -1,3 +1,4 @@
+import type { AppleVerifyHooks } from "@attest-toolkit/apple";
 import {
   AttestDependencyError,
   require,
@@ -36,10 +37,7 @@ function build(
     store?: MemoryAttestStore;
     onVerdict?: (e: AttestVerdictEvent) => void;
     onError?: (err: unknown, ctx: unknown) => void;
-    appleHooks?: {
-      verifyAttestation: ReturnType<typeof vi.fn>;
-      verifyAssertion: ReturnType<typeof vi.fn>;
-    };
+    appleHooks?: AppleVerifyHooks;
     mount?: string;
   } = {},
 ) {

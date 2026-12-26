@@ -1,13 +1,24 @@
 import 'react-native';
 import React from 'react';
-import {afterEach, describe, expect, it} from '@jest/globals';
+import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import renderer from 'react-test-renderer';
 import App from '../App';
+import {appConfig} from '../src/config';
+
+// Not the developer's .env, which may select real mode.
+jest.mock('../src/config', () => ({
+  appConfig: {
+    apiUrl: 'http://localhost:3001',
+    mode: 'mock',
+    androidCloudProjectNumber: '0',
+  },
+}));
 
 const g = globalThis as unknown as {__DEV__: boolean};
 const original = g.__DEV__;
 afterEach(() => {
   g.__DEV__ = original;
+  appConfig.mode = 'mock';
 });
 
 const titles = (dev: boolean) => {
@@ -19,6 +30,16 @@ const titles = (dev: boolean) => {
 };
 
 describe('App demo controls', () => {
+  it('shows the mock verdict button in dev only', () => {
+    expect(titles(true)).toContain('Mock verdict: trusted');
+    expect(titles(false).join()).not.toContain('Mock verdict');
+  });
+
+  it('hides the mock verdict button in real mode', () => {
+    appConfig.mode = 'real';
+    expect(titles(true).join()).not.toContain('Mock verdict');
+  });
+
   it('shows tamper, replay and unverified in dev', () => {
     expect(titles(true)).toEqual(
       expect.arrayContaining([

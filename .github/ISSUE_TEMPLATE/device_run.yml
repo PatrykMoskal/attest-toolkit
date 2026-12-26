@@ -1,0 +1,53 @@
+name: Device run
+description: The result of a run on a physical phone.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For an iPhone, follow the [iOS device run](https://github.com/PatrykMoskal/attest-toolkit/blob/main/docs/device-runs/ios-device-run.md) first.
+        Do not attach recorded fixture files here. Say that you have them.
+  - type: input
+    id: device
+    attributes:
+      label: Device model and OS
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit SHA and package version
+      placeholder: "4128d69, 1.0.0-rc.1 or workspace"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Build type
+      options: [Debug, Release, TestFlight, Play track]
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server environment
+      description: Mode, NODE_ENV, store (memory or Redis), and if ATTEST_RECORD_DIR was set. No secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: Use "not run" for a step that you skipped.
+      value: |
+        | Step | Expected | Observed status and body | Server log line | Pass/Fail |
+        | ---- | -------- | ------------------------ | --------------- | --------- |
+        |      |          |                          |                 |           |
+    validations:
+      required: true
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Private data
+      options:
+        - label: I removed tokens, credentials, key IDs, my Team ID and IP addresses.
+          required: true

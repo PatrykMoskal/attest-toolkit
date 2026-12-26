@@ -117,6 +117,7 @@ This section is frozen for 1.0. It records the decisions K1–K16 from `spec_1.0
 
 ```ts
 type AttestationMode = "real" | "mock";
+type AttestMockVerdict = "trusted" | "unrecognized-app" | "untrusted" | "key-unknown";
 
 interface AttestClient {
   configure(opts: {
@@ -124,6 +125,7 @@ interface AttestClient {
     mode: AttestationMode;            // "mock" exists only in debug builds (K13)
     androidCloudProjectNumber?: string;
     requestTimeoutMs?: number;        // attestFetch timeout per network attempt; default 30000, 0 disables; JS only (R4)
+    mockVerdict?: AttestMockVerdict;  // mode "mock" only; default "trusted"; JS only
   }): Promise<void>;
 
   isSupported(): Promise<boolean>;    // false -> requests carry an explicit "unverified" marker
@@ -160,10 +162,10 @@ function toAttestError(e: unknown): AttestError;
 ```
 
 Behaviour:
-- `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO, one queue for all platforms); each network attempt (the KEY_UNKNOWN retry included) times out after `requestTimeoutMs` (default 30000, `0` disables) and rejects `E_TIMEOUT`, then the next queued call proceeds; an already-aborted `init.signal` rejects with the abort error before anything is signed, and a caller abort during the fetch rejects with the error `fetch` raises (`AbortError`); `requestTimeoutMs` must be a number from 0 to 2147483647 or `configure` rejects `E_NOT_CONFIGURED`, and it is not sent to the native module. `requestTimeoutMs` covers only the fetch (headers, and the body of a 401 read for KEY_UNKNOWN), not signing, `attest()` or recovery: native timeouts bound those (10 s for the challenge and `POST /attest`, 30 s for Play Integrity, the OS limit for App Attest); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
+- `configure` throws `E_NOT_CONFIGURED` for a `mode` outside `"real" | "mock"`, or a `baseUrl` that is not http(s) or has a trailing `/`. Concurrent `attest()` calls share one in-flight call. `attestFetch` signs and sends the same bytes, one request at a time (FIFO, one queue for all platforms); each network attempt (the KEY_UNKNOWN retry included) times out after `requestTimeoutMs` (default 30000, `0` disables) and rejects `E_TIMEOUT`, then the next queued call proceeds; an already-aborted `init.signal` rejects with the abort error before anything is signed, and a caller abort during the fetch rejects with the error `fetch` raises (`AbortError`); `requestTimeoutMs` must be a number from 0 to 2147483647 or `configure` rejects `E_NOT_CONFIGURED`, and it is not sent to the native module. `mockVerdict` selects the `X-Attest-Mock-Verdict` that the client sends in mock mode: it replaces the header only when the native module returned one, it is not sent to the native module, and an unknown value or a value with mode `real` rejects `E_NOT_CONFIGURED`. `requestTimeoutMs` covers only the fetch (headers, and the body of a 401 read for KEY_UNKNOWN), not signing, `attest()` or recovery: native timeouts bound those (10 s for the challenge and `POST /attest`, 30 s for Play Integrity, the OS limit for App Attest); a body other than a string, `ArrayBuffer` or `Uint8Array`, or a non-empty body on `GET`/`HEAD`, rejects `E_UNSUPPORTED` before anything is signed or sent. The module `computeHashHex` is not part of the public client (it exists for native tests only).
 - `attestFetch` parses URLs itself and never uses the platform `URL` (React Native's `URL` does not implement `pathname`/`search`). Only http(s) is accepted. The path is percent-encoded with the WHATWG path set plus `|`, `^`, `[`, `]`, and the query with the WHATWG query set plus `{`, `}`, `|`, `^`, `` ` ``, `[`, `]`, `'` (the characters the native stacks would re-encode, so the signed PATH equals the wire bytes). Existing valid `%XX` sequences are kept as is (case preserved); a `%` not followed by two hex digits becomes `%25`; a `#fragment` is dropped. Dot segments (raw or `%2e`), backslashes and user info reject `E_UNSUPPORTED`. PATH and the sent URL come from the same parse. A `URL` object is read through `toString()`; on React Native, pass strings. A missing native module rejects `E_UNSUPPORTED`.
 - `attestFetch` omits the `body` key from the fetch init when the body is empty (every method; signing still uses empty bytes). A non-empty body without a caller `Content-Type` (any header form, case-insensitive) gets `text/plain;charset=UTF-8` for a string and `application/octet-stream` for an `ArrayBuffer` or `Uint8Array`, because Android's React Native networking rejects a body without a content type. A caller-supplied `Content-Type` is kept unchanged.
-- The package exports the default export `AttestClient` (also named), the values `AttestError` and `toAttestError`, and the types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure` and `SignRequestParams`. Nothing else is public; the native module accessor is internal.
+- The package exports the default export `AttestClient` (also named), the values `AttestError` and `toAttestError`, and the types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestMockVerdict`, `AttestClientConfigure` and `SignRequestParams`. Nothing else is public; the native module accessor is internal.
 - `attestFetch(input, init?)` is the main API. `signRequest` stays for advanced use. `attest()` is idempotent.
 - The key ID is stored in the Keychain on iOS. On Android there is no key; the token provider is cached.
 - If the server answers `KEY_UNKNOWN`, the module deletes its local key, re-attests **once** and retries the request. The app never sees this.
@@ -198,7 +200,7 @@ clientHash = SHA-256( UTF8(METHOD) || 0x0A || UTF8(PATH) || 0x0A || UTF8(NONCE) 
 | `X-Attest-Token` | Android: integrity token |
 | `X-Attest-Mock-Verdict` | Only accepted when the server is in `mock` mode |
 
-Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, an unknown platform, or a platform without a configured verifier gives an unverified verdict, which `onUnverified` decides. The middleware does not need the raw body for it. An unknown or unconfigured platform also calls `onError` once per process with cause `verifier_not_configured`. Exception: in `mode: "mock"`, an `ios` or `android` request with `X-Attest-Mock-Verdict` is evaluated even without hooks.
+Unverified routing (K6): a missing `X-Attest-Platform`, the value `unverified`, an unknown platform, or a platform without a configured verifier gives an unverified verdict, which `onUnverified` decides. The middleware does not need the raw body for it. An unknown or unconfigured platform also calls `onError` once per `deps` object with cause `verifier_not_configured`. Exception: in `mode: "mock"`, an `ios` or `android` request with `X-Attest-Mock-Verdict` is evaluated even without hooks.
 
 ### 7.4 Server endpoints (provided by the middleware package) — K1, K9
 
@@ -216,11 +218,11 @@ Every non-2xx body is `{ error, reasons }` (K1). `verdict` appears only when `de
 | Rate limit exceeded: `GET /attest/challenge` per IP, `POST /attest` per IP or per `keyId`, or a protected route per IP when `rateLimits.verifyPerIpPerMinute` is set | 429 | `rate_limited` | `[]` |
 | Store or dependency failure, or a verifier hook throwing `AttestDependencyError` | 503 | `attest_unavailable` | `[]` |
 | `POST /attest` with no iOS verifier configured | 501 | `verifier_not_configured` | `[]` |
-| Invalid JSON, invalid request body, invalid `purpose`, or a body stream error | 400 | `invalid_request` | `[]` |
+| Invalid JSON or encoding, invalid request body, invalid `purpose`, or a body stream error | 400 | `invalid_request` | `[]` |
 | Body did not arrive within `bodyTimeoutMs` | 408 | `request_timeout` | `[]` |
 | `POST /attest` for a `keyId` that already exists | 409 | `key_exists` | `[]` |
 | Body over the limit | 413 | `payload_too_large` | `[]` |
-| `Content-Encoding` other than `identity` | 415 | `unsupported_media_type` | `[]` |
+| `Content-Encoding` other than `identity` (on `POST /attest`: an encoding or charset that the JSON parser does not support) | 415 | `unsupported_media_type` | `[]` |
 | `POST /attest` nonce or attestation rejected | 403 | `attest_denied` | the reason code |
 | Policy result `deny` | 403 | `attest_denied` | `verdict.reasons` |
 | Policy result `step-up` | 428 | `attest_step_up` | `verdict.reasons` |
@@ -281,7 +283,7 @@ Reason classes (K5), exported as `REASON_CLASS: Record<ReasonCode, "hard" | "sof
 
 iOS mapping: a key whose `rpIdHash` matched a configured app ID is `app: "genuine"` in every environment (development, TestFlight and production); the environment and validation category are enforced by `ENVIRONMENT_MISMATCH` (§7.8), not by `app`. A successful verification gives `trusted: true`, `device: "strong"`, `risk: "low"`.
 
-Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`. Freshness (A7): `requestDetails.timestampMillis` (a numeric string or number) older than `google.maxTokenAgeSec` (§7.8), or more than 10 s in the future, or missing or non-numeric, adds `TOKEN_EXPIRED` (hard) and gives `trusted: false`, `risk: "high"`. The check runs after the hash and package checks; reasons collect in that order. `GoogleVerifierConfig` is `{ packageName, cloudProjectNumber, maxTokenAgeSec? }`. An omitted `maxTokenAgeSec` means 60 (fail closed); a present value that is not a finite number greater than 0 makes `verifyAndroidToken` throw a `TypeError`.
+Android mapping: `PLAY_RECOGNIZED` gives `app: "genuine"`; `UNRECOGNIZED_VERSION` gives `"unrecognized"` with `APP_UNRECOGNIZED` and stays trusted. A package-name or request-hash mismatch gives `trusted: false` and `risk: "high"`. A missing package name is a mismatch. Google can return `UNEVALUATED` without `appIntegrity.packageName`, for example when the device is not trustworthy: this gives `app: "unknown"`, `APP_UNRECOGNIZED` and `trusted: false`, so the policy always denies and never steps up. `requestPackageName` alone does not prove which app made the request. Device `none` adds `DEVICE_INTEGRITY_LOW`. `appAccessRiskVerdict.appsDetected` maps to `risk`: a controlling app gives `high`, a capturing app gives `medium`, anything else gives `low`. Freshness (A7): `requestDetails.timestampMillis` (a numeric string or number) older than `google.maxTokenAgeSec` (§7.8), or more than 10 s in the future, or missing or non-numeric, adds `TOKEN_EXPIRED` (hard) and gives `trusted: false`, `risk: "high"`. The check runs after the hash and package checks; reasons collect in that order. `GoogleVerifierConfig` is `{ packageName, cloudProjectNumber, maxTokenAgeSec? }`. An omitted `maxTokenAgeSec` means 60 (fail closed); a present value that is not a finite number greater than 0 makes `verifyAndroidToken` throw a `TypeError`.
 
 ### 7.6 Store interface — K9, K10, K11
 
@@ -308,9 +310,9 @@ interface AttestStore {
 }
 ```
 
-Nonce rules: `putNonce` throws a `TypeError` when `ttlSec` is not a positive integer. After the TTL, `consumeNonce` returns `"expired"` (not `"unknown"`) until 2 × TTL after issue: the store keeps a tombstone until `expiresAt + ttl`. The memory store caps live nonces plus tombstones at `maxNonces` (default 100 000; `putNonce` throws above it), sweeps every 60 s (`new MemoryAttestStore({ maxNonces?, sweepIntervalMs? })`; `sweepIntervalMs` defaults to 60 000), and has `close()` to stop the sweep timer.
+Nonce rules: `putNonce` throws a `TypeError` when `ttlSec` is not a positive integer. After the TTL, `consumeNonce` returns `"expired"` (not `"unknown"`) until 2 × TTL after issue: the store keeps a tombstone until `expiresAt + ttl`. The memory store caps live nonces plus tombstones at `maxNonces` (default 100 000; `putNonce` throws above it), sweeps every 60 s (`new MemoryAttestStore({ maxNonces?, sweepIntervalMs? })`; `sweepIntervalMs` defaults to 60 000; `maxNonces` must be a positive integer and `sweepIntervalMs` an integer from 1 to 2147483647, otherwise the constructor throws a `TypeError`), and has `close()` to stop the sweep timer.
 
-Redis store: `new RedisAttestStore(redis, { prefix?: string /* "attest:", must end with ":" */, keyTtlSec?: number })`. Keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`; each script and `MULTI` touches one key, so Cluster atomicity holds without a hash tag. `RedisRateLimiter` keys are `${prefix}rl:<key>` (for example `${prefix}rl:verify:ip:<ip>`). A nonce key lives for 2 × TTL (live window, then tombstone reporting `"expired"`). Scripts are registered with `defineCommand`; a Lua TTL of `-1` counts as expired; `exec()` command errors are thrown. `keyTtlSec` sets an expiry on key records (set on save, refreshed on `advanceCounter`). Minimum Redis version: 4.0.0. The scripts use `HSET` with several field/value pairs (4.0.0; `HSET` itself is 2.0.0), `PTTL` (2.6.0), `TTL` (1.0.0; its `-2` for a missing key since 2.8), `EXPIRE` without options, `INCR`, `HGET`, `EXISTS` (one key), and `EVAL`/`EVALSHA` (2.6.0). `EXPIRE ... NX` (7.0.0) is not used. Upgrade note: rc.0 keys are not migrated, so devices re-attest and in-flight nonces expire.
+Redis store: `new RedisAttestStore(redis, { prefix?: string /* "attest:", must end with ":" */, keyTtlSec?: number })`. Keys are `${prefix}nonce:<n>` and `${prefix}key:<id>`; each script and `MULTI` touches one key, so Cluster atomicity holds without a hash tag. `RedisRateLimiter` keys are `${prefix}rl:<key>` (for example `${prefix}rl:verify:ip:<ip>`). A nonce key lives for 2 × TTL (live window, then tombstone reporting `"expired"`). Scripts are registered with `defineCommand`; a Lua TTL of `-1` counts as expired; `exec()` command errors are thrown. `getKey` returns `null` for a record without a public key, with an `environment` other than `"development"` or `"production"`, or with a `counter` that is not a non-negative integer, so the device re-attests. `keyTtlSec` sets an expiry on key records (set on save, refreshed on `advanceCounter`). Minimum Redis version: 4.0.0. The scripts use `HSET` with several field/value pairs (4.0.0; `HSET` itself is 2.0.0), `PTTL` (2.6.0), `TTL` (1.0.0; its `-2` for a missing key since 2.8), `EXPIRE` without options, `INCR`, `HGET`, `EXISTS` (one key), and `EVAL`/`EVALSHA` (2.6.0). `EXPIRE ... NX` (7.0.0) is not used. Upgrade note: rc.0 keys are not migrated, so devices re-attest and in-flight nonces expire.
 
 Counter rule (K10, ruling R1): the store does not check an expected value, so parallel assertions from one device never give a false `COUNTER_REGRESSED`. The single-use nonce blocks replay. `advanceCounter` sets `max(stored, next)`. The regression check (`next > stored`) runs in the verifier against the counter `getKey` read; a later request with an older counter gives `COUNTER_REGRESSED`. `advanceCounter` returning `false` means the key was deleted meanwhile and gives `KEY_UNKNOWN`.
 
@@ -431,14 +433,14 @@ The exports below are the whole public surface of each package. `src/api-surface
 
 `@attest-toolkit/store-redis`: `RedisAttestStore`, `RedisRateLimiter`; types `RedisAttestStoreOptions`, `RedisRateLimiterOptions`. The Lua scripts are internal.
 
-`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestClientConfigure`, `SignRequestParams` (§7.1).
+`@attest-toolkit/native`: `AttestClient` (also the default export), `AttestError`, `toAttestError`; types `AttestationMode`, `AttestErrorCode`, `AttestFetchInit`, `AttestMockVerdict`, `AttestClientConfigure`, `SignRequestParams` (§7.1).
 
 ## 8. Environments
 
 | Env | Mode | Server config |
 |---|---|---|
 | dev | `mock` | Simulators allowed; verdict comes from `X-Attest-Mock-Verdict` |
-| SIT | `mock` | Same, but the full flow runs, including the deny, step-up and `KEY_UNKNOWN` paths |
+| SIT | `mock` | Same, but the full flow runs, including the deny, step-up and `KEY_UNKNOWN` paths, selected with `configure({ mockVerdict })` |
 | UAT | `real` | `allowDevelopmentEnvironment: false`; Apple validation category **2 (TestFlight)**: `allowedValidationCategories: [2, 4]`; Play internal testing builds |
 | prod | `real` | Apple validation category **4 (App Store)** only; real Play verdicts |
 

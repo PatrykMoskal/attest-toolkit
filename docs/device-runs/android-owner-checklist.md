@@ -53,4 +53,4 @@ Names from `examples/bank-server/.env.example`:
 - [x] `DEMO_ALLOW_SIDELOAD=1` for the no-cost sideload path (development only; run preflight with `--sideload`)
 - [x] `ATTEST_RECORD_DIR` — directory created with `mkdir -p <dir> && chmod 700 <dir>`
 
-iOS device prep is deferred: [`docs/superpowers/plans/2026-12-13-1.0-ios-device-runs.md`](../superpowers/plans/2026-12-13-1.0-ios-device-runs.md).
+For iOS, see [`ios-device-run.md`](./ios-device-run.md). It is on hold.

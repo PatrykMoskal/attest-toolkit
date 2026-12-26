@@ -39,6 +39,7 @@ it("declares exactly the documented names, types included", () => {
     "AttestError",
     "AttestErrorCode",
     "AttestFetchInit",
+    "AttestMockVerdict",
     "AttestationMode",
     "SignRequestParams",
     "default",

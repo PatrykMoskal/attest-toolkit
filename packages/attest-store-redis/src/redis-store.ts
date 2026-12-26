@@ -103,18 +103,24 @@ export class RedisAttestStore implements AttestStore {
       fields.push("validationCategory", String(record.validationCategory));
     }
     const created = await this.scripts.attestSaveKey(this.keyKey(keyId), ...fields);
-    return created === 1;
+    return Number(created) === 1;
   }
 
   async getKey(keyId: string): Promise<AttestKeyRecord | null> {
     const data = await this.redis.hgetall(this.keyKey(keyId));
-    if (!data.publicKey) {
+    const environment = data.environment;
+    // Never guess: a damaged record is unknown, so the device re-attests.
+    if (
+      !data.publicKey ||
+      (environment !== "development" && environment !== "production") ||
+      !/^\d+$/.test(data.counter ?? "")
+    ) {
       return null;
     }
     const record: AttestKeyRecord = {
       publicKey: data.publicKey,
-      counter: Number(data.counter ?? "0"),
-      environment: data.environment === "development" ? "development" : "production",
+      counter: Number(data.counter),
+      environment,
       createdAt: Number(data.createdAt ?? "0"),
     };
     if (data.validationCategory !== undefined) {
@@ -129,7 +135,7 @@ export class RedisAttestStore implements AttestStore {
       String(next),
       String(this.keyTtlSec),
     );
-    return ok === 1;
+    return Number(ok) === 1;
   }
 
   async deleteKey(keyId: string): Promise<void> {

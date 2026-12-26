@@ -73,12 +73,9 @@ export function safeInvoke<A extends unknown[]>(
   }
 }
 
-function bodyParserErrorType(err: unknown): string | undefined {
-  if (err !== null && typeof err === "object" && "type" in err) {
-    const type = (err as { type?: unknown }).type;
-    return typeof type === "string" ? type : undefined;
-  }
-  return undefined;
+function clientErrorStatus(err: unknown): number | undefined {
+  const status = (err as { status?: unknown } | null | undefined)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 ? status : undefined;
 }
 
 export function wrapAsync(
@@ -98,19 +95,14 @@ export function createAttestErrorHandler(options?: {
       next(err);
       return;
     }
-    // body-parser errors from the router's own express.json() (K1 envelope).
-    const parserType = bodyParserErrorType(err);
-    if (parserType === "entity.parse.failed") {
-      sendAttestError(res, 400, "invalid_request");
-      return;
-    }
-    if (parserType === "entity.too.large") {
-      sendAttestError(res, 413, "payload_too_large");
-      return;
-    }
     const stage = readAttestStage(err);
     if (!stage) {
-      next(err);
+      // Every route error has a stage, so this is the router's own express.json() (K1 envelope).
+      const status = clientErrorStatus(err);
+      if (status === undefined) next(err);
+      else if (status === 413) sendAttestError(res, 413, "payload_too_large");
+      else if (status === 415) sendAttestError(res, 415, "unsupported_media_type");
+      else sendAttestError(res, 400, "invalid_request");
       return;
     }
     safeInvoke(options?.onError, err, { stage, cause: "dependency_failed" });

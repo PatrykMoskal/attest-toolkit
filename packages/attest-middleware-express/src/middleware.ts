@@ -34,14 +34,16 @@ import { DEFAULT_BODY_TIMEOUT_MS, platformHeader, rawBodyCapture } from "./body.
 
 export { rawBodyCapture } from "./body.js";
 
-// S11: report each missing verifier once per process. Unknown header values
-// share one slot so clients cannot grow this set.
-const reportedUnconfigured = new Set<string>();
+// S11: report each missing verifier once per deps object. Unknown header values
+// share one slot so clients cannot grow these sets.
+const reportedUnconfigured = new WeakMap<object, Set<string>>();
 
 function reportUnconfigured(deps: AttestMiddlewareDeps, platform: string): void {
   const slot = platform === "ios" || platform === "android" ? platform : "other";
-  if (reportedUnconfigured.has(slot)) return;
-  reportedUnconfigured.add(slot);
+  let reported = reportedUnconfigured.get(deps);
+  if (!reported) reportedUnconfigured.set(deps, (reported = new Set()));
+  if (reported.has(slot)) return;
+  reported.add(slot);
   safeInvoke(deps.onError, new Error(`verifier_not_configured: ${platform.slice(0, 64)}`), {
     stage: "verify",
     cause: "verifier_not_configured",

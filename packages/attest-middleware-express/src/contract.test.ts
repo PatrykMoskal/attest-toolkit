@@ -201,6 +201,28 @@ const rows: Row[] = [
     error: "invalid_request",
     reasons: [],
   },
+  ...(
+    [
+      ["Content-Encoding", "bogus", 415, "unsupported_media_type"],
+      ["Content-Encoding", "gzip", 400, "invalid_request"],
+      ["Content-Type", "application/json; charset=foo", 415, "unsupported_media_type"],
+    ] as const
+  ).map(([header, value, status, error]) => ({
+    name: `POST /attest ${header}: ${value} that the parser rejects`,
+    run: async () => ({
+      res: await request(
+        build({ deps: { appleHooks: { verifyAttestation: vi.fn(), verifyAssertion: vi.fn() } } })
+          .app,
+      )
+        .post("/attest")
+        .set("Content-Type", "application/json")
+        .set(header, value)
+        .send("{}"),
+    }),
+    status,
+    error,
+    reasons: [],
+  })),
   {
     name: "POST /attest schema failure",
     run: async () => ({

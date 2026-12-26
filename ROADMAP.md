@@ -7,7 +7,7 @@ Work required before the first stable public release of attest-toolkit.
 - **Release process:** [RELEASING.md](./RELEASING.md)
 - **Review date:** 2026-12-11, against `main` at `7c3f90f` (findings in `docs/superpowers/plans/2026-12-11-ga-review-findings.md`)
 
-Do **not** publish **1.0.0** until every feature below scores **90 or above** and the device runs are recorded.
+**1.0.0 is on hold.** The current target is a release candidate that needs no more code work before the device sessions. Do **not** publish **1.0.0** until every feature below scores **90 or above** and the device runs are recorded.
 
 ---
 
@@ -15,13 +15,17 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 
 `1.0.0-rc.0` is published to npm with provenance. The repo is in changesets `rc` pre mode. `main` builds, type-checks and tests green in CI.
 
-**Android-first progress:** Android device prep and PR #29 are merged (`feature/1.0-android-device-runs`). Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
+**Next:** publish `1.0.0-rc.1`. The device sessions for both platforms start after it. The findings M4, M6, M10, M13, M14 and M15 of the review are closed.
 
-### Scores (review 2026-12-11)
+**Android:** device prep is merged. Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
 
-**At or above 90:** hashing, challenge and nonce, memory store, middleware, unverified clients, observability, CI.
+### Scores (review 2026-12-11, updated 2026-12-26)
 
-**Can reach 90 without devices (fixes on `feature/1.0-ga`):** Redis, policy, rate limiting, packaging, docs, JS bindings, mock and guardrails.
+**At or above 90 in the review:** hashing, challenge and nonce, memory store, middleware, unverified clients, observability, CI.
+
+**Now at or above 90, because the review findings that held them back are closed:** Redis, policy, rate limiting, packaging, docs, JS bindings, mock and guardrails.
+
+No Critical or Important finding is open. Android `UNEVALUATED` without a package name stays a deny by decision (SPEC §7.5).
 
 **Need device runs (estimate without a device):**
 
@@ -36,7 +40,7 @@ Do **not** publish **1.0.0** until every feature below scores **90 or above** an
 | Android client | ~82 |
 | Examples | ~85 |
 
-These are estimates. **Android-first:** physical Android evidence and fixtures are in progress (`docs/superpowers/plans/2026-12-13-1.0-android-device-runs.md`). **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). That session is **on hold**: App Attest needs a paid Apple Developer Program membership ([capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios)). A volunteer with a membership can run it. Until then the project stays on `1.0.0-rc`. The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
+These are estimates. Android rows stay unverified until the physical session. **iOS** rows stay unverified until the iPhone session in [`docs/device-runs/ios-device-run.md`](./docs/device-runs/ios-device-run.md). That session is **on hold**: App Attest needs a paid Apple Developer Program membership ([capability table](https://developer.apple.com/help/account/reference/supported-capabilities-ios)). A volunteer with a membership can run it. Until then the project stays on `1.0.0-rc`. The simulator gate is in the newest `docs/device-runs/*-simulators.md`.
 
 ### Open GA items
 
@@ -48,10 +52,13 @@ Device work, in order:
 3. **A8 real token:** satisfied when Android milestone 5 **Send transfer 200** on a Play build is recorded.
 4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; see [`ios-device-run.md`](./docs/device-runs/ios-device-run.md). Android: n/a.
 
-After the device work:
+Before `1.0.0-rc.1` is published:
 
 5. Set trusted publishers on npm for each package.
 6. Delete the `NPM_TOKEN` secret.
+
+After the device work:
+
 7. When no Critical or Important findings are open (spec_1.0 C8): `pnpm changeset pre exit` and publish 1.0.0.
 
 Steps for 5 to 7 are in [RELEASING.md](./RELEASING.md).
@@ -60,7 +67,9 @@ Steps for 5 to 7 are in [RELEASING.md](./RELEASING.md).
 
 ## Definition of version 1.0
 
-A release candidate satisfies **all** of:
+A **release candidate** satisfies items 1, 3, 4, 8 and 9. Every score that needs no device is 90 or more, and no Critical or Important finding is open.
+
+**1.0.0** (on hold) satisfies **all** items, with recorded runs on both platforms:
 
 1. Root `pnpm install && pnpm build && pnpm typecheck && pnpm test` passes on a clean checkout and in CI.
 2. Every feature in the scores above is ≥ 90, device rows confirmed by a recorded run.

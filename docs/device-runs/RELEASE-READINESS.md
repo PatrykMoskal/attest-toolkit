@@ -1,6 +1,6 @@
 # 1.0.0 release readiness (checklist)
 
-Do **not** run these until device evidence and C8 review are satisfied. Details: [RELEASING.md](../../RELEASING.md), [ROADMAP.md](../../ROADMAP.md).
+Do **not** publish 1.0.0 until device evidence and C8 review are satisfied. Details: [RELEASING.md](../../RELEASING.md), [ROADMAP.md](../../ROADMAP.md).
 
 ## Before GA
 
@@ -13,10 +13,10 @@ Do **not** run these until device evidence and C8 review are satisfied. Details:
 
 ## Versioning (before device runs)
 
-- [ ] **W5:** Merge the open **Version Packages (rc)** PR, so that run records cite `1.0.0-rc.1` on npm.
+- [x] **W5:** `1.0.0-rc.1` is on npm, so that run records can cite it.
 
 ## Publish 1.0.0 (roadmap steps 5–7)
 
 - [ ] Trusted publishers configured for all seven packages on npm.
-- [ ] Delete repository secret `NPM_TOKEN` after trusted publishers work.
+- [x] Repository secret `NPM_TOKEN` deleted (2026-12-26).
 - [ ] `pnpm changeset pre exit`, merge Version PR, verify install from npm.

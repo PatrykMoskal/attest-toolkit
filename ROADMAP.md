@@ -13,9 +13,9 @@ Work required before the first stable public release of attest-toolkit.
 
 ## Status
 
-`1.0.0-rc.0` is published to npm with provenance. The repo is in changesets `rc` pre mode. `main` builds, type-checks and tests green in CI.
+`1.0.0-rc.1` is published to npm with provenance (2026-12-26). The repo is in changesets `rc` pre mode. `main` builds, type-checks and tests green in CI.
 
-**Next:** publish `1.0.0-rc.1`. The device sessions for both platforms start after it. The findings M4, M6, M10, M13, M14 and M15 of the review are closed.
+**Next:** the Android device session. The iOS session is on hold (see below). The findings M4, M6, M10, M13, M14 and M15 of the review are closed.
 
 **Android:** device prep is merged. Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
 
@@ -52,10 +52,10 @@ Device work, in order:
 3. **A8 real token:** satisfied when Android milestone 5 **Send transfer 200** on a Play build is recorded.
 4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; see [`ios-device-run.md`](./docs/device-runs/ios-device-run.md). Android: n/a.
 
-Before `1.0.0-rc.1` is published:
+Before the next publish:
 
 5. Set trusted publishers on npm for each package.
-6. Delete the `NPM_TOKEN` secret.
+6. **Done (2026-12-26):** delete the `NPM_TOKEN` secret.
 
 After the device work:
 

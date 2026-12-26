@@ -1,7 +1,7 @@
 # Releasing
 
 Releases run from CI (`.github/workflows/release.yml`) on every push to `main`, using Changesets.
-The repo is in `rc` pre mode. `1.0.0-rc.0` is published. From `rc.1`, trusted publishers (step 6) are the only supported way to publish.
+The repo is in `rc` pre mode. `1.0.0-rc.1` is published. From the next release, trusted publishers (step 4) are the only supported way to publish.
 
 ## Owner steps
 
@@ -10,16 +10,16 @@ Steps 1 to 3 were for the first publish (`rc.0`) and are done.
 1. Create the npm org `attest-toolkit` on npmjs.com.
 2. In the GitHub repo: Settings, Actions, General, Workflow permissions, tick "Allow GitHub Actions to create and approve pull requests". Without it the action cannot open the Version Packages PR.
 3. Done, first publish only. Do not create a new token. It was a granular npm token: permission "Read and write (publish and stage)" on scope `@attest-toolkit` (not stage-only), "Bypass 2FA" ticked, expiry about 7 days. Add it as repository secret `NPM_TOKEN`. The first publish needs it because a trusted publisher can only be set on a package that already exists. npm plans to remove direct publishing with bypass-2FA tokens around January 2027, so publish before then.
-4. Merge to `main`. The workflow opens a "Version Packages (rc)" PR. If the run failed because step 2 or 3 was skipped, fix it and use Re-run failed jobs.
-5. Pushes and PRs made with `GITHUB_TOKEN` do not trigger CI, so required checks never run. Close and reopen the PR to run CI under your identity, then merge it when `main` is green and nothing merged after its CI ran. Do the same whenever the action updates that PR with new changesets. The merge publishes `1.0.0-rc.<N>` with provenance.
-6. On npmjs.com, for each of the seven packages, Settings, Trusted Publisher: Publisher "GitHub Actions", Organization or user `PatrykMoskal`, Repository `attest-toolkit`, Workflow filename `release.yml`, Environment empty, Allowed actions tick `npm publish` (publishers created after 2026-09-03 default to `npm stage publish` only). Optionally set Publishing access to "Require 2FA and disallow tokens". Then delete the `NPM_TOKEN` secret before the next publish, so that a wrong setting fails clearly. Keep the `NODE_AUTH_TOKEN` line in the workflow: empty, it is treated as no token and npm uses OIDC.
-7. Verify, in a clean directory, for each of the six server packages (example for core):
+4. On npmjs.com, for each of the seven packages, Settings, Trusted Publisher: Publisher "GitHub Actions", Organization or user `PatrykMoskal`, Repository `attest-toolkit`, Workflow filename `release.yml`, Environment empty, Allowed actions tick `npm publish` (publishers created after 2026-09-03 default to `npm stage publish` only). Optionally set Publishing access to "Require 2FA and disallow tokens". Do this before you merge the next Version PR: `rc.1` was published with a short-lived token, the `NPM_TOKEN` secret was deleted after it, and a publish without a trusted publisher fails. Keep the `NODE_AUTH_TOKEN` line in the workflow: empty, it is treated as no token and npm uses OIDC.
+5. Merge to `main`. The workflow opens a "Version Packages (rc)" PR. If the run failed because step 2 or 4 was skipped, fix it and use Re-run failed jobs.
+6. Pushes and PRs made with `GITHUB_TOKEN` do not trigger CI, so required checks never run. Close and reopen the PR to run CI under your identity, then merge it when `main` is green and nothing merged after its CI ran. Do the same whenever the action updates that PR with new changesets. The merge publishes `1.0.0-rc.<N>` with provenance.
+7. Verify, in a clean directory, for each of the six server packages (example for core). Replace `<N>` with the rc number before you run a command. A new version can take a few minutes to appear; if npm reports `ETARGET`, add `--prefer-online`:
    `npm i @attest-toolkit/core@1.0.0-rc.<N>`
    `node -e "require('@attest-toolkit/core')"`
    `node --input-type=module -e "await import('@attest-toolkit/core')"`
-   `npm view @attest-toolkit/core dist-tags` (after `rc.0` both `rc` and `latest` point at it: npm sets `latest` on a first publish)
+   `npm view @attest-toolkit/core dist-tags` (`rc` points at the new version; see step 8 for `latest`)
    For `@attest-toolkit/native` (React Native only), run `npm view @attest-toolkit/native@1.0.0-rc.<N> dist.tarball`. Confirm the provenance badge on each of the seven npmjs.com package pages.
-8. Later rcs: add changesets and merge, then repeat steps 4 and 5. From `rc.1` on, Changesets publishes to `latest` (every version is a prerelease), so `latest` moves and `rc` stays on `rc.0`. During the rc phase, install an exact version or `@latest`, not `@rc`. For GA, run `pnpm changeset pre exit`, commit and merge. That opens a new Version PR, which needs the close and reopen step again.
+8. Later rcs: add changesets and merge, then repeat steps 5 to 7. Each rc moves the `rc` tag. `latest` stays on `rc.0` until you move it with `npm dist-tag add @attest-toolkit/<pkg>@<version> latest` for each package. During the rc phase, install `@rc` or an exact version, not `@latest`. For GA, run `pnpm changeset pre exit`, commit and merge. That opens a new Version PR, which needs the close and reopen step again.
 
 ## Notes
 

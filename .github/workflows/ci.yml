@@ -225,8 +225,10 @@ jobs:
           disable-animations: true
           # The launcher can stop responding on a slow runner, and its dialog covers the app.
           # A crash of the demo app still fails the flow: its text is then not on the screen.
+          # The emulator reports "booted" before its network is up, so wait for Metro and the server.
           script: |
             adb shell settings put global hide_error_dialogs 1
+            timeout 120 sh -c 'until adb shell nc -z -w 2 10.0.2.2 8081 && adb shell nc -z -w 2 10.0.2.2 3001; do sleep 1; done'
             adb install examples/bank-host/android/app/build/outputs/apk/debug/app-debug.apk
             maestro test --debug-output "$RUNNER_TEMP/logs/maestro" examples/maestro/sit-mock.yaml || { adb logcat -d > "$RUNNER_TEMP/logs/logcat.log"; exit 1; }
             maestro test --debug-output "$RUNNER_TEMP/logs/maestro" examples/maestro/mock-verdicts.yaml || { adb logcat -d > "$RUNNER_TEMP/logs/logcat.log"; exit 1; }

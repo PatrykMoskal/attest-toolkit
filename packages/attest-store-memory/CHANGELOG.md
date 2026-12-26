@@ -1,5 +1,29 @@
 # @attest-toolkit/store-memory
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- 5f344be: Freeze the public export surface (SPEC 7.12). Each package now has an API snapshot test, and every server package exports `./package.json`. The following were internal and are no longer exported (not part of the frozen API):
+
+  - middleware-express: `wrapAsync`, `applyPolicy`, `verifyAttestedRequest`, `rejectionFor`, `sendAttestError`, `createAttestErrorHandler`, types `AttestErrorBody`, `AttestErrorCode`.
+  - store-redis: `ADVANCE_COUNTER_SCRIPT`, `CONSUME_NONCE_SCRIPT`, `SAVE_KEY_SCRIPT`, `RATE_HIT_SCRIPT`.
+  - core: `computeClientHashHex`, `policyActionSchema`, `policyConfigSchema`, `challengeResponseSchema`, `validateProdGuardrails`, `PolicyBuilder` (now type-only; use `require()`), types `AttestPlatform`, `AttestServerMode`, `ProdGuardrailResult`.
+
+- 8be64e8: - Memory store: the constructor throws a `TypeError` when `maxNonces` is not a positive integer or `sweepIntervalMs` is not an integer from 1 to 2147483647. Before, `NaN` removed the nonce cap silently.
+  - Redis store: `getKey` returns `null` for a key record whose `environment` is missing or unknown, or whose `counter` is not a non-negative integer, so the device re-attests. Before, such a record counted as a production key, or switched off the counter check.
+  - Redis store: string replies (ioredis `stringNumbers: true`) are accepted.
+  - Middleware: a missing verifier is reported to `onError` once per `deps` object. Before, only the first router in a process was told.
+  - Middleware: `POST /attest` answers every JSON parser error with `{ error, reasons }`. Before, an unsupported encoding or charset gave an HTML page.
+  - Apple verifier: an attestation whose `environment` is neither `production` nor an allowed `development` gives `ENVIRONMENT_MISMATCH`. Only custom hooks can return such a value.
+  - Native: `configure` with a `baseUrl` that is not a string rejects `E_NOT_CONFIGURED`. `resetKey()` waits for a running `attest()`.
+- Updated dependencies [abd32ee]
+- Updated dependencies [5f344be]
+- Updated dependencies [badea3d]
+- Updated dependencies [a964ce0]
+- Updated dependencies [9d9fdc0]
+  - @attest-toolkit/core@1.0.0-rc.1
+
 ## 1.0.0-rc.0
 
 ### Major Changes

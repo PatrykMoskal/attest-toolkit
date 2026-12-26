@@ -12,6 +12,21 @@
     "@attest-toolkit/store-redis": "0.1.0"
   },
   "changesets": [
-    "1-0-0"
+    "1-0-0",
+    "android-device-runs",
+    "device-prep",
+    "device-session-prep",
+    "ga-i1-i3",
+    "ga-i4",
+    "ga-i5",
+    "ga-i6",
+    "ga-i7",
+    "ga-i9-m1-m16",
+    "ios-status",
+    "pr26-abort-listener",
+    "rc1-mock-verdict",
+    "rc1-store-and-routing",
+    "rc1-tooling",
+    "zod-4"
   ]
 }

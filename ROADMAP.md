@@ -19,11 +19,13 @@ Work required before the first stable public release of attest-toolkit.
 
 **Android:** device prep is merged. Complete [`docs/device-runs/android-pre-physical-gate.md`](./docs/device-runs/android-pre-physical-gate.md) (Go/No-Go + owner W2–W4) before the physical milestone 5 session. Full **1.0.0** still needs a physical **iPhone** for Definition items 5 and parts of 7 (`KEY_UNKNOWN` / reinstall rows).
 
-### Scores (review 2026-12-11)
+### Scores (review 2026-12-11, updated 2026-12-26)
 
-**At or above 90:** hashing, challenge and nonce, memory store, middleware, unverified clients, observability, CI.
+**At or above 90 in the review:** hashing, challenge and nonce, memory store, middleware, unverified clients, observability, CI.
 
-**Can reach 90 without devices (fixes on `feature/1.0-ga`):** Redis, policy, rate limiting, packaging, docs, JS bindings, mock and guardrails.
+**Now at or above 90, because the review findings that held them back are closed:** Redis, policy, rate limiting, packaging, docs, JS bindings, mock and guardrails.
+
+No Critical or Important finding is open. Android `UNEVALUATED` without a package name stays a deny by decision (SPEC §7.5).
 
 **Need device runs (estimate without a device):**
 
@@ -50,10 +52,13 @@ Device work, in order:
 3. **A8 real token:** satisfied when Android milestone 5 **Send transfer 200** on a Play build is recorded.
 4. **`KEY_UNKNOWN` (server forgot key):** iOS-only row in the run sheet; see [`ios-device-run.md`](./docs/device-runs/ios-device-run.md). Android: n/a.
 
-After the device work:
+Before `1.0.0-rc.1` is published:
 
 5. Set trusted publishers on npm for each package.
 6. Delete the `NPM_TOKEN` secret.
+
+After the device work:
+
 7. When no Critical or Important findings are open (spec_1.0 C8): `pnpm changeset pre exit` and publish 1.0.0.
 
 Steps for 5 to 7 are in [RELEASING.md](./RELEASING.md).

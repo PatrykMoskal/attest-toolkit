@@ -190,7 +190,11 @@ describe("verifyAndroidToken", () => {
     const config = { packageName: "com.example.bank", cloudProjectNumber: "1", maxTokenAgeSec: 60 };
     const body = new TextEncoder().encode("{}");
 
-    async function run(overrides: { appPackageName?: string; requestPackageName?: string }) {
+    async function run(overrides: {
+      appPackageName?: string;
+      requestPackageName?: string;
+      appRecognitionVerdict?: string;
+    }) {
       const hashHex = await computeClientHashHex("POST", "/transfer", "n1", body);
       const requestHash = encodeClientHashBase64(Uint8Array.from(Buffer.from(hashHex, "hex")));
       const hooks = {
@@ -201,7 +205,7 @@ describe("verifyAndroidToken", () => {
             requestPackageName: overrides.requestPackageName,
           },
           appIntegrity: {
-            appRecognitionVerdict: "PLAY_RECOGNIZED",
+            appRecognitionVerdict: overrides.appRecognitionVerdict ?? "PLAY_RECOGNIZED",
             packageName: overrides.appPackageName,
           },
           deviceIntegrity: {
@@ -230,6 +234,17 @@ describe("verifyAndroidToken", () => {
 
     it("rejects a token without requestDetails.requestPackageName", async () => {
       expectUnrecognized(await run({ appPackageName: "com.example.bank" }));
+    });
+
+    it("denies UNEVALUATED without appIntegrity.packageName, whatever the policy says", async () => {
+      const r = await run({
+        requestPackageName: "com.example.bank",
+        appRecognitionVerdict: "UNEVALUATED",
+      });
+      expectUnrecognized(r);
+      expect(r.verdict.app).toBe("unknown");
+      const lenient = require({ app: "genuine" }).onUnverified("step-up").onFail("step-up").build();
+      expect(evaluatePolicy(r.verdict, lenient)).toBe("deny");
     });
 
     it("rejects a token for another requestPackageName", async () => {

@@ -19,7 +19,7 @@ Steps 1 to 3 were for the first publish (`rc.0`) and are done.
    `node --input-type=module -e "await import('@attest-toolkit/core')"`
    `npm view @attest-toolkit/core dist-tags` (`rc` points at the new version; see step 8 for `latest`)
    For `@attest-toolkit/native` (React Native only), run `npm view @attest-toolkit/native@1.0.0-rc.<N> dist.tarball`. Confirm the provenance badge on each of the seven npmjs.com package pages.
-8. Later rcs: add changesets and merge, then repeat steps 5 to 7. Each rc moves the `rc` tag. `latest` stays on `rc.0` until you move it with `npm dist-tag add @attest-toolkit/<pkg>@<version> latest` for each package. During the rc phase, install `@rc` or an exact version, not `@latest`. For GA, run `pnpm changeset pre exit`, commit and merge. That opens a new Version PR, which needs the close and reopen step again.
+8. Later rcs: add changesets and merge, then repeat steps 5 to 7. Each rc moves the `rc` tag. `latest` does not move by itself (it was moved to `rc.1` by hand on 2026-12-27). After each rc, run `npm dist-tag add @attest-toolkit/<pkg>@<version> latest` for each package; it needs `npm login` and 2FA on the account. For GA, run `pnpm changeset pre exit`, commit and merge. That opens a new Version PR, which needs the close and reopen step again.
 
 ## Notes
 

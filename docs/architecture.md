@@ -178,7 +178,7 @@ sequenceDiagram
 | Verification | `packages/attest-apple/src/verifier.ts` `verifyIosAttestation` |
 | Persist key | `packages/attest-store-memory/src/memory-store.ts` (or Redis equivalent) |
 
-**Note:** The iOS client registers the key through `POST {base}/attest`: `Attestor.swift` `attest()` expects 204. No device run is recorded yet (see Open questions).
+**Note:** The iOS client registers the key through `POST {base}/attest`: `AttestModule.swift` `postAttest` expects 204 and throws otherwise. `Attestor.swift` `attest()` saves the key only after that call succeeds. No device run is recorded yet (see Open questions).
 
 ### Flow: iOS signed request (real mode)
 
@@ -194,7 +194,7 @@ sequenceDiagram
 ### Flow: Android signed request (real mode)
 
 **Trigger:** `signRequest` on Android.  
-**Outcome:** Headers include a Standard Integrity token that is bound to the request hash.
+**Outcome:** On a supported device, headers include a Standard Integrity token that is bound to the request hash. Without Play services, headers carry the `unverified` platform and a nonce, with no token.
 
 | Step | Location |
 |------|----------|
